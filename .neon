@@ -1,0 +1,8 @@
+{
+  "projectId": "muddy-breeze-57038090",
+  "branchId": "main",
+  "orgId": "org-dry-violet-43013273",
+  "_init": {
+    "features": ["database", "auth"]
+  }
+}
