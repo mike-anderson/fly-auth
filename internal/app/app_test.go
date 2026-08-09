@@ -124,8 +124,12 @@ func TestLoginPageExposesEnabledAuthMethods(t *testing.T) {
 	body := rec.Body.String()
 	for _, marker := range []string{
 		`id="google"`,
-		`id="email-form"`,
-		`id="tab-signup"`,
+		`id="github"`,
+		`id="signin-form"`,
+		`id="signup-form"`,
+		`id="signup-phone"`,
+		`id="signup-password"`,
+		`id="phone-mode"`,
 		`id="otp-form"`,
 		`id="reset-form"`,
 		`id="magic"`,
@@ -156,6 +160,8 @@ func TestAuthClientScriptUsesEnabledMethods(t *testing.T) {
 		"emailOtp.verifyEmail",
 		"emailOtp.sendVerificationOtp",
 		"signIn.magicLink",
+		"phoneNumber.sendOtp",
+		"phoneNumber.verify",
 		"requestPasswordReset",
 		"resetPassword",
 	} {

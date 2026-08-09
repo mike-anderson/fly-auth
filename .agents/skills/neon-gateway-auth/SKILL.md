@@ -1,6 +1,6 @@
 ---
 name: neon-gateway-auth
-description: Configures Neon Managed Better Auth for the Fly gateway, including trusted domains for the wildcard sprite domain, email/password with OTP verification, magic links, password reset, OAuth checks, JWKS discovery, and the admin email allowlist.
+description: Configures Neon Managed Better Auth for the Fly gateway, including trusted domains for the wildcard sprite domain, Google/GitHub OAuth, email/password with OTP verification, magic links, phone/SMS OTP, password reset, JWKS discovery, and the admin email allowlist.
 compatibility: Requires the neon CLI authenticated to the linked project and network access to Neon.
 ---
 
@@ -31,9 +31,10 @@ Inspect with `neon neon-auth plugins list` and `neon neon-auth config email-pass
 | Email verification | yes | required | OTP method; OTP emailed on sign-up; resend via `emailOtp.sendVerificationOtp` |
 | Password reset | yes (no CLI toggle; part of email/password + email provider) | works | endpoint is `/request-password-reset` (the legacy `/forget-password` alias 404s on this version); user lands on `/auth/login?token=...` |
 | Magic link | yes (`plugins get magic_link`) | enabled | `signIn.magicLink`, 5-minute expiry, sign-up allowed |
-| Phone/SMS OTP | yes (`plugins get phone_number`) | enabled at IdP, **not exposed in gateway UI** | phone-only accounts have no email claim; the gateway JWT verifier requires a verified email and allowlists are email-based, so phone users could never pass. Expose only if the gateway gains phone-based policy. |
-| Social: google | yes | enabled | Neon shared dev credentials |
-| Social: github, vercel | yes (`oauth-provider add --provider-id`) | not enabled | needs real client ID/secret from the provider; shared apps exist only for google |
+| Phone/SMS OTP | yes (`plugins get phone_number`) | enabled; exposed in the gateway UI | "Use a phone code instead" on the sign-in tab (`phoneNumber.sendOtp` + `phoneNumber.verify`). Accounts link phone to an email profile: sign-up accepts an optional `phoneNumber` (stored on the user; verified on first phone-OTP sign-in). The gateway JWT verifier requires an `email` claim, so phone-only accounts (created purely via phone sign-up) can never pass the gate - keep account creation email-first. |
+| Social: google | yes | enabled | Neon shared dev credentials (Neon branding on consent screen) |
+| Social: github | yes (`oauth-provider add --provider-id github`) | enabled | custom OAuth app credentials |
+| Social: vercel | yes (`oauth-provider add --provider-id vercel`) | not enabled | needs real client ID/secret from the provider; no shared app |
 | Organization plugin | yes | enabled | not used by the gateway |
 
 Key CLI commands:
@@ -52,14 +53,15 @@ There is no CLI toggle for magic link or phone number beyond what `plugins list/
 
 The gateway owns `/auth/login`, `/auth/complete`, and `/auth/callback` on the base domain. Browser SDK requests use the gateway's same-origin `/api/auth/` proxy so Neon session-challenge cookies are first-party. Neon establishes its HTTP-only browser session; the browser retrieves a short-lived JWT and POSTs it to the gateway. Never place the JWT in a query string. The session cookie is scoped to `.sprites.andersonapps.ca` so one login covers all app subdomains.
 
-The login page (template + `handleAuthClient` in `internal/app/app.go`, using `@neondatabase/neon-js@0.6.2-beta/auth` via esm.sh) exposes Google, email+password (sign-in/sign-up toggle, OTP verification step, forgot-password/reset), and magic link. All methods end by navigating to `/auth/complete`, which fetches the JWT and POSTs it to `/auth/callback`.
+The login page (template + `handleAuthClient` in `internal/app/app.go`, using `@neondatabase/neon-js@0.6.2-beta/auth` via esm.sh) leads with social sign-in (Google, GitHub), then a sign-in/create-account tab toggle. Sign-in offers email+password with a "Use a phone code instead" toggle (phone OTP), "Email me a sign-in link instead" (magic link), and forgot/reset password. Create account collects name, email, optional phone (stored on the auth profile), optional password (blank = magic-link account creation). All methods end by navigating to `/auth/complete`, which fetches the JWT and POSTs it to `/auth/callback`.
 
 ## Production boundary
 
 Before calling this production-ready:
 
-- Replace shared Google credentials with a custom OAuth client (shared keys show Neon branding).
+- Replace shared Google credentials with a custom OAuth client (shared keys show Neon branding). GitHub already uses custom credentials.
 - Configure a custom email/SMTP provider (`neon neon-auth config email-provider update`); transactional mail currently sends from the shared `auth@mail.myneon.app`.
+- Confirm SMS delivery for phone OTP on the managed deployment (shared/test sender); evaluate a custom SMS provider for production volume.
 - Configure branding and disable localhost access (`neon neon-auth domain allow-localhost`).
 - Review email verification policy (currently required via OTP).
 

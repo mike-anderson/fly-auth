@@ -42,48 +42,70 @@ const authPage = `<!doctype html>
     button.link{background:none;border:none;color:#0b5bd3;padding:.25rem 0;text-decoration:underline}
     input{width:100%;box-sizing:border-box;font:inherit;padding:.5rem;margin-top:.25rem}
     label{display:block;margin-top:1rem;font-weight:600}
+    .hint{font-weight:400;color:#526174;font-size:.9rem}
     hr{border:none;border-top:1px solid #d5dde6;margin:1.5rem 0}
     #status{margin-top:1rem;color:#526174}
     #status.error{color:#b3261e}
+    .social{display:flex;flex-direction:column;gap:.5rem}
     .tabs{display:flex;gap:.5rem;margin-bottom:.25rem}
     .tabs button{flex:1;border:1px solid #d5dde6;background:#f4f7fa}
     .tabs button.active{background:#0b5bd3;border-color:#0b5bd3;color:#fff}
-    #email-submit{margin-top:1.25rem;width:100%}
+    .primary{margin-top:1.25rem;width:100%}
     .alt{margin-top:.75rem}
   </style>
 </head>
 <body>
   <h1>{{.Title}}</h1>
   {{if .Login}}
-  <p>Sign in with an account allowed to use this gateway.</p>
-  <button id="google" type="button">Continue with Google</button>
-  <hr>
-  <div id="email-section">
+  <div id="main">
+    <div class="social">
+      <button id="google" type="button">Continue with Google</button>
+      <button id="github" type="button">Continue with GitHub</button>
+    </div>
+    <hr>
     <div class="tabs">
       <button id="tab-signin" type="button" class="active">Sign in</button>
       <button id="tab-signup" type="button">Create account</button>
     </div>
-    <form id="email-form">
-      <label id="name-row" hidden>Name
-        <input id="name" type="text" autocomplete="name">
+    <form id="signin-form">
+      <div id="signin-identifier">
+        <label>Email
+          <input id="email" type="email" autocomplete="email">
+        </label>
+        <label>Password
+          <input id="password" type="password" autocomplete="current-password" minlength="8">
+        </label>
+      </div>
+      <label id="phone-row" hidden>Phone number
+        <input id="phone" type="tel" autocomplete="tel" placeholder="+15555550123">
+      </label>
+      <button id="signin-submit" class="primary" type="submit">Sign in</button>
+    </form>
+    <div class="alt" id="alt-magic"><button id="magic" type="button" class="link">Email me a sign-in link instead</button></div>
+    <div class="alt" id="alt-phone"><button id="phone-mode" type="button" class="link">Use a phone code instead</button></div>
+    <div class="alt"><button id="forgot" type="button" class="link">Forgot password?</button></div>
+    <form id="signup-form" hidden>
+      <label>Name
+        <input id="signup-name" type="text" autocomplete="name" required>
       </label>
       <label>Email
-        <input id="email" type="email" autocomplete="email" required>
+        <input id="signup-email" type="email" autocomplete="email" required>
       </label>
-      <label>Password
-        <input id="password" type="password" autocomplete="current-password" required minlength="8">
+      <label>Phone <span class="hint">(optional, enables sign-in by text message code)</span>
+        <input id="signup-phone" type="tel" autocomplete="tel" placeholder="+15555550123">
       </label>
-      <button id="email-submit" type="submit">Sign in</button>
+      <label>Password <span class="hint">(optional - you can always sign in with an email link instead)</span>
+        <input id="signup-password" type="password" autocomplete="new-password" minlength="8">
+      </label>
+      <button id="signup-submit" class="primary" type="submit">Create account</button>
     </form>
-    <div class="alt"><button id="magic" type="button" class="link">Email me a sign-in link instead</button></div>
-    <div class="alt"><button id="forgot" type="button" class="link">Forgot password?</button></div>
   </div>
   <form id="otp-form" hidden>
-    <p>Enter the verification code emailed to you.</p>
+    <p id="otp-prompt">Enter the verification code sent to you.</p>
     <label>Code
       <input id="otp" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]*" required>
     </label>
-    <button id="otp-submit" type="submit">Verify email</button>
+    <button id="otp-submit" class="primary" type="submit">Verify</button>
     <button id="otp-resend" type="button" class="link">Resend code</button>
   </form>
   <form id="reset-form" hidden>
@@ -91,7 +113,7 @@ const authPage = `<!doctype html>
     <label>New password
       <input id="new-password" type="password" autocomplete="new-password" required minlength="8">
     </label>
-    <button id="reset-submit" type="submit">Reset password</button>
+    <button id="reset-submit" class="primary" type="submit">Reset password</button>
   </form>
   <p id="status"></p>
   {{else}}<p id="status">Completing sign-in...</p>{{end}}
@@ -243,67 +265,93 @@ const completeURL = () => {
   url.searchParams.set("return_to", returnTo);
   return url;
 };
-const google = document.getElementById("google");
-if (google) {
-  const emailSection = document.getElementById("email-section");
-  const emailForm = document.getElementById("email-form");
-  const otpForm = document.getElementById("otp-form");
-  const resetForm = document.getElementById("reset-form");
-  const tabSignin = document.getElementById("tab-signin");
-  const tabSignup = document.getElementById("tab-signup");
-  const nameRow = document.getElementById("name-row");
-  const emailInput = document.getElementById("email");
-  const passwordInput = document.getElementById("password");
-  const submitButton = document.getElementById("email-submit");
-  let signUpMode = false;
+const main = document.getElementById("main");
+if (main) {
+  const $ = (id) => document.getElementById(id);
+  const signinForm = $("signin-form");
+  const signupForm = $("signup-form");
+  const otpForm = $("otp-form");
+  const resetForm = $("reset-form");
+  const emailInput = $("email");
+  const passwordInput = $("password");
+  const phoneInput = $("phone");
+  let phoneMode = false;
+  let otpContext = null;
+
+  const social = (id, provider) => {
+    $(id).addEventListener("click", async () => {
+      $(id).disabled = true;
+      say("Redirecting to " + provider + "...");
+      const result = await auth.signIn.social({ provider, callbackURL: completeURL().href });
+      if (result?.error) {
+        say(result.error.message || "Unable to start sign-in.", true);
+        $(id).disabled = false;
+      }
+    });
+  };
+  social("google", "google");
+  social("github", "github");
 
   const setMode = (signUp) => {
-    signUpMode = signUp;
-    tabSignin.classList.toggle("active", !signUp);
-    tabSignup.classList.toggle("active", signUp);
-    show(nameRow, signUp);
-    passwordInput.autocomplete = signUp ? "new-password" : "current-password";
-    submitButton.textContent = signUp ? "Create account" : "Sign in";
+    $("tab-signin").classList.toggle("active", !signUp);
+    $("tab-signup").classList.toggle("active", signUp);
+    show(signinForm, !signUp);
+    show(signupForm, signUp);
+    show($("alt-magic"), !signUp && !phoneMode);
+    show($("alt-phone"), !signUp);
     say("");
   };
-  tabSignin.addEventListener("click", () => setMode(false));
-  tabSignup.addEventListener("click", () => setMode(true));
+  $("tab-signin").addEventListener("click", () => setMode(false));
+  $("tab-signup").addEventListener("click", () => setMode(true));
 
-  google.addEventListener("click", async () => {
-    google.disabled = true;
-    say("Redirecting to Google...");
-    const result = await auth.signIn.social({ provider: "google", callbackURL: completeURL().href });
-    if (result?.error) {
-      say(result.error.message || "Unable to start sign-in.", true);
-      google.disabled = false;
+  const setPhoneMode = (on) => {
+    phoneMode = on;
+    show($("signin-identifier"), !on);
+    show($("phone-row"), on);
+    show($("alt-magic"), !on);
+    $("phone-mode").textContent = on ? "Use email and password instead" : "Use a phone code instead";
+    $("signin-submit").textContent = on ? "Text me a sign-in code" : "Sign in";
+    if (on) {
+      emailInput.removeAttribute("required");
+      passwordInput.removeAttribute("required");
+      phoneInput.setAttribute("required", "");
+    } else {
+      phoneInput.removeAttribute("required");
     }
-  });
+    say("");
+  };
+  $("phone-mode").addEventListener("click", () => setPhoneMode(!phoneMode));
 
-  const beginVerification = async (email, notice) => {
-    show(emailSection, false);
+  const beginOtp = (context, prompt) => {
+    otpContext = context;
+    $("otp-prompt").textContent = prompt;
+    $("otp-submit").textContent = context === "phone" ? "Sign in" : "Verify email";
+    show(main, false);
     show(otpForm, true);
-    say(notice || "Check your email for a verification code.");
-    document.getElementById("otp").focus();
+    $("otp").focus();
   };
 
-  emailForm.addEventListener("submit", async (event) => {
+  signinForm.addEventListener("submit", async (event) => {
     event.preventDefault();
-    submitButton.disabled = true;
-    const email = emailInput.value.trim();
-    const password = passwordInput.value;
+    const submit = $("signin-submit");
+    submit.disabled = true;
     try {
-      if (signUpMode) {
-        const name = document.getElementById("name").value.trim() || email;
-        const result = await auth.signUp.email({ email, password, name });
-        if (result?.error) throw new Error(result.error.message || "Unable to create account");
-        await beginVerification(email);
+      if (phoneMode) {
+        const phone = phoneInput.value.trim();
+        if (!phone) throw new Error("Enter your phone number.");
+        const result = await auth.phoneNumber.sendOtp({ phoneNumber: phone });
+        if (result?.error) throw new Error(result.error.message || "Unable to send code");
+        beginOtp("phone", "Enter the code texted to " + phone + ".");
       } else {
+        const email = emailInput.value.trim();
+        const password = passwordInput.value;
+        if (!email || !password) throw new Error("Enter your email and password.");
         const result = await auth.signIn.email({ email, password });
         if (result?.error) {
           const code = result.error.code || "";
           if (code.includes("EMAIL_NOT_VERIFIED") || /not verified/i.test(result.error.message || "")) {
             await auth.emailOtp.sendVerificationOtp({ email, type: "email-verification" });
-            await beginVerification(email, "Your email is not verified yet. We sent you a new verification code.");
+            beginOtp("email", "Your email is not verified yet. We sent a new verification code to " + email + ".");
           } else {
             throw new Error(result.error.message || "Unable to sign in");
           }
@@ -314,30 +362,64 @@ if (google) {
     } catch (error) {
       say(error.message || "Something went wrong.", true);
     } finally {
-      submitButton.disabled = false;
+      submit.disabled = false;
+    }
+  });
+
+  signupForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const submit = $("signup-submit");
+    submit.disabled = true;
+    const name = $("signup-name").value.trim();
+    const email = $("signup-email").value.trim();
+    const phone = $("signup-phone").value.trim();
+    const password = $("signup-password").value;
+    try {
+      if (!password) {
+        const result = await auth.signIn.magicLink({ email, name, callbackURL: completeURL().href });
+        if (result?.error) throw new Error(result.error.message || "Unable to create account");
+        show(main, false);
+        say("Account started. Check your email for a sign-in link to finish.");
+        return;
+      }
+      const payload = { email, password, name };
+      if (phone) payload.phoneNumber = phone;
+      const result = await auth.signUp.email(payload);
+      if (result?.error) throw new Error(result.error.message || "Unable to create account");
+      emailInput.value = email;
+      beginOtp("email", "Check your email for a verification code.");
+    } catch (error) {
+      say(error.message || "Unable to create account.", true);
+    } finally {
+      submit.disabled = false;
     }
   });
 
   otpForm.addEventListener("submit", async (event) => {
     event.preventDefault();
-    const otpButton = document.getElementById("otp-submit");
-    otpButton.disabled = true;
+    const submit = $("otp-submit");
+    submit.disabled = true;
     try {
-      const result = await auth.emailOtp.verifyEmail({ email: emailInput.value.trim(), otp: document.getElementById("otp").value.trim() });
+      const otp = $("otp").value.trim();
+      const result = otpContext === "phone"
+        ? await auth.phoneNumber.verify({ phoneNumber: phoneInput.value.trim(), code: otp })
+        : await auth.emailOtp.verifyEmail({ email: emailInput.value.trim(), otp });
       if (result?.error) throw new Error(result.error.message || "Unable to verify code");
       location.assign(completeURL().href);
     } catch (error) {
       say(error.message || "Unable to verify code.", true);
-      otpButton.disabled = false;
+      submit.disabled = false;
     }
   });
 
-  document.getElementById("otp-resend").addEventListener("click", async () => {
-    const result = await auth.emailOtp.sendVerificationOtp({ email: emailInput.value.trim(), type: "email-verification" });
-    say(result?.error ? (result.error.message || "Unable to resend code.") : "Code resent. Check your email.", Boolean(result?.error));
+  $("otp-resend").addEventListener("click", async () => {
+    const result = otpContext === "phone"
+      ? await auth.phoneNumber.sendOtp({ phoneNumber: phoneInput.value.trim() })
+      : await auth.emailOtp.sendVerificationOtp({ email: emailInput.value.trim(), type: "email-verification" });
+    say(result?.error ? (result.error.message || "Unable to resend code.") : "Code resent.", Boolean(result?.error));
   });
 
-  document.getElementById("magic").addEventListener("click", async () => {
+  $("magic").addEventListener("click", async () => {
     const email = emailInput.value.trim();
     if (!email) { say("Enter your email first.", true); emailInput.focus(); return; }
     say("Sending sign-in link...");
@@ -345,7 +427,7 @@ if (google) {
     say(result?.error ? (result.error.message || "Unable to send link.") : "Check your email for a sign-in link.", Boolean(result?.error));
   });
 
-  document.getElementById("forgot").addEventListener("click", async () => {
+  $("forgot").addEventListener("click", async () => {
     const email = emailInput.value.trim();
     if (!email) { say("Enter your email first.", true); emailInput.focus(); return; }
     say("Sending reset link...");
@@ -356,27 +438,25 @@ if (google) {
 
   const resetToken = params.get("token");
   if (resetToken) {
-    show(emailSection, false);
-    show(google, false);
+    show(main, false);
     show(resetForm, true);
     say("Enter a new password to finish resetting your account.");
   }
   resetForm.addEventListener("submit", async (event) => {
     event.preventDefault();
-    const resetButton = document.getElementById("reset-submit");
-    resetButton.disabled = true;
+    const submit = $("reset-submit");
+    submit.disabled = true;
     try {
-      const result = await auth.resetPassword({ newPassword: document.getElementById("new-password").value, token: resetToken });
+      const result = await auth.resetPassword({ newPassword: $("new-password").value, token: resetToken });
       if (result?.error) throw new Error(result.error.message || "Unable to reset password");
       show(resetForm, false);
-      show(emailSection, true);
-      show(google, true);
+      show(main, true);
       setMode(false);
       say("Password reset. Sign in with your new password.");
       history.replaceState(null, "", "/auth/login?return_to=" + encodeURIComponent(returnTo));
     } catch (error) {
       say(error.message || "Unable to reset password.", true);
-      resetButton.disabled = false;
+      submit.disabled = false;
     }
   });
 } else {
