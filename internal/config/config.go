@@ -23,6 +23,7 @@ type Config struct {
 	SessionCookieDomain string
 	SessionTTL          time.Duration
 	SessionSecret       string
+	SpriteToken         string
 	AuthBaseURL         *url.URL
 	AuthJWKSURL         *url.URL
 	AllowedEmails       map[string]struct{}
@@ -41,6 +42,7 @@ func LoadFromEnv() (*Config, error) {
 		SessionCookieSecure: strings.EqualFold(getenv("SESSION_COOKIE_SECURE", "false"), "true"),
 		SessionCookieDomain: os.Getenv("SESSION_COOKIE_DOMAIN"),
 		SessionSecret:       os.Getenv("SESSION_SECRET"),
+		SpriteToken:         os.Getenv("SPRITE_TOKEN"),
 		HeaderUserEmail:     getenv("IDENTITY_HEADER_EMAIL", "x-auth-user-email"),
 		HeaderUserID:        getenv("IDENTITY_HEADER_ID", "x-auth-user-id"),
 		HeaderUserName:      getenv("IDENTITY_HEADER_NAME", "x-auth-user-name"),
@@ -69,6 +71,9 @@ func LoadFromEnv() (*Config, error) {
 	cfg.SessionTTL = ttl
 
 	cfg.AllowedEmails = parseAllowedEmails(os.Getenv("ALLOWED_EMAILS"))
+	if len(cfg.AllowedEmails) == 0 {
+		return nil, errors.New("ALLOWED_EMAILS must contain at least one email")
+	}
 
 	routes, err := parseRoutes(os.Getenv("ROUTE_MAP"))
 	if err != nil {
@@ -76,6 +81,11 @@ func LoadFromEnv() (*Config, error) {
 	}
 	if len(routes) == 0 {
 		return nil, errors.New("ROUTE_MAP is required")
+	}
+	for _, route := range routes {
+		if IsSpriteUpstream(route.Upstream) && cfg.SpriteToken == "" {
+			return nil, errors.New("SPRITE_TOKEN is required for sprites.app upstreams")
+		}
 	}
 	cfg.Routes = routes
 
@@ -110,6 +120,12 @@ func parseRoutes(value string) ([]Route, error) {
 		if target.Host == "" {
 			return nil, fmt.Errorf("upstream for %s must include host", prefix)
 		}
+		if target.User != nil {
+			return nil, fmt.Errorf("upstream for %s must not include credentials", prefix)
+		}
+		if IsSpriteUpstream(target) && target.Scheme != "https" {
+			return nil, fmt.Errorf("Sprite upstream for %s must use https", prefix)
+		}
 		if _, exists := seen[prefix]; exists {
 			return nil, fmt.Errorf("duplicate route prefix %s", prefix)
 		}
@@ -117,6 +133,14 @@ func parseRoutes(value string) ([]Route, error) {
 		routes = append(routes, Route{PathPrefix: prefix, Upstream: target})
 	}
 	return routes, nil
+}
+
+func IsSpriteUpstream(target *url.URL) bool {
+	if target == nil {
+		return false
+	}
+	host := strings.ToLower(target.Hostname())
+	return host == "sprites.app" || strings.HasSuffix(host, ".sprites.app")
 }
 
 func normalizePrefix(prefix string) string {

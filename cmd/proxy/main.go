@@ -21,7 +21,11 @@ func main() {
 		log.Fatalf("config error: %v", err)
 	}
 
-	handler := app.New(cfg, &auth.JWTVerifier{})
+	verifier, err := auth.NewJWTVerifier(cfg.AuthBaseURL, cfg.AuthJWKSURL)
+	if err != nil {
+		log.Fatalf("auth verifier error: %v", err)
+	}
+	handler := app.New(cfg, verifier)
 	server := &http.Server{
 		Addr:              ":" + cfg.Port,
 		Handler:           handler,
