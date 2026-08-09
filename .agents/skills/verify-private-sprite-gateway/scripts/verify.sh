@@ -55,11 +55,10 @@ direct_status=$(curl -sS -o "$tmp/direct" -w '%{http_code}' "$sprite_url/")
 [[ "$direct_status" == 302 || "$direct_status" == 401 || "$direct_status" == 403 ]]
 ! grep -q '"email"' "$tmp/direct"
 
-# Sprite is reachable with the org token (token passed via curl config, never argv)
-private_status=$(
-  printf 'header = "Authorization: Bearer %s"\nurl = "%s/"\n' "$SPRITE_TOKEN" "$sprite_url" |
-    curl -sS -o "$tmp/private" -w '%{http_code}' --config -
-)
+# Sprite is reachable with the org token (token passed via curl config file, never argv)
+printf 'header = "Authorization: Bearer %s"\nurl = "%s/"\n' "$SPRITE_TOKEN" "$sprite_url" > "$tmp/curl.conf"
+chmod 600 "$tmp/curl.conf"
+private_status=$(curl -sS -o "$tmp/private" -w '%{http_code}' --config "$tmp/curl.conf")
 [[ "$private_status" == 200 ]]
 grep -q '"email"' "$tmp/private"
 
