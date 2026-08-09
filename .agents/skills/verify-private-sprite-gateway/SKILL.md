@@ -10,17 +10,21 @@ Run automated checks first, then complete the allowlisted browser check.
 
 ## Automated checks
 
-Run `scripts/verify.sh <gateway-origin> <sprite-url>`. Supply `SPRITE_TOKEN` only through the environment. Then run:
+Run `scripts/verify.sh <base-origin> <registered-app> <sprite-url>`, e.g.
+`scripts/verify.sh https://sprites.andersonapps.ca fly-auth-test https://fly-auth-test-ORG-ID.sprites.app`.
+Supply `SPRITE_TOKEN` only through the environment. Then run:
 
 ```bash
 go test ./...
-git grep -nE '(SPRITE_TOKEN=.+|SESSION_SECRET=.+)' -- ':!*.example' ':!SKILL.md'
+git grep -nE '(SPRITE_TOKEN=.+|SESSION_SECRET=.+|DATABASE_URL=postgres.+)' -- ':!*.example' ':!SKILL.md'
 ```
 
 The script requires:
 
-- `200` from gateway `/healthz`
-- `302` from an anonymous gateway request to local `/auth/login`
+- `200` from the base-domain `/healthz`
+- `302` from an anonymous app-subdomain request to the base-domain `/auth/login`, with `return_to` preserving the app host
+- `404` from an unregistered subdomain
+- `302` from an anonymous `/dashboard` request
 - `200` from `/auth/login`
 - rejection of cross-origin callback POSTs
 - an auth redirect, not diagnostic content, from anonymous direct Sprite access
@@ -28,11 +32,12 @@ The script requires:
 
 ## Interactive allowlisted check
 
-1. Open the gateway root in a browser.
-2. Sign in through Google as `mike@andersonapps.ca`.
+1. Open an app URL (`https://<name>.sprites.andersonapps.ca`) in a browser.
+2. Sign in through Google as `mike@andersonapps.ca` on the base domain; require landing back on the app subdomain.
 3. Require the diagnostic page to show `email=mike@andersonapps.ca` and non-empty user ID.
-4. Reload after the Sprite has idled to verify cold wake.
-5. Sign out and require the next root request to return to sign-in.
+4. Open the dashboard at `https://sprites.andersonapps.ca/dashboard` and require the app list to render.
+5. Reload after the Sprite has idled to verify cold wake.
+6. Sign out and require the next app request to return to sign-in.
 
 ## Negative identity check
 

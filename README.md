@@ -1,55 +1,72 @@
 # fly-auth
 
-Go reverse proxy deployed at [andersonapps-fly-auth.fly.dev](https://andersonapps-fly-auth.fly.dev). It authenticates users with Neon Managed Better Auth, allows only `mike@andersonapps.ca`, and proxies authenticated requests to a private Fly Sprite.
+Go multi-app auth gateway for private Fly Sprites, deployed on Fly.io. It authenticates users with Neon Managed Better Auth (Google OAuth) and routes `<sprite>.sprites.andersonapps.ca` to the matching private Sprite, with per-app access control managed from a built-in admin dashboard.
 
-## Deployed architecture
+## Architecture
 
-1. The public `fly-auth` Fly app serves the login flow and reverse proxy.
-2. The browser calls Neon Auth through the gateway's same-origin `/api/auth/` proxy so secure session-challenge cookies are not blocked as third-party cookies.
-3. Google OAuth establishes a Neon Auth browser session; the browser retrieves a short-lived Neon JWT and POSTs it to the gateway.
-4. The gateway verifies the EdDSA signature, issuer, audience, expiry, subject, and email against Neon's JWKS.
-5. The gateway stores the verified identity in a signed, HttpOnly proxy cookie whose lifetime cannot exceed the JWT.
-6. Allowed requests are forwarded to `https://fly-auth-test-blgdk.sprites.app`.
-7. The Sprite URL remains in private `sprite` auth mode. The gateway removes browser cookies and replaces inbound authorization with its Sprites org token.
-8. The diagnostic service receives only these trusted identity headers:
+1. `*.sprites.andersonapps.ca` is a wildcard CNAME to the `andersonapps-fly-auth` Fly app (wildcard cert via DNS-01).
+2. The bare domain `sprites.andersonapps.ca` serves the admin dashboard and the auth flow (`/auth/*`, `/api/auth/*`).
+3. A request to `https://<name>.sprites.andersonapps.ca/...` is resolved through the app registry (Neon Postgres, cached in-memory) to the Sprite's private URL `https://<name>-<org-id>.sprites.app`.
+4. The browser logs in once on the base domain; the session cookie is scoped to `.sprites.andersonapps.ca` so it covers every app subdomain, and `return_to` preserves the original app host.
+5. The gateway verifies the Neon EdDSA JWT (signature, issuer, audience, expiry, subject, email), then issues a signed, HttpOnly proxy session cookie.
+6. Per-app access is enforced from the registry: each app has its own `allowed_emails` list. An unlisted user gets `403`; an unregistered subdomain gets `404`.
+7. Upstream requests strip browser cookies and spoofable identity headers, inject the Sprites org token (only to HTTPS `*.sprites.app` hosts), and pass trusted identity headers:
    - `x-auth-user-email`
    - `x-auth-user-id`
    - `x-auth-user-name`
 
-The diagnostic service displays those identity values plus request method/path. It does not expose authorization, environment variables, files, or arbitrary headers.
+## App registry and dashboard
+
+The registry lives in the existing Neon Postgres project (table `apps`, auto-created at boot). The dashboard on the base domain lets admins (the `ALLOWED_EMAILS` list) add, edit, and delete apps: name (subdomain label), upstream URL (auto-derived from `SPRITE_ORG_ID` when blank), and per-app allowed emails.
+
+Sprites themselves are created out-of-band with the `sprite` CLI (see the `private-sprite-service` skill); the dashboard only records routing and access. A user must be an admin or hold at least one app grant to sign in at all.
 
 ## Resources
 
 | Resource | Value |
 | --- | --- |
 | Fly app | `andersonapps-fly-auth` |
-| Gateway | `https://andersonapps-fly-auth.fly.dev` |
-| Sprite | `fly-auth-test` |
-| Sprite URL | `https://fly-auth-test-blgdk.sprites.app` (`Auth: sprite`) |
+| Gateway base | `https://sprites.andersonapps.ca` |
+| App pattern | `https://<name>.sprites.andersonapps.ca` |
 | Sprites org | `mike-anderson-515` |
 | Neon project | `muddy-breeze-57038090` |
 | Neon branch | `main` / `br-summer-rice-ax1wrmol` |
 | Neon region | `aws-us-east-2` |
-| Allowed user | `mike@andersonapps.ca` |
+| Admin user | `mike@andersonapps.ca` |
 
-The existing Sprite `igor` is unrelated and must remain untouched.
+The existing Sprite `igor` is unrelated and must remain untouched unless it is explicitly registered.
 
 The Fly app runs one shared-CPU Machine with `auto_stop_machines = "stop"`, automatic start enabled, and zero minimum running Machines.
+
+## DNS and certificates (one-time)
+
+```bash
+# DNS provider:
+#   *.sprites.andersonapps.ca            CNAME andersonapps-fly-auth.fly.dev
+#   sprites.andersonapps.ca              CNAME andersonapps-fly-auth.fly.dev (or A/AAAA)
+#   _acme-challenge.sprites.andersonapps.ca  CNAME <target from flyctl certs add>
+
+flyctl certs add 'sprites.andersonapps.ca' -a andersonapps-fly-auth
+flyctl certs add '*.sprites.andersonapps.ca' -a andersonapps-fly-auth
+```
+
+Wildcard certificates use the DNS-01 challenge; add the `_acme-challenge` CNAME shown by `flyctl certs add` / `flyctl certs show`.
 
 ## Repository layout
 
 - `cmd/proxy` - process startup and graceful shutdown
-- `internal/app` - login pages, callback flow, auth gate, and reverse proxy
+- `internal/app` - login pages, callback flow, auth gate, admin dashboard, and reverse proxy
 - `internal/auth` - signed proxy sessions and JWKS-backed JWT validation
-- `internal/config` - environment parsing and Sprite upstream constraints
-- `internal/proxy` - route matching and spoofable-header stripping
+- `internal/config` - environment parsing, sprite-domain host matching, upstream constraints
+- `internal/proxy` - spoofable-header stripping
+- `internal/registry` - app registry: Postgres store, in-memory cache, name/upstream validation
 - `.agents/skills` - canonical portable setup and verification skills
 - `.claude/skills` - Claude Code links to the canonical skills
 - `AGENTS.md` - repository-wide safety and validation instructions
 
 ## Local development
 
-Copy `.env.example` to an ignored `.env` and replace placeholders. Never commit a real `SESSION_SECRET` or `SPRITE_TOKEN`.
+Copy `.env.example` to an ignored `.env` and replace placeholders. For local subdomain testing, add `/etc/hosts` entries such as `127.0.0.1 igor.sprites.local`, set `SPRITE_DOMAIN=sprites.local` and `APP_BASE_URL=http://sprites.local:3000`. Never commit a real `SESSION_SECRET`, `SPRITE_TOKEN`, or `DATABASE_URL`.
 
 ```bash
 PATH=/home/mike/.local/go/go/bin:$PATH go test ./...
@@ -64,12 +81,14 @@ PATH=/home/mike/.local/go/go/bin:$PATH go build -o bin/proxy ./cmd/proxy
 
 ## Required environment
 
-- `APP_BASE_URL`
+- `APP_BASE_URL` - e.g. `https://sprites.andersonapps.ca`
+- `SPRITE_DOMAIN` - bare base host, e.g. `sprites.andersonapps.ca`
+- `SPRITE_ORG_ID` - Sprites org id (the hash in `<name>-<org-id>.sprites.app`), used for upstream derivation
+- `DATABASE_URL` - pooled Neon Postgres connection string for the registry
 - `SESSION_SECRET`
 - `NEON_AUTH_BASE_URL`
 - `NEON_AUTH_JWKS_URL`
-- `ALLOWED_EMAILS` - must be `mike@andersonapps.ca` for this deployment
-- `ROUTE_MAP` - maps `/` to the exact private Sprite HTTPS URL
+- `ALLOWED_EMAILS` - admin allowlist; must be `mike@andersonapps.ca` for this deployment
 - `SPRITE_TOKEN` - Sprites org token, stored only as a Fly secret
 
 Optional cookie, header, health, logging, and port settings are documented in `.env.example`.
@@ -95,9 +114,11 @@ The current Google provider uses Neon's shared development credentials. That is 
 
 ## Security invariants
 
-- Never make the Sprite URL public.
+- Never make a Sprite URL public.
 - Never forward browser-supplied authorization or identity headers.
 - Never parse JWT claims without signature and claim validation.
-- Never deploy with an empty allowlist.
+- Never deploy with an empty admin allowlist.
 - Never send the Sprite token to a non-`sprites.app` host.
 - Never put access tokens in URLs.
+- Registry upstreams must be HTTPS `*.sprites.app` URLs; validation happens at registration.
+- Unregistered subdomains return `404`; apps with an empty allowlist deny everyone.

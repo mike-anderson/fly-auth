@@ -13,6 +13,7 @@ import (
 	"fly-auth/internal/app"
 	"fly-auth/internal/auth"
 	"fly-auth/internal/config"
+	"fly-auth/internal/registry"
 )
 
 func main() {
@@ -25,7 +26,13 @@ func main() {
 	if err != nil {
 		log.Fatalf("auth verifier error: %v", err)
 	}
-	handler := app.New(cfg, verifier)
+	ctx := context.Background()
+	store, err := registry.NewPGStore(ctx, cfg.DatabaseURL)
+	if err != nil {
+		log.Fatalf("registry error: %v", err)
+	}
+	defer store.Close()
+	handler := app.New(cfg, verifier, registry.NewCachedStore(store, 30*time.Second))
 	server := &http.Server{
 		Addr:              ":" + cfg.Port,
 		Handler:           handler,

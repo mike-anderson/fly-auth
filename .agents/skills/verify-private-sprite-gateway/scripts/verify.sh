@@ -1,25 +1,48 @@
 #!/usr/bin/env bash
+# Verifies the wildcard sprite gateway:
+#   verify.sh <base-origin> <registered-app> <sprite-url>
+# Example:
+#   verify.sh https://sprites.andersonapps.ca fly-auth-test https://fly-auth-test-abc12.sprites.app
 set -euo pipefail
 
-gateway="${1:?usage: verify.sh <gateway-origin> <sprite-url>}"
-sprite_url="${2:?usage: verify.sh <gateway-origin> <sprite-url>}"
+gateway="${1:?usage: verify.sh <base-origin> <registered-app> <sprite-url>}"
+app_name="${2:?usage: verify.sh <base-origin> <registered-app> <sprite-url>}"
+sprite_url="${3:?usage: verify.sh <base-origin> <registered-app> <sprite-url>}"
 : "${SPRITE_TOKEN:?SPRITE_TOKEN must be supplied through the environment}"
 gateway="${gateway%/}"
 sprite_url="${sprite_url%/}"
+app_origin="https://${app_name}.${gateway#https://}"
 
-health_status=$(curl -sS -o /tmp/fly-auth-health -w '%{http_code}' "$gateway/healthz")
-trap 'rm -f /tmp/fly-auth-health /tmp/fly-auth-login /tmp/fly-auth-direct /tmp/fly-auth-private' EXIT
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+
+# Health on the base domain
+health_status=$(curl -sS -o "$tmp/health" -w '%{http_code}' "$gateway/healthz")
 [[ "$health_status" == 200 ]]
-grep -q '"ok":true' /tmp/fly-auth-health
+grep -q '"ok":true' "$tmp/health"
 
-root_headers=$(curl -sS -D - -o /dev/null "$gateway/")
-grep -q '^HTTP/.* 302' <<<"$root_headers"
-grep -qi "^location: $gateway/auth/login" <<<"$root_headers"
+# Unauthenticated app request redirects to base-domain login preserving the app host
+app_headers=$(curl -sS -D - -o /dev/null "$app_origin/private")
+grep -q '^HTTP/.* 302' <<<"$app_headers"
+grep -qi "^location: $gateway/auth/login" <<<"$app_headers"
+encoded_origin="https%3A%2F%2F${app_name}."
+grep -qi "return_to=$encoded_origin" <<<"$app_headers"
 
-login_status=$(curl -sS -o /tmp/fly-auth-login -w '%{http_code}' "$gateway/auth/login")
+# Unregistered subdomain must not proxy
+ghost_status=$(curl -sS -o /dev/null -w '%{http_code}' "https://unregistered-zzz.${gateway#https://}/")
+[[ "$ghost_status" == 404 ]]
+
+# Dashboard requires authentication
+dash_headers=$(curl -sS -D - -o /dev/null "$gateway/dashboard")
+grep -q '^HTTP/.* 302' <<<"$dash_headers"
+grep -qi "^location: $gateway/auth/login" <<<"$dash_headers"
+
+# Login page renders
+login_status=$(curl -sS -o "$tmp/login" -w '%{http_code}' "$gateway/auth/login")
 [[ "$login_status" == 200 ]]
-grep -q 'Continue with Google' /tmp/fly-auth-login
+grep -q 'Continue with Google' "$tmp/login"
 
+# Cross-origin callback rejected
 callback_status=$(curl -sS -o /dev/null -w '%{http_code}' \
   -H 'Origin: https://attacker.invalid' \
   -H 'Content-Type: application/json' \
@@ -27,15 +50,17 @@ callback_status=$(curl -sS -o /dev/null -w '%{http_code}' \
   "$gateway/auth/callback")
 [[ "$callback_status" == 403 ]]
 
-direct_status=$(curl -sS -o /tmp/fly-auth-direct -w '%{http_code}' "$sprite_url/")
+# Direct anonymous sprite access is rejected
+direct_status=$(curl -sS -o "$tmp/direct" -w '%{http_code}' "$sprite_url/")
 [[ "$direct_status" == 302 || "$direct_status" == 401 || "$direct_status" == 403 ]]
-! grep -q '"email"' /tmp/fly-auth-direct
+! grep -q '"email"' "$tmp/direct"
 
+# Sprite is reachable with the org token (token passed via curl config, never argv)
 private_status=$(
   printf 'header = "Authorization: Bearer %s"\nurl = "%s/"\n' "$SPRITE_TOKEN" "$sprite_url" |
-    curl -sS -o /tmp/fly-auth-private -w '%{http_code}' --config -
+    curl -sS -o "$tmp/private" -w '%{http_code}' --config -
 )
 [[ "$private_status" == 200 ]]
-grep -q '"email"' /tmp/fly-auth-private
+grep -q '"email"' "$tmp/private"
 
 echo "Private Sprite gateway automated checks passed."

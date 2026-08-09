@@ -1,92 +1,55 @@
 package config
 
 import (
-	"os"
+	"net/url"
 	"testing"
 )
 
-func TestLoadFromEnvParsesRoutesAndAllowlist(t *testing.T) {
-	t.Setenv("APP_BASE_URL", "https://proxy.example.com")
-	t.Setenv("NEON_AUTH_BASE_URL", "https://auth.example.com/neondb/auth")
-	t.Setenv("NEON_AUTH_JWKS_URL", "https://auth.example.com/neondb/auth/.well-known/jwks.json")
-	t.Setenv("SESSION_SECRET", "secret")
-	t.Setenv("ROUTE_MAP", "/app=http://app.internal:8080,/docs=http://docs.internal:9090")
-	t.Setenv("ALLOWED_EMAILS", "Alice@example.com, bob@example.com ")
+func TestAppLabelFromHost(t *testing.T) {
+	cases := []struct {
+		host      string
+		wantLabel string
+		wantOK    bool
+	}{
+		{"igor.sprites.example.com", "igor", true},
+		{"IGOR.sprites.example.com", "igor", true},
+		{"sprites.example.com", "", false},
+		{"a.b.sprites.example.com", "", false},
+		{"evil-example.com", "", false},
+		{"notsprites.example.com", "", false},
+		{"sprites.example.com.evil.net", "", false},
+		{"igor.sprites.example.com:443", "igor", true},
+	}
+	for _, tc := range cases {
+		label, ok := AppLabelFromHost("sprites.example.com", tc.host)
+		if label != tc.wantLabel || ok != tc.wantOK {
+			t.Errorf("AppLabelFromHost(%q) = (%q, %v), want (%q, %v)", tc.host, label, ok, tc.wantLabel, tc.wantOK)
+		}
+	}
+}
 
-	cfg, err := LoadFromEnv()
+func TestIsSpriteUpstream(t *testing.T) {
+	cases := map[string]bool{
+		"https://igor-abc12.sprites.app":  true,
+		"https://sprites.app":             true,
+		"https://sprites.app.evil.net":    false,
+		"https://evilsprites.app":         false,
+		"http://igor-abc12.sprites.app":   true, // scheme checked separately at registration
+		"https://internal.internal:8080/": false,
+	}
+	for raw, want := range cases {
+		u := mustParse(t, raw)
+		if got := IsSpriteUpstream(u); got != want {
+			t.Errorf("IsSpriteUpstream(%q) = %v, want %v", raw, got, want)
+		}
+	}
+}
+
+func mustParse(t *testing.T, raw string) *url.URL {
+	t.Helper()
+	u, err := url.Parse(raw)
 	if err != nil {
-		t.Fatalf("LoadFromEnv() error = %v", err)
+		t.Fatalf("parse %q: %v", raw, err)
 	}
-	if len(cfg.Routes) != 2 {
-		t.Fatalf("expected 2 routes, got %d", len(cfg.Routes))
-	}
-	if _, ok := cfg.AllowedEmails["alice@example.com"]; !ok {
-		t.Fatalf("expected normalized allowlist entry")
-	}
-	if cfg.Routes[0].PathPrefix != "/app" {
-		t.Fatalf("unexpected first route prefix %q", cfg.Routes[0].PathPrefix)
-	}
-}
-
-func TestLoadFromEnvRejectsDuplicateRoutePrefixes(t *testing.T) {
-	_ = os.Unsetenv("ROUTE_MAP")
-	t.Setenv("APP_BASE_URL", "https://proxy.example.com")
-	t.Setenv("NEON_AUTH_BASE_URL", "https://auth.example.com/neondb/auth")
-	t.Setenv("NEON_AUTH_JWKS_URL", "https://auth.example.com/neondb/auth/.well-known/jwks.json")
-	t.Setenv("SESSION_SECRET", "secret")
-	t.Setenv("ALLOWED_EMAILS", "allowed@example.com")
-	t.Setenv("ROUTE_MAP", "/app=http://one.internal:8080,/app/=http://two.internal:8080")
-
-	_, err := LoadFromEnv()
-	if err == nil {
-		t.Fatal("expected duplicate route error")
-	}
-}
-
-func TestLoadFromEnvRequiresTokenForHTTPSpriteUpstream(t *testing.T) {
-	t.Setenv("APP_BASE_URL", "https://proxy.example.com")
-	t.Setenv("NEON_AUTH_BASE_URL", "https://auth.example.com/neondb/auth")
-	t.Setenv("NEON_AUTH_JWKS_URL", "https://auth.example.com/neondb/auth/.well-known/jwks.json")
-	t.Setenv("SESSION_SECRET", "secret")
-	t.Setenv("ALLOWED_EMAILS", "allowed@example.com")
-	t.Setenv("ROUTE_MAP", "/=https://test-org.sprites.app")
-
-	if _, err := LoadFromEnv(); err == nil {
-		t.Fatal("expected missing Sprite token error")
-	}
-
-	t.Setenv("SPRITE_TOKEN", "org/token")
-	cfg, err := LoadFromEnv()
-	if err != nil {
-		t.Fatalf("LoadFromEnv() error = %v", err)
-	}
-	if cfg.SpriteToken != "org/token" {
-		t.Fatal("expected Sprite token")
-	}
-}
-
-func TestLoadFromEnvRejectsInsecureSpriteUpstream(t *testing.T) {
-	t.Setenv("APP_BASE_URL", "https://proxy.example.com")
-	t.Setenv("NEON_AUTH_BASE_URL", "https://auth.example.com/neondb/auth")
-	t.Setenv("NEON_AUTH_JWKS_URL", "https://auth.example.com/neondb/auth/.well-known/jwks.json")
-	t.Setenv("SESSION_SECRET", "secret")
-	t.Setenv("ALLOWED_EMAILS", "allowed@example.com")
-	t.Setenv("SPRITE_TOKEN", "org/token")
-	t.Setenv("ROUTE_MAP", "/=http://test-org.sprites.app")
-
-	if _, err := LoadFromEnv(); err == nil {
-		t.Fatal("expected insecure Sprite upstream error")
-	}
-}
-
-func TestLoadFromEnvRejectsEmptyAllowlist(t *testing.T) {
-	t.Setenv("APP_BASE_URL", "https://proxy.example.com")
-	t.Setenv("NEON_AUTH_BASE_URL", "https://auth.example.com/neondb/auth")
-	t.Setenv("NEON_AUTH_JWKS_URL", "https://auth.example.com/neondb/auth/.well-known/jwks.json")
-	t.Setenv("SESSION_SECRET", "secret")
-	t.Setenv("ROUTE_MAP", "/=http://internal.internal:8080")
-
-	if _, err := LoadFromEnv(); err == nil {
-		t.Fatal("expected empty allowlist error")
-	}
+	return u
 }
