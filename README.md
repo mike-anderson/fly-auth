@@ -1,6 +1,6 @@
 # fly-auth
 
-Go multi-app auth gateway for private Fly Sprites, deployed on Fly.io. It authenticates users with Neon Managed Better Auth (Google OAuth) and routes `<sprite>.sprites.andersonapps.ca` to the matching private Sprite, with per-app access control managed from a built-in admin dashboard.
+Go multi-app auth gateway for private Fly Sprites, deployed on Fly.io. It authenticates users with Neon Managed Better Auth (Google OAuth, email+password with OTP verification, magic links, password reset) and routes `<sprite>.sprites.andersonapps.ca` to the matching private Sprite, with per-app access control managed from a built-in admin dashboard.
 
 ## Architecture
 
@@ -14,6 +14,18 @@ Go multi-app auth gateway for private Fly Sprites, deployed on Fly.io. It authen
    - `x-auth-user-email`
    - `x-auth-user-id`
    - `x-auth-user-name`
+
+## Sign-in methods
+
+The login page at `/auth/login` offers every method the managed Neon Auth deployment supports for this gateway:
+
+- **Google OAuth** - Neon's shared development credentials (shows Neon branding on the consent screen).
+- **Email + password** - open sign-up at the IdP, with **email verification required** (6-digit OTP emailed on sign-up; auto sign-in after verification) and **password reset** via emailed link (`/auth/login?token=...` renders the reset form).
+- **Magic link** - passwordless email sign-in link (sign-up allowed).
+
+All methods funnel through `/auth/complete`, which exchanges the Neon session for a JWT and POSTs it to `/auth/callback`. Server-side gating is unchanged: the JWT must carry a verified email (`emailVerified`), and the user must be an admin (`ALLOWED_EMAILS`) or hold at least one app grant, or the gateway rejects with `403`. Open IdP sign-up does not weaken this.
+
+**Phone/SMS OTP is intentionally not exposed in the gateway UI.** The managed plugin is enabled at the IdP, but phone-only accounts have no email claim, and the gateway's JWT verifier requires a verified email plus email-based allowlists - a phone user could never pass the gate. Enable it only if the gateway gains phone-based policy.
 
 ## App registry and dashboard
 
@@ -110,7 +122,12 @@ The canonical skills follow the Agent Skills specification under `.agents/skills
 
 ## Test versus production
 
-The current Google provider uses Neon's shared development credentials. That is suitable for this test deployment, but production requires custom Google OAuth credentials and branding. Review Neon's Auth production checklist before production use, including email verification policy and disabling localhost access.
+The current Google provider uses Neon's shared development credentials, and transactional email (verification OTPs, magic links, password resets) is sent through Neon's shared email provider (`auth@mail.myneon.app`). Both are suitable for this test deployment, but production requires:
+
+- Custom Google OAuth credentials (shared keys show Neon branding on the consent screen).
+- A custom SMTP/email provider (`neon neon-auth config email-provider update`) for deliverability and branding.
+- Branding configuration and disabling localhost access.
+- Reviewing Neon's Auth production checklist, including email verification policy (currently required, OTP method).
 
 ## Security invariants
 

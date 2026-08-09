@@ -110,6 +110,61 @@ func registerApp(t *testing.T, store *memStore, name, upstream string, emails ..
 	}
 }
 
+func TestLoginPageExposesEnabledAuthMethods(t *testing.T) {
+	cfg := baseConfig(t)
+	server := New(cfg, stubVerifier{}, newMemStore())
+
+	req := httptest.NewRequest("GET", "https://sprites.example.com/auth/login", nil)
+	rec := httptest.NewRecorder()
+	server.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d", rec.Code)
+	}
+	body := rec.Body.String()
+	for _, marker := range []string{
+		`id="google"`,
+		`id="email-form"`,
+		`id="tab-signup"`,
+		`id="otp-form"`,
+		`id="reset-form"`,
+		`id="magic"`,
+		`id="forgot"`,
+	} {
+		if !strings.Contains(body, marker) {
+			t.Fatalf("login page missing %s", marker)
+		}
+	}
+}
+
+func TestAuthClientScriptUsesEnabledMethods(t *testing.T) {
+	cfg := baseConfig(t)
+	server := New(cfg, stubVerifier{}, newMemStore())
+
+	req := httptest.NewRequest("GET", "https://sprites.example.com/auth/client.js", nil)
+	rec := httptest.NewRecorder()
+	server.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d", rec.Code)
+	}
+	body := rec.Body.String()
+	for _, marker := range []string{
+		"signIn.social",
+		"signIn.email",
+		"signUp.email",
+		"emailOtp.verifyEmail",
+		"emailOtp.sendVerificationOtp",
+		"signIn.magicLink",
+		"requestPasswordReset",
+		"resetPassword",
+	} {
+		if !strings.Contains(body, marker) {
+			t.Fatalf("client script missing %s", marker)
+		}
+	}
+}
+
 func TestUnauthenticatedRequestsRedirectToLogin(t *testing.T) {
 	cfg := baseConfig(t)
 	store := newMemStore()

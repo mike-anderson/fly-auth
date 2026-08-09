@@ -39,12 +39,62 @@ const authPage = `<!doctype html>
   <style>
     body{font:16px system-ui,sans-serif;max-width:36rem;margin:12vh auto;padding:0 1rem;color:#18212f}
     button{font:inherit;padding:.75rem 1rem;cursor:pointer}
+    button.link{background:none;border:none;color:#0b5bd3;padding:.25rem 0;text-decoration:underline}
+    input{width:100%;box-sizing:border-box;font:inherit;padding:.5rem;margin-top:.25rem}
+    label{display:block;margin-top:1rem;font-weight:600}
+    hr{border:none;border-top:1px solid #d5dde6;margin:1.5rem 0}
     #status{margin-top:1rem;color:#526174}
+    #status.error{color:#b3261e}
+    .tabs{display:flex;gap:.5rem;margin-bottom:.25rem}
+    .tabs button{flex:1;border:1px solid #d5dde6;background:#f4f7fa}
+    .tabs button.active{background:#0b5bd3;border-color:#0b5bd3;color:#fff}
+    #email-submit{margin-top:1.25rem;width:100%}
+    .alt{margin-top:.75rem}
   </style>
 </head>
 <body>
   <h1>{{.Title}}</h1>
-  {{if .Login}}<p>Sign in with the Google account allowed to use this gateway.</p><button id="google" type="button">Continue with Google</button><p id="status"></p>{{else}}<p id="status">Completing sign-in...</p>{{end}}
+  {{if .Login}}
+  <p>Sign in with an account allowed to use this gateway.</p>
+  <button id="google" type="button">Continue with Google</button>
+  <hr>
+  <div id="email-section">
+    <div class="tabs">
+      <button id="tab-signin" type="button" class="active">Sign in</button>
+      <button id="tab-signup" type="button">Create account</button>
+    </div>
+    <form id="email-form">
+      <label id="name-row" hidden>Name
+        <input id="name" type="text" autocomplete="name">
+      </label>
+      <label>Email
+        <input id="email" type="email" autocomplete="email" required>
+      </label>
+      <label>Password
+        <input id="password" type="password" autocomplete="current-password" required minlength="8">
+      </label>
+      <button id="email-submit" type="submit">Sign in</button>
+    </form>
+    <div class="alt"><button id="magic" type="button" class="link">Email me a sign-in link instead</button></div>
+    <div class="alt"><button id="forgot" type="button" class="link">Forgot password?</button></div>
+  </div>
+  <form id="otp-form" hidden>
+    <p>Enter the verification code emailed to you.</p>
+    <label>Code
+      <input id="otp" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]*" required>
+    </label>
+    <button id="otp-submit" type="submit">Verify email</button>
+    <button id="otp-resend" type="button" class="link">Resend code</button>
+  </form>
+  <form id="reset-form" hidden>
+    <p>Choose a new password for your account.</p>
+    <label>New password
+      <input id="new-password" type="password" autocomplete="new-password" required minlength="8">
+    </label>
+    <button id="reset-submit" type="submit">Reset password</button>
+  </form>
+  <p id="status"></p>
+  {{else}}<p id="status">Completing sign-in...</p>{{end}}
   <script type="module" src="/auth/client.js"></script>
 </body>
 </html>`
@@ -183,17 +233,150 @@ const auth = createAuthClient(new URL("/api/auth", location.origin).href, { fetc
 const params = new URLSearchParams(location.search);
 const returnTo = params.get("return_to") || "/";
 const status = document.getElementById("status");
-const button = document.getElementById("google");
-if (button) {
-  button.addEventListener("click", async () => {
-    button.disabled = true;
-    status.textContent = "Redirecting to Google...";
-    const callbackURL = new URL("/auth/complete", location.origin);
-    callbackURL.searchParams.set("return_to", returnTo);
-    const result = await auth.signIn.social({ provider: "google", callbackURL: callbackURL.href });
+const say = (message, isError) => {
+  status.textContent = message;
+  status.classList.toggle("error", Boolean(isError));
+};
+const show = (el, visible) => { if (el) el.hidden = !visible; };
+const completeURL = () => {
+  const url = new URL("/auth/complete", location.origin);
+  url.searchParams.set("return_to", returnTo);
+  return url;
+};
+const google = document.getElementById("google");
+if (google) {
+  const emailSection = document.getElementById("email-section");
+  const emailForm = document.getElementById("email-form");
+  const otpForm = document.getElementById("otp-form");
+  const resetForm = document.getElementById("reset-form");
+  const tabSignin = document.getElementById("tab-signin");
+  const tabSignup = document.getElementById("tab-signup");
+  const nameRow = document.getElementById("name-row");
+  const emailInput = document.getElementById("email");
+  const passwordInput = document.getElementById("password");
+  const submitButton = document.getElementById("email-submit");
+  let signUpMode = false;
+
+  const setMode = (signUp) => {
+    signUpMode = signUp;
+    tabSignin.classList.toggle("active", !signUp);
+    tabSignup.classList.toggle("active", signUp);
+    show(nameRow, signUp);
+    passwordInput.autocomplete = signUp ? "new-password" : "current-password";
+    submitButton.textContent = signUp ? "Create account" : "Sign in";
+    say("");
+  };
+  tabSignin.addEventListener("click", () => setMode(false));
+  tabSignup.addEventListener("click", () => setMode(true));
+
+  google.addEventListener("click", async () => {
+    google.disabled = true;
+    say("Redirecting to Google...");
+    const result = await auth.signIn.social({ provider: "google", callbackURL: completeURL().href });
     if (result?.error) {
-      status.textContent = result.error.message || "Unable to start sign-in.";
-      button.disabled = false;
+      say(result.error.message || "Unable to start sign-in.", true);
+      google.disabled = false;
+    }
+  });
+
+  const beginVerification = async (email, notice) => {
+    show(emailSection, false);
+    show(otpForm, true);
+    say(notice || "Check your email for a verification code.");
+    document.getElementById("otp").focus();
+  };
+
+  emailForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    submitButton.disabled = true;
+    const email = emailInput.value.trim();
+    const password = passwordInput.value;
+    try {
+      if (signUpMode) {
+        const name = document.getElementById("name").value.trim() || email;
+        const result = await auth.signUp.email({ email, password, name });
+        if (result?.error) throw new Error(result.error.message || "Unable to create account");
+        await beginVerification(email);
+      } else {
+        const result = await auth.signIn.email({ email, password });
+        if (result?.error) {
+          const code = result.error.code || "";
+          if (code.includes("EMAIL_NOT_VERIFIED") || /not verified/i.test(result.error.message || "")) {
+            await auth.emailOtp.sendVerificationOtp({ email, type: "email-verification" });
+            await beginVerification(email, "Your email is not verified yet. We sent you a new verification code.");
+          } else {
+            throw new Error(result.error.message || "Unable to sign in");
+          }
+        } else {
+          location.assign(completeURL().href);
+        }
+      }
+    } catch (error) {
+      say(error.message || "Something went wrong.", true);
+    } finally {
+      submitButton.disabled = false;
+    }
+  });
+
+  otpForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const otpButton = document.getElementById("otp-submit");
+    otpButton.disabled = true;
+    try {
+      const result = await auth.emailOtp.verifyEmail({ email: emailInput.value.trim(), otp: document.getElementById("otp").value.trim() });
+      if (result?.error) throw new Error(result.error.message || "Unable to verify code");
+      location.assign(completeURL().href);
+    } catch (error) {
+      say(error.message || "Unable to verify code.", true);
+      otpButton.disabled = false;
+    }
+  });
+
+  document.getElementById("otp-resend").addEventListener("click", async () => {
+    const result = await auth.emailOtp.sendVerificationOtp({ email: emailInput.value.trim(), type: "email-verification" });
+    say(result?.error ? (result.error.message || "Unable to resend code.") : "Code resent. Check your email.", Boolean(result?.error));
+  });
+
+  document.getElementById("magic").addEventListener("click", async () => {
+    const email = emailInput.value.trim();
+    if (!email) { say("Enter your email first.", true); emailInput.focus(); return; }
+    say("Sending sign-in link...");
+    const result = await auth.signIn.magicLink({ email, callbackURL: completeURL().href });
+    say(result?.error ? (result.error.message || "Unable to send link.") : "Check your email for a sign-in link.", Boolean(result?.error));
+  });
+
+  document.getElementById("forgot").addEventListener("click", async () => {
+    const email = emailInput.value.trim();
+    if (!email) { say("Enter your email first.", true); emailInput.focus(); return; }
+    say("Sending reset link...");
+    const redirectTo = new URL("/auth/login", location.origin).href;
+    const result = await auth.requestPasswordReset({ email, redirectTo });
+    say(result?.error ? (result.error.message || "Unable to send reset link.") : "If that email has an account, a reset link is on its way.", Boolean(result?.error));
+  });
+
+  const resetToken = params.get("token");
+  if (resetToken) {
+    show(emailSection, false);
+    show(google, false);
+    show(resetForm, true);
+    say("Enter a new password to finish resetting your account.");
+  }
+  resetForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const resetButton = document.getElementById("reset-submit");
+    resetButton.disabled = true;
+    try {
+      const result = await auth.resetPassword({ newPassword: document.getElementById("new-password").value, token: resetToken });
+      if (result?.error) throw new Error(result.error.message || "Unable to reset password");
+      show(resetForm, false);
+      show(emailSection, true);
+      show(google, true);
+      setMode(false);
+      say("Password reset. Sign in with your new password.");
+      history.replaceState(null, "", "/auth/login?return_to=" + encodeURIComponent(returnTo));
+    } catch (error) {
+      say(error.message || "Unable to reset password.", true);
+      resetButton.disabled = false;
     }
   });
 } else {
@@ -218,7 +401,7 @@ if (button) {
     if (!response.ok) throw new Error(body.message || "Gateway sign-in failed");
     location.replace(body.redirect_to || "/");
   } catch (error) {
-    status.textContent = error.message || "Unable to complete sign-in.";
+    say(error.message || "Unable to complete sign-in.", true);
   }
 }
 `
