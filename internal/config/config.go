@@ -9,11 +9,6 @@ import (
 	"time"
 )
 
-type Route struct {
-	PathPrefix string
-	Upstream   *url.URL
-}
-
 type Config struct {
 	Port                string
 	BaseURL             *url.URL
@@ -23,14 +18,17 @@ type Config struct {
 	SessionCookieDomain string
 	SessionTTL          time.Duration
 	SessionSecret       string
+	SpriteToken         string
+	SpriteDomain        string
+	SpriteOrgID         string
+	DatabaseURL         string
 	AuthBaseURL         *url.URL
 	AuthJWKSURL         *url.URL
-	AllowedEmails       map[string]struct{}
+	AdminEmails         map[string]struct{}
 	HeaderUserEmail     string
 	HeaderUserID        string
 	HeaderUserName      string
 	LogJSON             bool
-	Routes              []Route
 }
 
 func LoadFromEnv() (*Config, error) {
@@ -39,8 +37,10 @@ func LoadFromEnv() (*Config, error) {
 		HealthPath:          getenv("HEALTH_PATH", "/healthz"),
 		SessionCookieName:   getenv("SESSION_COOKIE_NAME", "fly_neon_auth"),
 		SessionCookieSecure: strings.EqualFold(getenv("SESSION_COOKIE_SECURE", "false"), "true"),
-		SessionCookieDomain: os.Getenv("SESSION_COOKIE_DOMAIN"),
 		SessionSecret:       os.Getenv("SESSION_SECRET"),
+		SpriteToken:         os.Getenv("SPRITE_TOKEN"),
+		SpriteOrgID:         os.Getenv("SPRITE_ORG_ID"),
+		DatabaseURL:         os.Getenv("DATABASE_URL"),
 		HeaderUserEmail:     getenv("IDENTITY_HEADER_EMAIL", "x-auth-user-email"),
 		HeaderUserID:        getenv("IDENTITY_HEADER_ID", "x-auth-user-id"),
 		HeaderUserName:      getenv("IDENTITY_HEADER_NAME", "x-auth-user-name"),
@@ -58,8 +58,22 @@ func LoadFromEnv() (*Config, error) {
 		return nil, err
 	}
 
+	cfg.SpriteDomain = strings.ToLower(strings.TrimSpace(os.Getenv("SPRITE_DOMAIN")))
+	if cfg.SpriteDomain == "" {
+		return nil, errors.New("SPRITE_DOMAIN is required")
+	}
+	if strings.Contains(cfg.SpriteDomain, "/") || strings.Contains(cfg.SpriteDomain, ":") {
+		return nil, errors.New("SPRITE_DOMAIN must be a bare host name (e.g. sprites.example.com)")
+	}
+
 	if cfg.SessionSecret == "" {
 		return nil, errors.New("SESSION_SECRET is required")
+	}
+	if cfg.DatabaseURL == "" {
+		return nil, errors.New("DATABASE_URL is required")
+	}
+	if cfg.SpriteToken == "" {
+		return nil, errors.New("SPRITE_TOKEN is required for sprites.app upstreams")
 	}
 
 	ttl, err := time.ParseDuration(getenv("SESSION_TTL", "8h"))
@@ -68,69 +82,68 @@ func LoadFromEnv() (*Config, error) {
 	}
 	cfg.SessionTTL = ttl
 
-	cfg.AllowedEmails = parseAllowedEmails(os.Getenv("ALLOWED_EMAILS"))
+	cfg.AdminEmails = parseEmailSet(os.Getenv("ALLOWED_EMAILS"))
+	if len(cfg.AdminEmails) == 0 {
+		return nil, errors.New("ALLOWED_EMAILS must contain at least one admin email")
+	}
 
-	routes, err := parseRoutes(os.Getenv("ROUTE_MAP"))
-	if err != nil {
-		return nil, err
+	cfg.SessionCookieDomain = strings.TrimSpace(os.Getenv("SESSION_COOKIE_DOMAIN"))
+	if cfg.SessionCookieDomain == "" && hostWithinDomain(cfg.BaseURL.Hostname(), cfg.SpriteDomain) {
+		cfg.SessionCookieDomain = "." + cfg.SpriteDomain
 	}
-	if len(routes) == 0 {
-		return nil, errors.New("ROUTE_MAP is required")
-	}
-	cfg.Routes = routes
 
 	return cfg, nil
 }
 
-func parseRoutes(value string) ([]Route, error) {
-	if strings.TrimSpace(value) == "" {
-		return nil, nil
+// AppLabelFromHost extracts the app subdomain label from a request host. It
+// returns ok=false for the base domain itself, foreign hosts, and multi-label
+// subdomains.
+func AppLabelFromHost(spriteDomain, host string) (string, bool) {
+	host = normalizeHost(host)
+	suffix := "." + spriteDomain
+	if !strings.HasSuffix(host, suffix) {
+		return "", false
 	}
-
-	parts := strings.Split(value, ",")
-	routes := make([]Route, 0, len(parts))
-	seen := map[string]struct{}{}
-	for _, part := range parts {
-		part = strings.TrimSpace(part)
-		if part == "" {
-			continue
-		}
-		pieces := strings.SplitN(part, "=", 2)
-		if len(pieces) != 2 {
-			return nil, fmt.Errorf("invalid ROUTE_MAP entry %q", part)
-		}
-		prefix := normalizePrefix(pieces[0])
-		target, err := url.Parse(strings.TrimSpace(pieces[1]))
-		if err != nil {
-			return nil, fmt.Errorf("invalid upstream URL for %s: %w", prefix, err)
-		}
-		if target.Scheme != "http" && target.Scheme != "https" {
-			return nil, fmt.Errorf("upstream for %s must be http or https", prefix)
-		}
-		if target.Host == "" {
-			return nil, fmt.Errorf("upstream for %s must include host", prefix)
-		}
-		if _, exists := seen[prefix]; exists {
-			return nil, fmt.Errorf("duplicate route prefix %s", prefix)
-		}
-		seen[prefix] = struct{}{}
-		routes = append(routes, Route{PathPrefix: prefix, Upstream: target})
+	label := strings.TrimSuffix(host, suffix)
+	if label == "" || strings.Contains(label, ".") {
+		return "", false
 	}
-	return routes, nil
+	return label, true
 }
 
-func normalizePrefix(prefix string) string {
-	prefix = strings.TrimSpace(prefix)
-	if prefix == "" || prefix == "/" {
-		return "/"
-	}
-	if !strings.HasPrefix(prefix, "/") {
-		prefix = "/" + prefix
-	}
-	return strings.TrimRight(prefix, "/")
+// IsBaseHost reports whether host matches the gateway's base URL host.
+func (c *Config) IsBaseHost(host string) bool {
+	return normalizeHost(host) == strings.ToLower(c.BaseURL.Hostname())
 }
 
-func parseAllowedEmails(value string) map[string]struct{} {
+// HostWithinSpriteDomain reports whether host is the sprite domain or any
+// of its subdomains.
+func (c *Config) HostWithinSpriteDomain(host string) bool {
+	return hostWithinDomain(host, c.SpriteDomain)
+}
+
+func normalizeHost(host string) string {
+	host = strings.ToLower(strings.TrimSpace(host))
+	if i := strings.LastIndex(host, ":"); i > -1 && !strings.Contains(host, "]") {
+		host = host[:i]
+	}
+	return host
+}
+
+func hostWithinDomain(host, domain string) bool {
+	host = normalizeHost(host)
+	return host == domain || strings.HasSuffix(host, "."+domain)
+}
+
+func IsSpriteUpstream(target *url.URL) bool {
+	if target == nil {
+		return false
+	}
+	host := strings.ToLower(target.Hostname())
+	return host == "sprites.app" || strings.HasSuffix(host, ".sprites.app")
+}
+
+func parseEmailSet(value string) map[string]struct{} {
 	out := map[string]struct{}{}
 	for _, item := range strings.Split(value, ",") {
 		item = strings.TrimSpace(strings.ToLower(item))

@@ -1,4 +1,4 @@
-app = "fly-auth"
+app = "andersonapps-fly-auth"
 primary_region = "iad"
 
 [env]
