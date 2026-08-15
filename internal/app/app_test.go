@@ -141,6 +141,56 @@ func TestLoginPageExposesEnabledAuthMethods(t *testing.T) {
 	}
 }
 
+func TestRootPageServesAccountPageForSignedInUser(t *testing.T) {
+	cfg := baseConfig(t)
+	server := New(cfg, stubVerifier{}, newMemStore())
+
+	req := httptest.NewRequest("GET", "https://sprites.example.com/", nil)
+	req.AddCookie(sessionCookie(t, cfg, "member@example.com"))
+	rec := httptest.NewRecorder()
+	server.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d", rec.Code)
+	}
+	body := rec.Body.String()
+	for _, marker := range []string{
+		"Update password",
+		"Update phone number",
+		"Log out",
+		"id=\"password-form\"",
+		"id=\"phone-form\"",
+	} {
+		if !strings.Contains(body, marker) {
+			t.Fatalf("root page missing %s", marker)
+		}
+	}
+	if strings.Contains(body, "Sprite apps") {
+		t.Fatalf("non-admin root page unexpectedly rendered the admin dashboard")
+	}
+}
+
+func TestRootPageServesAdminDashboardForAdmin(t *testing.T) {
+	cfg := baseConfig(t)
+	server := New(cfg, stubVerifier{}, newMemStore())
+
+	req := httptest.NewRequest("GET", "https://sprites.example.com/", nil)
+	req.AddCookie(sessionCookie(t, cfg, "allowed@example.com"))
+	rec := httptest.NewRecorder()
+	server.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d", rec.Code)
+	}
+	body := rec.Body.String()
+	if !strings.Contains(body, "Sprite apps") {
+		t.Fatalf("admin root page missing dashboard")
+	}
+	if strings.Contains(body, "Update password") {
+		t.Fatalf("admin root page unexpectedly rendered the account settings page")
+	}
+}
+
 func TestAuthClientScriptUsesEnabledMethods(t *testing.T) {
 	cfg := baseConfig(t)
 	server := New(cfg, stubVerifier{}, newMemStore())

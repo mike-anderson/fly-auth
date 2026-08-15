@@ -199,9 +199,100 @@ const appFormPage = `{{define "appForm"}}<!doctype html>
 </body>
 </html>{{end}}`
 
+const accountPage = `{{define "account"}}<!doctype html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width,initial-scale=1">
+	<title>Account</title>
+	<style>
+	  body{font:16px system-ui,sans-serif;max-width:42rem;margin:6vh auto;padding:0 1rem;color:#18212f}
+	  form{margin-top:1.5rem;padding:1rem;border:1px solid #d5dde6;border-radius:.5rem;background:#f8fafc}
+	  label{display:block;margin-top:1rem;font-weight:600}
+	  input{width:100%;box-sizing:border-box;font:inherit;padding:.6rem;margin-top:.25rem}
+	  button{font:inherit;padding:.65rem 1rem;cursor:pointer}
+	  .top{display:flex;justify-content:space-between;align-items:baseline;gap:1rem}
+	  .muted{color:#526174}
+	  .status{margin-top:1rem;color:#526174}
+	  .status.error{color:#b3261e}
+	  .row{display:flex;gap:.75rem;align-items:center;flex-wrap:wrap}
+	  .link{background:none;border:none;color:#0b5bd3;padding:0;text-decoration:underline;cursor:pointer}
+	  .primary{margin-top:1rem}
+	</style>
+</head>
+<body>
+	<div class="top">
+	  <h1>Account</h1>
+	  <div class="row"><span class="muted">{{.Email}}</span><button id="logout" class="link" type="button">Log out</button></div>
+	</div>
+	<form id="password-form">
+	  <h2>Update password</h2>
+	  <label>Current password
+	    <input id="current-password" type="password" autocomplete="current-password" required>
+	  </label>
+	  <label>New password
+	    <input id="new-password" type="password" autocomplete="new-password" required minlength="8">
+	  </label>
+	  <label>Confirm new password
+	    <input id="confirm-password" type="password" autocomplete="new-password" required minlength="8">
+	  </label>
+	  <button class="primary" type="submit">Update password</button>
+	</form>
+	<form id="phone-form">
+	  <h2>Update phone number</h2>
+	  <label>Phone number
+	    <input id="phone" type="tel" autocomplete="tel" placeholder="+15555550123" value="{{.Phone}}">
+	  </label>
+	  <button class="primary" type="submit">Save phone number</button>
+	</form>
+	<p id="status" class="status"></p>
+	<script type="module">
+	  import { createAuthClient } from "https://esm.sh/@neondatabase/neon-js@0.6.2-beta/auth";
+	  const auth = createAuthClient(new URL("/api/auth", location.origin).href, { fetchOptions: { credentials: "include" } });
+	  const statusEl = document.getElementById("status");
+	  const say = (message, isError) => {
+	    statusEl.textContent = message;
+	    statusEl.classList.toggle("error", Boolean(isError));
+	  };
+	  document.getElementById("logout").addEventListener("click", () => {
+	    location.assign("/auth/logout");
+	  });
+	  document.getElementById("password-form").addEventListener("submit", async (event) => {
+	    event.preventDefault();
+	    const currentPassword = document.getElementById("current-password").value;
+	    const newPassword = document.getElementById("new-password").value;
+	    const confirmPassword = document.getElementById("confirm-password").value;
+	    if (newPassword !== confirmPassword) {
+	      say("New passwords do not match.", true);
+	      return;
+	    }
+	    try {
+	      const result = await auth.changePassword({ currentPassword, newPassword });
+	      if (result?.error) throw new Error(result.error.message || "Unable to update password.");
+	      event.target.reset();
+	      say("Password updated successfully.");
+	    } catch (error) {
+	      say(error.message || "Unable to update password.", true);
+	    }
+	  });
+	  document.getElementById("phone-form").addEventListener("submit", async (event) => {
+	    event.preventDefault();
+	    try {
+	      const phone = document.getElementById("phone").value.trim();
+	      const result = await auth.updateUser({ phoneNumber: phone });
+	      if (result?.error) throw new Error(result.error.message || "Unable to update phone number.");
+	      say("Phone number updated successfully.");
+	    } catch (error) {
+	      say(error.message || "Unable to update phone number.", true);
+	    }
+	  });
+	</script>
+</body>
+</html>{{end}}`
+
 var pageTemplates = template.Must(template.New("pages").Funcs(template.FuncMap{
 	"join": strings.Join,
-}).Parse(dashboardPage + "\n" + appFormPage))
+}).Parse(dashboardPage + "\n" + accountPage + "\n" + appFormPage))
 
 var authTemplate = template.Must(template.New("auth").Parse(authPage))
 
@@ -650,7 +741,17 @@ func (a *App) handleCallback(w http.ResponseWriter, r *http.Request) {
 // app subdomains to their registered sprite upstreams.
 func (a *App) handleRoot(w http.ResponseWriter, r *http.Request) {
 	if a.cfg.IsBaseHost(r.Host) {
-		a.handleDashboard(w, r)
+		session, err := a.requireSession(r)
+		if err != nil {
+			login := auth.BuildLoginURL(a.cfg.BaseURL, absoluteRequestURL(a.cfg, r))
+			http.Redirect(w, r, login, http.StatusFound)
+			return
+		}
+		if a.isAdmin(session.Email) {
+			a.handleDashboard(w, r)
+			return
+		}
+		a.handleAccount(w, r)
 		return
 	}
 	a.handleProxy(w, r)
