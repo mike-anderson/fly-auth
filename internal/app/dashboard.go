@@ -55,6 +55,27 @@ func (a *App) handleDashboard(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+func (a *App) handleAccount(w http.ResponseWriter, r *http.Request) {
+	session, err := a.requireSession(r)
+	if err != nil {
+		login := auth.BuildLoginURL(a.cfg.BaseURL, absoluteRequestURL(a.cfg, r))
+		http.Redirect(w, r, login, http.StatusFound)
+		return
+	}
+	if a.isAdmin(session.Email) {
+		a.handleDashboard(w, r)
+		return
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	if err := pageTemplates.ExecuteTemplate(w, "account", map[string]any{
+		"Email": session.Email,
+		"Phone": "",
+	}); err != nil {
+		a.logger.Error("render account page", "err", err)
+	}
+}
+
 func (a *App) handleAppNew(w http.ResponseWriter, r *http.Request) {
 	if r.Method == http.MethodPost {
 		a.handleAppSave(w, r, false)
