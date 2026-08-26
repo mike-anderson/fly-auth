@@ -1,0 +1,6 @@
+{{define "nav"}}<ul class="menu bg-base-200 sidebar">
+  <li class="menu-title">fly-auth</li>
+  {{range .Nav}}
+  <li><a href="{{.Path}}"{{if .Active}} class="menu-active"{{end}}>{{.Label}}</a></li>
+  {{end}}
+</ul>{{end}}

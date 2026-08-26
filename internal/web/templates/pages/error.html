@@ -1,0 +1,10 @@
+{{define "title"}}{{.Title}}{{end}}
+{{define "content"}}
+<div class="stack">
+  <h1><span class="badge badge-error badge-lg">{{.Status}}</span> {{.Title}}</h1>
+  <div role="alert" class="alert alert-error">
+    <span>{{.Message}}</span>
+  </div>
+  <p><a class="btn btn-primary" href="/">Back home</a></p>
+</div>
+{{end}}

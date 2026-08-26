@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>{{.Title}}</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/daisyui@5.7.22/daisyui.css">
+  <link rel="stylesheet" href="/static/app.css">
+  <script src="/static/app.js"></script>
+</head>
+<body>
+  <div class="auth-page">
+    <div class="card card-border bg-base-100 auth-card">
+      <div class="card-body">
+        <h1 class="card-title">{{.Title}}</h1>
+        {{if .Login}}
+        <div id="main" class="stack">
+          <div class="social stack">
+            <button id="google" type="button" class="btn btn-outline btn-block">Continue with Google</button>
+            <button id="github" type="button" class="btn btn-outline btn-block">Continue with GitHub</button>
+          </div>
+          <div class="divider">or</div>
+          <div class="tabs tabs-box">
+            <button id="tab-signin" type="button" class="tab active">Sign in</button>
+            <button id="tab-signup" type="button" class="tab">Create account</button>
+          </div>
+          <form id="signin-form" class="stack">
+            <div id="signin-identifier" class="stack">
+              <fieldset class="fieldset">
+                <legend class="fieldset-legend">Email</legend>
+                <input id="email" class="input" type="email" autocomplete="email">
+              </fieldset>
+              <fieldset class="fieldset">
+                <legend class="fieldset-legend">Password</legend>
+                <input id="password" class="input" type="password" autocomplete="current-password" minlength="8">
+              </fieldset>
+            </div>
+            <fieldset class="fieldset" id="phone-row" hidden>
+              <legend class="fieldset-legend">Phone number</legend>
+              <input id="phone" class="input" type="tel" autocomplete="tel" placeholder="+15555550123">
+            </fieldset>
+            <button id="signin-submit" class="btn btn-primary btn-block" type="submit">Sign in</button>
+          </form>
+          <div id="alt-magic"><button id="magic" type="button" class="btn btn-link btn-block">Email me a sign-in link instead</button></div>
+          <div id="alt-phone"><button id="phone-mode" type="button" class="btn btn-link btn-block">Use a phone code instead</button></div>
+          <div><button id="forgot" type="button" class="btn btn-link btn-block">Forgot password?</button></div>
+          <form id="signup-form" class="stack" hidden>
+            <fieldset class="fieldset">
+              <legend class="fieldset-legend">Name</legend>
+              <input id="signup-name" class="input" type="text" autocomplete="name" required>
+            </fieldset>
+            <fieldset class="fieldset">
+              <legend class="fieldset-legend">Email</legend>
+              <input id="signup-email" class="input" type="email" autocomplete="email" required>
+            </fieldset>
+            <fieldset class="fieldset">
+              <legend class="fieldset-legend">Phone <span class="muted hint">(optional, enables sign-in by text message code)</span></legend>
+              <input id="signup-phone" class="input" type="tel" autocomplete="tel" placeholder="+15555550123">
+            </fieldset>
+            <fieldset class="fieldset">
+              <legend class="fieldset-legend">Password <span class="muted hint">(optional - you can always sign in with an email link instead)</span></legend>
+              <input id="signup-password" class="input" type="password" autocomplete="new-password" minlength="8">
+            </fieldset>
+            <button id="signup-submit" class="btn btn-primary btn-block" type="submit">Create account</button>
+          </form>
+        </div>
+        <form id="otp-form" class="stack" hidden>
+          <p id="otp-prompt">Enter the verification code sent to you.</p>
+          <fieldset class="fieldset">
+            <legend class="fieldset-legend">Code</legend>
+            <input id="otp" class="input" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]*" required>
+          </fieldset>
+          <button id="otp-submit" class="btn btn-primary btn-block" type="submit">Verify</button>
+          <button id="otp-resend" type="button" class="btn btn-link btn-block">Resend code</button>
+        </form>
+        <form id="reset-form" class="stack" hidden>
+          <p>Choose a new password for your account.</p>
+          <fieldset class="fieldset">
+            <legend class="fieldset-legend">New password</legend>
+            <input id="new-password" class="input" type="password" autocomplete="new-password" required minlength="8">
+          </fieldset>
+          <button id="reset-submit" class="btn btn-primary btn-block" type="submit">Reset password</button>
+        </form>
+        <p id="status" class="muted status"></p>
+        {{else}}<p id="status" class="muted status">Completing sign-in...</p>{{end}}
+      </div>
+    </div>
+  </div>
+  <script type="module" src="/auth/client.js"></script>
+</body>
+</html>

@@ -33,6 +33,10 @@ All methods funnel through `/auth/complete`, which exchanges the Neon session fo
 
 The registry lives in the existing Neon Postgres project (table `apps`, auto-created at boot). The dashboard on the base domain lets admins (the `ALLOWED_EMAILS` list) add, edit, and delete apps: name (subdomain label), upstream URL (auto-derived from `SPRITE_ORG_ID` when blank), and per-app allowed emails.
 
+All HTML lives in `internal/web/templates`, embedded in the binary: `layout.html` (drawer, navbar, flash), `partials/`, one file per page under `pages/`, and the standalone `auth.html` for the login flow. CSS and browser JS are embedded too, under `internal/web/static`, and served from `/static/` with a 5-minute cache. Styling is [daisyUI 5.7.22](https://daisyui.com) loaded from jsDelivr, with [htmx 2.0.10](https://htmx.org) for server-rendered fragment swaps (delete app, revoke key) and the [Alpine 3.16.3 CSP build](https://alpinejs.dev/advanced/csp) for local UI state such as the dark-mode toggle. The CSP build keeps `'unsafe-eval'` off pages that mint API keys, so Alpine components are registered in `static/app.js` and templates only name them. Nothing is vendored or compiled: the only build step remains `go build`.
+
+Adding a page is four touches: a template in `internal/web/templates/pages/`, a view struct plus handler, a `mux` line in `internal/app/app.go`, and a `web.NavItem` in `internal/app/views.go`.
+
 Sprites themselves are created out-of-band with the `sprite` CLI (see the `private-sprite-service` skill); the dashboard only records routing and access. A user must be an admin or hold at least one app grant to sign in at all.
 
 ## API keys
@@ -97,6 +101,7 @@ Wildcard certificates use the DNS-01 challenge; add the `_acme-challenge` CNAME 
 - `internal/config` - environment parsing, sprite-domain host matching, upstream constraints
 - `internal/proxy` - spoofable-header stripping
 - `internal/registry` - app registry: Postgres store, in-memory cache, name/upstream validation
+- `internal/web` - embedded templates and static assets, plus the renderer (layout, nav, flash, CSP)
 - `.agents/skills` - canonical portable setup and verification skills
 - `.claude/skills` - Claude Code links to the canonical skills
 - `AGENTS.md` - repository-wide safety and validation instructions

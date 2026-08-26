@@ -1,0 +1,24 @@
+{{define "title"}}{{.Title}}{{end}}
+{{define "content"}}
+<h1>{{.Title}}</h1>
+{{if .Error}}<div role="alert" class="alert alert-error"><span>{{.Error}}</span></div>{{end}}
+<form method="post" class="stack card-form">
+  <input type="hidden" name="csrf" value="{{.CSRF}}">
+  <fieldset class="fieldset">
+    <legend class="fieldset-legend">Name</legend>
+    <input class="input" name="name" value="{{.App.Name}}" {{if .Editing}}readonly{{end}} required pattern="[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?">
+    <p class="fieldset-label muted">Subdomain label; lowercase letters, digits, hyphens.</p>
+  </fieldset>
+  <fieldset class="fieldset">
+    <legend class="fieldset-legend">Upstream URL</legend>
+    <input class="input" name="upstream_url" value="{{.App.UpstreamURL}}" placeholder="https://name-{{.OrgID}}.sprites.app">
+    <p class="fieldset-label muted">Leave blank to derive https://&lt;name&gt;-{{.OrgID}}.sprites.app</p>
+  </fieldset>
+  <fieldset class="fieldset">
+    <legend class="fieldset-legend">Allowed emails</legend>
+    <input class="input" name="allowed_emails" value="{{join .App.AllowedEmails ", "}}">
+    <p class="fieldset-label muted">Comma-separated.</p>
+  </fieldset>
+  <button class="btn btn-primary" type="submit">Save</button>
+</form>
+{{end}}

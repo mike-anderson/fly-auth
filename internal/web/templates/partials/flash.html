@@ -1,0 +1,3 @@
+{{define "flash"}}{{if .Flash}}<div role="alert" class="alert {{if eq .Flash.Kind "success"}}alert-success{{else if eq .Flash.Kind "error"}}alert-error{{else if eq .Flash.Kind "warning"}}alert-warning{{else}}alert-info{{end}} flash">
+  <span>{{.Flash.Text}}</span>
+</div>{{end}}{{end}}

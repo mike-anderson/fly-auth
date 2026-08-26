@@ -1,0 +1,195 @@
+/* Layout helpers not provided by daisyUI's CDN CSS (no Tailwind utilities). */
+
+body {
+  background: var(--color-base-100);
+  color: var(--color-base-content);
+}
+
+.page {
+  max-width: 64rem;
+  margin: 0 auto;
+  padding: 1.5rem 1rem 3rem;
+}
+.page > * + * {
+  margin-top: 1.25rem;
+}
+
+/* daisyUI's reset flattens headings; restore a small scale. */
+h1 {
+  font-size: 1.5rem;
+  font-weight: 600;
+  line-height: 1.3;
+}
+h2 {
+  font-size: 1.125rem;
+  font-weight: 600;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+.stack > .btn {
+  align-self: flex-start;
+}
+
+.between {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+.scroll-x {
+  overflow-x: auto;
+}
+/* Let the table (not the page) be the thing that scrolls: grid children
+   default to min-width:auto, which would widen the whole drawer. */
+.drawer {
+  /* Column 1 is the sidebar (empty and 0px while the drawer is closed);
+     column 2 is the content, which daisyUI would otherwise size to its
+     widest child (auto track) instead of the viewport. */
+  grid-template-columns: max-content minmax(0, 1fr);
+}
+.navbar .user-menu span {
+  display: block;
+  max-width: 45vw;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* Tables scroll sideways on narrow screens rather than wrapping cell text. */
+.scroll-x .table {
+  white-space: nowrap;
+}
+.scroll-x .table .mono {
+  word-break: normal;
+}
+
+.muted {
+  color: color-mix(in oklch, var(--color-base-content) 60%, transparent);
+}
+
+.mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  word-break: break-all;
+}
+
+.card-form {
+  margin-top: 1rem;
+  padding: 1rem;
+  border: 1px solid var(--color-base-300);
+  border-radius: var(--radius-box, 0.5rem);
+  background: var(--color-base-200);
+}
+
+.status.error {
+  color: var(--color-error);
+}
+
+.flash {
+  margin-bottom: 1rem;
+}
+
+.sidebar {
+  min-height: 100%;
+  width: 16rem;
+}
+
+.brand {
+  font-weight: 700;
+}
+
+/* User menu: daisyUI's CDN build has no p-*/w-*/z-*/shadow utilities. */
+.dropdown-menu {
+  padding: 0.5rem;
+  width: 13rem;
+  z-index: 20;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.18);
+}
+
+.icon {
+  width: 1.25rem;
+  height: 1.25rem;
+}
+
+[x-cloak] {
+  display: none !important;
+}
+
+/* htmx request indicator (no injected <style> from htmx itself; CSP-friendly) */
+.htmx-indicator {
+  opacity: 0;
+  transition: opacity 150ms ease-in;
+}
+.htmx-request.htmx-indicator,
+.htmx-request .htmx-indicator {
+  opacity: 1;
+}
+
+/* Hide the hamburger toggle once the drawer is permanently open (>=1024px, daisyUI's lg breakpoint). */
+@media (min-width: 1024px) {
+  .lg-hide {
+    display: none;
+  }
+}
+
+/* ---- Purple theme overrides ---- */
+[data-theme=light] {
+  --color-primary: oklch(53% 0.23 292);
+  --color-primary-content: oklch(97% 0.02 292);
+  --color-secondary: oklch(62% 0.19 320);
+  --color-secondary-content: oklch(97% 0.02 320);
+  --color-accent: oklch(70% 0.18 300);
+  --color-accent-content: oklch(20% 0.05 300);
+}
+
+[data-theme=dark] {
+  --color-primary: oklch(74% 0.17 292);
+  --color-primary-content: oklch(20% 0.05 292);
+  --color-secondary: oklch(72% 0.15 320);
+  --color-secondary-content: oklch(20% 0.05 320);
+  --color-accent: oklch(78% 0.14 300);
+  --color-accent-content: oklch(20% 0.05 300);
+}
+
+/* ---- auth page ---- */
+.auth-page {
+  max-width: 26rem;
+  margin: 10vh auto;
+  padding: 0 1rem;
+}
+
+.auth-card {
+  width: 100%;
+}
+
+.hint {
+  font-weight: 400;
+}
+
+/* client.js toggles a plain "active" class (not daisyUI's "tab-active") on
+   the sign-in/sign-up tab buttons; mirror tab-active's selected look. */
+.tabs .tab.active {
+  background-color: var(--tab-bg, var(--color-base-100));
+  font-weight: 600;
+  box-shadow: 0 1px oklch(100% 0 0 / 0.1) inset;
+}
+
+/* Author rules that set display (e.g. .stack, .fieldset, .tabs) take
+   precedence over the user-agent's [hidden] rule since both are author-
+   origin-vs-UA-origin, not specificity; force it back on so toggling the
+   `hidden` attribute always wins regardless of what other classes an
+   element carries. */
+[hidden] {
+  display: none !important;
+}

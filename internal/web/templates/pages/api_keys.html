@@ -1,0 +1,71 @@
+{{define "keys"}}<div id="keys">
+{{if .Keys}}
+<div class="scroll-x">
+  <table class="table table-zebra">
+    <thead><tr><th>App</th><th>Label</th><th>ID</th><th>Created</th><th>Expires</th><th></th></tr></thead>
+    <tbody>
+    {{range .Keys}}
+    <tr>
+      <td>{{.AppName}}</td>
+      <td>{{if .Label}}{{.Label}}{{else}}<span class="muted">—</span>{{end}}</td>
+      <td><span class="muted mono">{{.ID}}</span></td>
+      <td>{{fmtdate .CreatedAt}}</td>
+      <td>{{if .ExpiresAt}}{{fmtdate .ExpiresAt}}{{else}}<span class="muted">never</span>{{end}}</td>
+      <td>
+        <form method="post" action="/account/keys/{{.ID}}/revoke"
+              hx-post="/account/keys/{{.ID}}/revoke" hx-target="#keys" hx-swap="outerHTML"
+              hx-confirm="Revoke this key? Clients using it will stop working.">
+          <input type="hidden" name="csrf" value="{{$.CSRF}}">
+          <button class="btn btn-sm btn-error" type="submit">Revoke</button>
+        </form>
+      </td>
+    </tr>
+    {{end}}
+    </tbody>
+  </table>
+</div>
+{{else}}<p class="muted">No API keys yet.</p>{{end}}
+</div>{{end}}
+{{define "title"}}API keys{{end}}
+{{define "content"}}
+<div class="between">
+  <h1>API keys</h1>
+</div>
+<p class="muted">Send a key as the <code>X-API-Key</code> header to reach an app without a browser sign-in.
+  Each key works for one app only, and stops working if you lose access to that app.</p>
+{{if .Error}}<div role="alert" class="alert alert-error"><span>{{.Error}}</span></div>{{end}}
+{{if .NewKey}}
+<div role="alert" class="alert alert-warning stack">
+  <strong>Copy this key now — it will not be shown again.</strong>
+  <code class="mono">{{.NewKey}}</code>
+</div>
+{{end}}
+{{template "keys" .}}
+{{if .Apps}}
+<form class="stack card-form create" method="post" action="/account/keys">
+  <h2>Create a key</h2>
+  <input type="hidden" name="csrf" value="{{.CSRF}}">
+  <fieldset class="fieldset">
+    <legend class="fieldset-legend">App</legend>
+    <select class="select" name="app" required>
+      {{range .Apps}}<option value="{{.Name}}">{{.Name}}</option>{{end}}
+    </select>
+  </fieldset>
+  <fieldset class="fieldset">
+    <legend class="fieldset-legend">Label</legend>
+    <input class="input" name="label" maxlength="100" placeholder="ci-deploy">
+    <p class="fieldset-label muted">Optional; helps you tell keys apart.</p>
+  </fieldset>
+  <fieldset class="fieldset">
+    <legend class="fieldset-legend">Expires</legend>
+    <select class="select" name="expires_in_days">
+      <option value="30">30 days</option>
+      <option value="90" selected>90 days</option>
+      <option value="365">365 days</option>
+      <option value="0">Never</option>
+    </select>
+  </fieldset>
+  <button class="btn btn-primary" type="submit">Create key</button>
+</form>
+{{else}}<p class="muted">You do not have access to any apps yet, so there is nothing to create a key for.</p>{{end}}
+{{end}}

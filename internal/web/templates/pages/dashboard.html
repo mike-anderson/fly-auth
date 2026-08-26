@@ -1,0 +1,35 @@
+{{define "apps"}}<div id="apps">
+{{if .Apps}}
+<div class="scroll-x">
+  <table class="table table-zebra">
+    <thead><tr><th>Name</th><th>Upstream</th><th>Allowed emails</th><th></th></tr></thead>
+    <tbody>
+    {{range .Apps}}
+    <tr>
+      <td><a href="https://{{.Name}}.{{$.Domain}}">{{.Name}}</a></td>
+      <td class="mono">{{.UpstreamURL}}</td>
+      <td>{{join .AllowedEmails ", "}}</td>
+      <td class="row">
+        <a class="btn btn-sm" href="/dashboard/apps/{{.Name}}/edit">Edit</a>
+        <form method="post" action="/dashboard/apps/{{.Name}}/delete"
+              hx-post="/dashboard/apps/{{.Name}}/delete" hx-target="#apps" hx-swap="outerHTML"
+              hx-confirm="Delete app {{.Name}}? The sprite itself is not destroyed.">
+          <input type="hidden" name="csrf" value="{{$.CSRF}}">
+          <button class="btn btn-sm btn-error" type="submit">Delete</button>
+        </form>
+      </td>
+    </tr>
+    {{end}}
+    </tbody>
+  </table>
+</div>
+{{else}}<p class="muted">No apps registered yet.</p>{{end}}
+</div>{{end}}
+{{define "title"}}Sprite apps{{end}}
+{{define "content"}}
+<div class="between">
+  <h1>Sprite apps</h1>
+  <a class="btn btn-primary" href="/dashboard/new">Add app</a>
+</div>
+{{template "apps" .}}
+{{end}}

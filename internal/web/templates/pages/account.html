@@ -1,0 +1,40 @@
+{{define "title"}}Account{{end}}
+{{define "content"}}
+<div class="between">
+  <h1>Account</h1>
+  <div class="row">
+    <span class="muted">{{.Email}}</span>
+    <a class="btn btn-sm" href="/account/keys">API keys</a>
+    <button id="logout" class="btn btn-sm" type="button">Log out</button>
+  </div>
+</div>
+
+<form id="password-form" class="stack card-form">
+  <h2>Update password</h2>
+  <fieldset class="fieldset">
+    <legend class="fieldset-legend">Current password</legend>
+    <input id="current-password" class="input" type="password" autocomplete="current-password" required>
+  </fieldset>
+  <fieldset class="fieldset">
+    <legend class="fieldset-legend">New password</legend>
+    <input id="new-password" class="input" type="password" autocomplete="new-password" required minlength="8">
+  </fieldset>
+  <fieldset class="fieldset">
+    <legend class="fieldset-legend">Confirm new password</legend>
+    <input id="confirm-password" class="input" type="password" autocomplete="new-password" required minlength="8">
+  </fieldset>
+  <button class="btn btn-primary" type="submit">Update password</button>
+</form>
+
+<form id="phone-form" class="stack card-form">
+  <h2>Update phone number</h2>
+  <fieldset class="fieldset">
+    <legend class="fieldset-legend">Phone number</legend>
+    <input id="phone" class="input" type="tel" autocomplete="tel" placeholder="+15555550123" value="{{.Phone}}">
+  </fieldset>
+  <button class="btn btn-primary" type="submit">Save phone number</button>
+</form>
+
+<p id="status" class="muted status"></p>
+{{end}}
+{{define "scripts"}}<script type="module" src="/static/account.js"></script>{{end}}
