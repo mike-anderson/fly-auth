@@ -10,10 +10,12 @@ import (
 	"syscall"
 	"time"
 
+	"fly-auth/internal/apikey"
 	"fly-auth/internal/app"
 	"fly-auth/internal/auth"
 	"fly-auth/internal/config"
 	"fly-auth/internal/registry"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 func main() {
@@ -27,12 +29,28 @@ func main() {
 		log.Fatalf("auth verifier error: %v", err)
 	}
 	ctx := context.Background()
-	store, err := registry.NewPGStore(ctx, cfg.DatabaseURL)
+	pool, err := pgxpool.New(ctx, cfg.DatabaseURL)
+	if err != nil {
+		log.Fatalf("database error: %v", err)
+	}
+	defer pool.Close()
+	if err := pool.Ping(ctx); err != nil {
+		log.Fatalf("database ping failed: %v", err)
+	}
+
+	store, err := registry.NewPGStore(ctx, pool)
 	if err != nil {
 		log.Fatalf("registry error: %v", err)
 	}
-	defer store.Close()
-	handler := app.New(cfg, verifier, registry.NewCachedStore(store, 30*time.Second))
+	keyStore, err := apikey.NewPGStore(ctx, pool)
+	if err != nil {
+		log.Fatalf("api key store error: %v", err)
+	}
+
+	handler := app.New(cfg, verifier,
+		registry.NewCachedStore(store, 30*time.Second),
+		apikey.NewCachedStore(keyStore, 5*time.Minute),
+	)
 	server := &http.Server{
 		Addr:              ":" + cfg.Port,
 		Handler:           handler,

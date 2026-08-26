@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"fly-auth/internal/apikey"
 	"fly-auth/internal/auth"
 	"fly-auth/internal/config"
 	"fly-auth/internal/registry"
@@ -82,7 +83,55 @@ func (m *memStore) Delete(_ context.Context, name string) error {
 	return nil
 }
 
-func (m *memStore) Close() {}
+type memKeyStore struct {
+	keys map[string]*apikey.Key
+}
+
+func newMemKeyStore() *memKeyStore { return &memKeyStore{keys: map[string]*apikey.Key{}} }
+
+func (m *memKeyStore) Get(_ context.Context, id string) (*apikey.Key, error) {
+	key, ok := m.keys[id]
+	if !ok {
+		return nil, apikey.ErrNotFound
+	}
+	return key, nil
+}
+
+func (m *memKeyStore) ListForUser(_ context.Context, email string) ([]apikey.Key, error) {
+	out := []apikey.Key{}
+	for _, key := range m.keys {
+		if strings.EqualFold(key.UserEmail, email) {
+			out = append(out, *key)
+		}
+	}
+	return out, nil
+}
+
+func (m *memKeyStore) Create(_ context.Context, key *apikey.Key) error {
+	m.keys[key.ID] = key
+	return nil
+}
+
+func (m *memKeyStore) Delete(_ context.Context, id string) error {
+	if _, ok := m.keys[id]; !ok {
+		return apikey.ErrNotFound
+	}
+	delete(m.keys, id)
+	return nil
+}
+
+// issueKey mints a key straight into the store and returns its plaintext.
+func issueKey(t *testing.T, store *memKeyStore, appName, email string) string {
+	t.Helper()
+	key, plaintext, err := apikey.Generate(appName, email, "user-123", "Test User", "test", nil)
+	if err != nil {
+		t.Fatalf("Generate() error = %v", err)
+	}
+	if err := store.Create(context.Background(), key); err != nil {
+		t.Fatalf("Create() error = %v", err)
+	}
+	return plaintext
+}
 
 func sessionCookie(t *testing.T, cfg *config.Config, email string) *http.Cookie {
 	t.Helper()
@@ -112,7 +161,7 @@ func registerApp(t *testing.T, store *memStore, name, upstream string, emails ..
 
 func TestLoginPageExposesEnabledAuthMethods(t *testing.T) {
 	cfg := baseConfig(t)
-	server := New(cfg, stubVerifier{}, newMemStore())
+	server := New(cfg, stubVerifier{}, newMemStore(), newMemKeyStore())
 
 	req := httptest.NewRequest("GET", "https://sprites.example.com/auth/login", nil)
 	rec := httptest.NewRecorder()
@@ -143,7 +192,7 @@ func TestLoginPageExposesEnabledAuthMethods(t *testing.T) {
 
 func TestRootPageServesAccountPageForSignedInUser(t *testing.T) {
 	cfg := baseConfig(t)
-	server := New(cfg, stubVerifier{}, newMemStore())
+	server := New(cfg, stubVerifier{}, newMemStore(), newMemKeyStore())
 
 	req := httptest.NewRequest("GET", "https://sprites.example.com/", nil)
 	req.AddCookie(sessionCookie(t, cfg, "member@example.com"))
@@ -172,7 +221,7 @@ func TestRootPageServesAccountPageForSignedInUser(t *testing.T) {
 
 func TestRootPageServesAdminDashboardForAdmin(t *testing.T) {
 	cfg := baseConfig(t)
-	server := New(cfg, stubVerifier{}, newMemStore())
+	server := New(cfg, stubVerifier{}, newMemStore(), newMemKeyStore())
 
 	req := httptest.NewRequest("GET", "https://sprites.example.com/", nil)
 	req.AddCookie(sessionCookie(t, cfg, "allowed@example.com"))
@@ -193,7 +242,7 @@ func TestRootPageServesAdminDashboardForAdmin(t *testing.T) {
 
 func TestAuthClientScriptUsesEnabledMethods(t *testing.T) {
 	cfg := baseConfig(t)
-	server := New(cfg, stubVerifier{}, newMemStore())
+	server := New(cfg, stubVerifier{}, newMemStore(), newMemKeyStore())
 
 	req := httptest.NewRequest("GET", "https://sprites.example.com/auth/client.js", nil)
 	rec := httptest.NewRecorder()
@@ -225,7 +274,7 @@ func TestUnauthenticatedRequestsRedirectToLogin(t *testing.T) {
 	cfg := baseConfig(t)
 	store := newMemStore()
 	registerApp(t, store, "igor", "https://igor-org.sprites.app", "allowed@example.com")
-	server := New(cfg, stubVerifier{}, store)
+	server := New(cfg, stubVerifier{}, store, newMemKeyStore())
 
 	req := httptest.NewRequest("GET", "https://igor.sprites.example.com/private", nil)
 	rec := httptest.NewRecorder()
@@ -245,7 +294,7 @@ func TestUnauthenticatedRequestsRedirectToLogin(t *testing.T) {
 
 func TestUnregisteredSubdomainReturns404(t *testing.T) {
 	cfg := baseConfig(t)
-	server := New(cfg, stubVerifier{}, newMemStore())
+	server := New(cfg, stubVerifier{}, newMemStore(), newMemKeyStore())
 
 	req := httptest.NewRequest("GET", "https://ghost.sprites.example.com/", nil)
 	req.AddCookie(sessionCookie(t, cfg, "allowed@example.com"))
@@ -259,7 +308,7 @@ func TestUnregisteredSubdomainReturns404(t *testing.T) {
 
 func TestForeignHostReturns404(t *testing.T) {
 	cfg := baseConfig(t)
-	server := New(cfg, stubVerifier{}, newMemStore())
+	server := New(cfg, stubVerifier{}, newMemStore(), newMemKeyStore())
 
 	req := httptest.NewRequest("GET", "https://evil.example.net/", nil)
 	req.AddCookie(sessionCookie(t, cfg, "allowed@example.com"))
@@ -288,7 +337,7 @@ func TestAuthenticatedProxyAddsTrustedIdentityHeaders(t *testing.T) {
 	cfg := baseConfig(t)
 	store := newMemStore()
 	registerApp(t, store, "igor", upstream.URL, "allowed@example.com")
-	server := New(cfg, stubVerifier{}, store)
+	server := New(cfg, stubVerifier{}, store, newMemKeyStore())
 
 	req := httptest.NewRequest("GET", "https://igor.sprites.example.com/some/path?x=1", nil)
 	req.AddCookie(sessionCookie(t, cfg, "allowed@example.com"))
@@ -320,7 +369,7 @@ func TestPerAppAllowlistDeniedUserGetsForbidden(t *testing.T) {
 	cfg := baseConfig(t)
 	store := newMemStore()
 	registerApp(t, store, "igor", "https://igor-org.sprites.app", "someoneelse@example.com")
-	server := New(cfg, stubVerifier{}, store)
+	server := New(cfg, stubVerifier{}, store, newMemKeyStore())
 
 	req := httptest.NewRequest("GET", "https://igor.sprites.example.com/", nil)
 	req.AddCookie(sessionCookie(t, cfg, "blocked@example.com"))
@@ -345,7 +394,7 @@ func TestAuthProxyUsesSameOriginPathAndForwardsCookies(t *testing.T) {
 
 	cfg := baseConfig(t)
 	cfg.AuthBaseURL, _ = url.Parse(upstream.URL + "/neondb/auth")
-	server := New(cfg, stubVerifier{}, newMemStore())
+	server := New(cfg, stubVerifier{}, newMemStore(), newMemKeyStore())
 	req := httptest.NewRequest("GET", "https://sprites.example.com/api/auth/get-session?check=1", nil)
 	req.Header.Set("Cookie", "__Secure-neon-auth.challenge=value")
 	req.AddCookie(&http.Cookie{Name: cfg.SessionCookieName, Value: "must-not-leak"})
@@ -380,7 +429,7 @@ func TestLogoutEndsNeonSessionAndClearsGatewayCookie(t *testing.T) {
 
 	cfg := baseConfig(t)
 	cfg.AuthBaseURL, _ = url.Parse(upstream.URL + "/neondb/auth")
-	server := New(cfg, stubVerifier{}, newMemStore())
+	server := New(cfg, stubVerifier{}, newMemStore(), newMemKeyStore())
 	req := httptest.NewRequest("GET", "https://sprites.example.com/auth/logout", nil)
 	req.AddCookie(&http.Cookie{Name: cfg.SessionCookieName, Value: "gateway-session"})
 	req.AddCookie(&http.Cookie{Name: "__Secure-neon-auth.session_token", Value: "neon-session"})
@@ -423,7 +472,7 @@ func TestAuthenticatedProxyReplacesAuthorizationForSprite(t *testing.T) {
 	cfg.SpriteToken = "scoped-token"
 	store := newMemStore()
 	registerApp(t, store, "igor", "https://igor-org.sprites.app", "allowed@example.com")
-	server := New(cfg, stubVerifier{}, store)
+	server := New(cfg, stubVerifier{}, store, newMemKeyStore())
 
 	req := httptest.NewRequest("GET", "https://igor.sprites.example.com/", nil)
 	req.AddCookie(sessionCookie(t, cfg, "allowed@example.com"))
@@ -436,6 +485,240 @@ func TestAuthenticatedProxyReplacesAuthorizationForSprite(t *testing.T) {
 	}
 	if gotAuthorization != "Bearer scoped-token" {
 		t.Fatalf("unexpected upstream authorization %q", gotAuthorization)
+	}
+}
+
+// captureUpstream swaps in a transport that records the proxied request and
+// returns 200, restoring the original when the test ends.
+func captureUpstream(t *testing.T) *http.Request {
+	t.Helper()
+	captured := &http.Request{Header: make(http.Header)}
+	transport := roundTripperFunc(func(req *http.Request) (*http.Response, error) {
+		*captured = *req
+		return &http.Response{
+			StatusCode: http.StatusOK,
+			Header:     make(http.Header),
+			Body:       io.NopCloser(strings.NewReader("ok")),
+		}, nil
+	})
+	original := http.DefaultTransport
+	http.DefaultTransport = transport
+	t.Cleanup(func() { http.DefaultTransport = original })
+	return captured
+}
+
+func TestAPIKeyAuthenticatesProxyAndIsStrippedUpstream(t *testing.T) {
+	upstream := captureUpstream(t)
+	cfg := baseConfig(t)
+	store := newMemStore()
+	registerApp(t, store, "igor", "https://igor-org.sprites.app", "allowed@example.com")
+	keys := newMemKeyStore()
+	plaintext := issueKey(t, keys, "igor", "allowed@example.com")
+	server := New(cfg, stubVerifier{}, store, keys)
+
+	req := httptest.NewRequest("GET", "https://igor.sprites.example.com/", nil)
+	req.Header.Set("X-API-Key", plaintext)
+	rec := httptest.NewRecorder()
+	server.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d", rec.Code)
+	}
+	if got := upstream.Header.Get("X-API-Key"); got != "" {
+		t.Fatalf("API key leaked upstream: %q", got)
+	}
+	if got := upstream.Header.Get(cfg.HeaderUserEmail); got != "allowed@example.com" {
+		t.Fatalf("unexpected upstream email header %q", got)
+	}
+	if got := upstream.Header.Get(cfg.HeaderUserID); got != "user-123" {
+		t.Fatalf("unexpected upstream id header %q", got)
+	}
+}
+
+func TestAPIKeyIsScopedToOneApp(t *testing.T) {
+	cfg := baseConfig(t)
+	store := newMemStore()
+	registerApp(t, store, "igor", "https://igor-org.sprites.app", "allowed@example.com")
+	registerApp(t, store, "other", "https://other-org.sprites.app", "allowed@example.com")
+	keys := newMemKeyStore()
+	plaintext := issueKey(t, keys, "igor", "allowed@example.com")
+	server := New(cfg, stubVerifier{}, store, keys)
+
+	req := httptest.NewRequest("GET", "https://other.sprites.example.com/", nil)
+	req.Header.Set("X-API-Key", plaintext)
+	rec := httptest.NewRecorder()
+	server.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("expected 401 for key minted against another app, got %d", rec.Code)
+	}
+}
+
+// A key must never outlive its owner's access to the app.
+func TestAPIKeyRejectedWhenOwnerLosesAppAccess(t *testing.T) {
+	cfg := baseConfig(t)
+	store := newMemStore()
+	registerApp(t, store, "igor", "https://igor-org.sprites.app", "someone-else@example.com")
+	keys := newMemKeyStore()
+	plaintext := issueKey(t, keys, "igor", "allowed@example.com")
+	server := New(cfg, stubVerifier{}, store, keys)
+
+	req := httptest.NewRequest("GET", "https://igor.sprites.example.com/", nil)
+	req.Header.Set("X-API-Key", plaintext)
+	rec := httptest.NewRecorder()
+	server.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("expected 403 after allowlist removal, got %d", rec.Code)
+	}
+}
+
+func TestAPIKeyExpiryIsEnforced(t *testing.T) {
+	cfg := baseConfig(t)
+	store := newMemStore()
+	registerApp(t, store, "igor", "https://igor-org.sprites.app", "allowed@example.com")
+	keys := newMemKeyStore()
+	past := time.Now().Add(-time.Hour)
+	key, plaintext, err := apikey.Generate("igor", "allowed@example.com", "user-123", "Test User", "old", &past)
+	if err != nil {
+		t.Fatalf("Generate() error = %v", err)
+	}
+	if err := keys.Create(context.Background(), key); err != nil {
+		t.Fatalf("Create() error = %v", err)
+	}
+	server := New(cfg, stubVerifier{}, store, keys)
+
+	req := httptest.NewRequest("GET", "https://igor.sprites.example.com/", nil)
+	req.Header.Set("X-API-Key", plaintext)
+	rec := httptest.NewRecorder()
+	server.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("expected 401 for expired key, got %d", rec.Code)
+	}
+}
+
+// Machine clients must get a JSON 401, never an HTML login redirect.
+func TestInvalidAPIKeyReturns401NotRedirect(t *testing.T) {
+	cfg := baseConfig(t)
+	store := newMemStore()
+	registerApp(t, store, "igor", "https://igor-org.sprites.app", "allowed@example.com")
+	server := New(cfg, stubVerifier{}, store, newMemKeyStore())
+
+	for _, presented := range []string{"garbage", "sk_deadbeef_wrongsecret", "sk__"} {
+		req := httptest.NewRequest("GET", "https://igor.sprites.example.com/", nil)
+		req.Header.Set("X-API-Key", presented)
+		rec := httptest.NewRecorder()
+		server.ServeHTTP(rec, req)
+
+		if rec.Code != http.StatusUnauthorized {
+			t.Fatalf("key %q: expected 401, got %d (location %q)", presented, rec.Code, rec.Header().Get("Location"))
+		}
+		if ct := rec.Header().Get("Content-Type"); !strings.HasPrefix(ct, "application/json") {
+			t.Fatalf("key %q: expected JSON error, got content-type %q", presented, ct)
+		}
+	}
+}
+
+// A valid key must not authenticate the dashboard or account pages.
+func TestAPIKeyDoesNotAuthenticateBaseHost(t *testing.T) {
+	cfg := baseConfig(t)
+	store := newMemStore()
+	registerApp(t, store, "igor", "https://igor-org.sprites.app", "allowed@example.com")
+	keys := newMemKeyStore()
+	plaintext := issueKey(t, keys, "igor", "allowed@example.com")
+	server := New(cfg, stubVerifier{}, store, keys)
+
+	req := httptest.NewRequest("GET", "https://sprites.example.com/", nil)
+	req.Header.Set("X-API-Key", plaintext)
+	rec := httptest.NewRecorder()
+	server.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusFound {
+		t.Fatalf("expected redirect to login on base host, got %d", rec.Code)
+	}
+}
+
+func TestAPIKeyCreateRejectsAppWithoutGrant(t *testing.T) {
+	cfg := baseConfig(t)
+	store := newMemStore()
+	registerApp(t, store, "igor", "https://igor-org.sprites.app", "someone-else@example.com")
+	keys := newMemKeyStore()
+	server := New(cfg, stubVerifier{}, store, keys)
+
+	cookie := sessionCookie(t, cfg, "outsider@example.com")
+	a := &App{cfg: cfg}
+	form := url.Values{"app": {"igor"}, "expires_in_days": {"90"}, "csrf": {a.csrfToken(cookie.Value)}}
+	req := httptest.NewRequest("POST", "https://sprites.example.com/account/keys", strings.NewReader(form.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.AddCookie(cookie)
+	rec := httptest.NewRecorder()
+	server.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400, got %d", rec.Code)
+	}
+	if len(keys.keys) != 0 {
+		t.Fatalf("expected no key to be created, got %d", len(keys.keys))
+	}
+}
+
+func TestAPIKeyRevokeRejectsAnotherUsersKey(t *testing.T) {
+	cfg := baseConfig(t)
+	store := newMemStore()
+	registerApp(t, store, "igor", "https://igor-org.sprites.app", "owner@example.com", "other@example.com")
+	keys := newMemKeyStore()
+	issueKey(t, keys, "igor", "owner@example.com")
+	var id string
+	for keyID := range keys.keys {
+		id = keyID
+	}
+	server := New(cfg, stubVerifier{}, store, keys)
+
+	cookie := sessionCookie(t, cfg, "other@example.com")
+	a := &App{cfg: cfg}
+	form := url.Values{"csrf": {a.csrfToken(cookie.Value)}}
+	req := httptest.NewRequest("POST", "https://sprites.example.com/account/keys/"+id+"/revoke", strings.NewReader(form.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.AddCookie(cookie)
+	rec := httptest.NewRecorder()
+	server.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("expected 404 for another user's key, got %d", rec.Code)
+	}
+	if len(keys.keys) != 1 {
+		t.Fatalf("key was revoked by a non-owner")
+	}
+}
+
+func TestAPIKeyRoutesRequireCSRF(t *testing.T) {
+	cfg := baseConfig(t)
+	store := newMemStore()
+	registerApp(t, store, "igor", "https://igor-org.sprites.app", "allowed@example.com")
+	keys := newMemKeyStore()
+	issueKey(t, keys, "igor", "allowed@example.com")
+	var id string
+	for keyID := range keys.keys {
+		id = keyID
+	}
+	server := New(cfg, stubVerifier{}, store, keys)
+
+	paths := []string{"/account/keys", "/account/keys/" + id + "/revoke"}
+	for _, path := range paths {
+		form := url.Values{"app": {"igor"}, "expires_in_days": {"90"}, "csrf": {"bogus"}}
+		req := httptest.NewRequest("POST", "https://sprites.example.com"+path, strings.NewReader(form.Encode()))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		req.AddCookie(sessionCookie(t, cfg, "allowed@example.com"))
+		rec := httptest.NewRecorder()
+		server.ServeHTTP(rec, req)
+
+		if rec.Code != http.StatusForbidden {
+			t.Fatalf("%s: expected 403 for bad CSRF, got %d", path, rec.Code)
+		}
+	}
+	if len(keys.keys) != 1 {
+		t.Fatalf("CSRF-less request mutated key store")
 	}
 }
 
@@ -455,7 +738,7 @@ func TestCallbackSetsSessionAndValidatesRedirect(t *testing.T) {
 			Subject:   "user-123",
 			ExpiresAt: jwt.NewNumericDate(time.Now().Add(time.Hour)),
 		},
-	}}, newMemStore())
+	}}, newMemStore(), newMemKeyStore())
 
 	req := httptest.NewRequest("POST", "https://sprites.example.com/auth/callback", strings.NewReader(`{"access_token":"test-token","return_to":"https://evil.example.com/pwn"}`))
 	req.Header.Set("Content-Type", "application/json")
@@ -483,7 +766,7 @@ func TestCallbackAllowsAppSubdomainRedirect(t *testing.T) {
 			Subject:   "user-123",
 			ExpiresAt: jwt.NewNumericDate(time.Now().Add(time.Hour)),
 		},
-	}}, newMemStore())
+	}}, newMemStore(), newMemKeyStore())
 
 	req := httptest.NewRequest("POST", "https://sprites.example.com/auth/callback", strings.NewReader(`{"access_token":"test-token","return_to":"https://igor.sprites.example.com/deep/link"}`))
 	req.Header.Set("Content-Type", "application/json")
@@ -508,7 +791,7 @@ func TestCallbackRejectsUnknownUser(t *testing.T) {
 			Subject:   "user-123",
 			ExpiresAt: jwt.NewNumericDate(time.Now().Add(time.Hour)),
 		},
-	}}, newMemStore())
+	}}, newMemStore(), newMemKeyStore())
 	req := httptest.NewRequest("POST", "https://sprites.example.com/auth/callback", strings.NewReader(`{"access_token":"test-token"}`))
 	req.Header.Set("Origin", "https://sprites.example.com")
 	rec := httptest.NewRecorder()
@@ -529,7 +812,7 @@ func TestCallbackAllowsNonAdminWithAppGrant(t *testing.T) {
 			Subject:   "user-123",
 			ExpiresAt: jwt.NewNumericDate(time.Now().Add(time.Hour)),
 		},
-	}}, store)
+	}}, store, newMemKeyStore())
 
 	req := httptest.NewRequest("POST", "https://sprites.example.com/auth/callback", strings.NewReader(`{"access_token":"test-token"}`))
 	req.Header.Set("Origin", "https://sprites.example.com")
@@ -542,7 +825,7 @@ func TestCallbackAllowsNonAdminWithAppGrant(t *testing.T) {
 
 func TestCallbackRejectsCrossOriginRequest(t *testing.T) {
 	cfg := baseConfig(t)
-	server := New(cfg, stubVerifier{}, newMemStore())
+	server := New(cfg, stubVerifier{}, newMemStore(), newMemKeyStore())
 	req := httptest.NewRequest("POST", "https://sprites.example.com/auth/callback", strings.NewReader(`{"access_token":"test-token"}`))
 	req.Header.Set("Origin", "https://evil.example.com")
 	rec := httptest.NewRecorder()
@@ -561,7 +844,7 @@ func TestSafeRedirectTargetRejectsBackslashAuthorityBypass(t *testing.T) {
 
 func TestDashboardRequiresAdmin(t *testing.T) {
 	cfg := baseConfig(t)
-	server := New(cfg, stubVerifier{}, newMemStore())
+	server := New(cfg, stubVerifier{}, newMemStore(), newMemKeyStore())
 
 	// Unauthenticated → redirect to login
 	req := httptest.NewRequest("GET", "https://sprites.example.com/dashboard", nil)
@@ -596,7 +879,7 @@ func TestDashboardRequiresAdmin(t *testing.T) {
 func TestDashboardCreateAppRequiresCSRF(t *testing.T) {
 	cfg := baseConfig(t)
 	store := newMemStore()
-	server := New(cfg, stubVerifier{}, store)
+	server := New(cfg, stubVerifier{}, store, newMemKeyStore())
 	cookie := sessionCookie(t, cfg, "allowed@example.com")
 
 	form := url.Values{
@@ -639,7 +922,7 @@ func TestDashboardCreateAppDerivesUpstreamAndValidates(t *testing.T) {
 	cfg := baseConfig(t)
 	cfg.SpriteOrgID = "abc12"
 	store := newMemStore()
-	server := New(cfg, stubVerifier{}, store)
+	server := New(cfg, stubVerifier{}, store, newMemKeyStore())
 	cookie := sessionCookie(t, cfg, "allowed@example.com")
 	a := &App{cfg: cfg}
 

@@ -23,17 +23,10 @@ type PGStore struct {
 	pool *pgxpool.Pool
 }
 
-func NewPGStore(ctx context.Context, databaseURL string) (*PGStore, error) {
-	pool, err := pgxpool.New(ctx, databaseURL)
-	if err != nil {
-		return nil, fmt.Errorf("connect to registry database: %w", err)
-	}
-	if err := pool.Ping(ctx); err != nil {
-		pool.Close()
-		return nil, fmt.Errorf("ping registry database: %w", err)
-	}
+// NewPGStore takes an already-connected pool so the gateway shares one pool
+// across every store rather than opening a second one against Neon.
+func NewPGStore(ctx context.Context, pool *pgxpool.Pool) (*PGStore, error) {
 	if _, err := pool.Exec(ctx, schema); err != nil {
-		pool.Close()
 		return nil, fmt.Errorf("ensure registry schema: %w", err)
 	}
 	return &PGStore{pool: pool}, nil
@@ -98,8 +91,4 @@ func (s *PGStore) Delete(ctx context.Context, name string) error {
 		return ErrNotFound
 	}
 	return nil
-}
-
-func (s *PGStore) Close() {
-	s.pool.Close()
 }

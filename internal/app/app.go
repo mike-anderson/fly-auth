@@ -1,10 +1,10 @@
 package app
 
 import (
+	"context"
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/base64"
-	"context"
 	"encoding/json"
 	"errors"
 	"html/template"
@@ -16,6 +16,7 @@ import (
 	"strings"
 	"time"
 
+	"fly-auth/internal/apikey"
 	"fly-auth/internal/auth"
 	"fly-auth/internal/config"
 	"fly-auth/internal/proxy"
@@ -27,8 +28,13 @@ type App struct {
 	cfg      *config.Config
 	verifier auth.Verifier
 	registry registry.Store
+	keys     apikey.Store
 	logger   *slog.Logger
 }
+
+// headerAPIKey carries a gateway API key on requests from machine clients. It
+// is consumed at the gateway and never forwarded upstream.
+const headerAPIKey = "X-API-Key"
 
 const authPage = `<!doctype html>
 <html lang="en">
@@ -141,7 +147,7 @@ const dashboardPage = `{{define "dashboard"}}<!doctype html>
 <body>
   <div class="top">
     <h1>Sprite apps</h1>
-    <div><span class="muted">{{.Email}}</span> · <a href="/dashboard/new">Add app</a> · <a href="/auth/logout">Sign out</a></div>
+    <div><span class="muted">{{.Email}}</span> · <a href="/dashboard/new">Add app</a> · <a href="/account/keys">API keys</a> · <a href="/auth/logout">Sign out</a></div>
   </div>
   {{if .Apps}}
   <table>
@@ -223,7 +229,7 @@ const accountPage = `{{define "account"}}<!doctype html>
 <body>
 	<div class="top">
 	  <h1>Account</h1>
-	  <div class="row"><span class="muted">{{.Email}}</span><button id="logout" class="link" type="button">Log out</button></div>
+	  <div class="row"><span class="muted">{{.Email}}</span><a href="/account/keys">API keys</a><button id="logout" class="link" type="button">Log out</button></div>
 	</div>
 	<form id="password-form">
 	  <h2>Update password</h2>
@@ -290,17 +296,116 @@ const accountPage = `{{define "account"}}<!doctype html>
 </body>
 </html>{{end}}`
 
+const apiKeysPage = `{{define "apiKeys"}}<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>API keys</title>
+  <style>
+    body{font:16px system-ui,sans-serif;max-width:52rem;margin:6vh auto;padding:0 1rem;color:#18212f}
+    table{border-collapse:collapse;width:100%;margin-top:.5rem}
+    th,td{border:1px solid #d5dde6;padding:.5rem .75rem;text-align:left;font-size:.95rem}
+    a{color:#0b5bd3}
+    form.inline{display:inline}
+    button{font:inherit;padding:.35rem .75rem;cursor:pointer}
+    label{display:block;margin-top:1rem;font-weight:600}
+    input,select{width:100%;box-sizing:border-box;font:inherit;padding:.5rem;margin-top:.25rem}
+    .muted{color:#526174}
+    .top{display:flex;justify-content:space-between;align-items:baseline;gap:1rem}
+    .hint{font-weight:400;color:#526174;font-size:.9rem}
+    .error{color:#b3261e;margin-top:1rem}
+    .new{margin-top:1.5rem;padding:1rem;border:2px solid #0b5bd3;border-radius:.5rem;background:#f4f8ff}
+    .new code{display:block;margin-top:.5rem;padding:.6rem;background:#fff;border:1px solid #d5dde6;
+      border-radius:.25rem;font-size:.95rem;word-break:break-all}
+    .create{margin-top:2rem;padding:1rem;border:1px solid #d5dde6;border-radius:.5rem;background:#f8fafc}
+    mono{font-family:ui-monospace,monospace}
+  </style>
+</head>
+<body>
+  <div class="top">
+    <h1>API keys</h1>
+    <div><span class="muted">{{.Email}}</span> · <a href="/">Home</a> · <a href="/auth/logout">Sign out</a></div>
+  </div>
+  <p class="muted">Send a key as the <code>X-API-Key</code> header to reach an app without a browser sign-in.
+    Each key works for one app only, and stops working if you lose access to that app.</p>
+  {{if .Error}}<p class="error">{{.Error}}</p>{{end}}
+  {{if .NewKey}}
+  <div class="new">
+    <strong>Copy this key now — it will not be shown again.</strong>
+    <code>{{.NewKey}}</code>
+  </div>
+  {{end}}
+  {{if .Keys}}
+  <table>
+    <tr><th>App</th><th>Label</th><th>ID</th><th>Created</th><th>Expires</th><th></th></tr>
+    {{range .Keys}}
+    <tr>
+      <td>{{.AppName}}</td>
+      <td>{{if .Label}}{{.Label}}{{else}}<span class="muted">—</span>{{end}}</td>
+      <td><span class="muted">{{.ID}}</span></td>
+      <td>{{fmtdate .CreatedAt}}</td>
+      <td>{{if .ExpiresAt}}{{fmtdate .ExpiresAt}}{{else}}<span class="muted">never</span>{{end}}</td>
+      <td>
+        <form class="inline" method="post" action="/account/keys/{{.ID}}/revoke" onsubmit="return confirm('Revoke this key? Clients using it will stop working.')">
+          <input type="hidden" name="csrf" value="{{$.CSRF}}">
+          <button type="submit">Revoke</button>
+        </form>
+      </td>
+    </tr>
+    {{end}}
+  </table>
+  {{else}}<p class="muted">No API keys yet.</p>{{end}}
+  {{if .Apps}}
+  <form class="create" method="post" action="/account/keys">
+    <h2>Create a key</h2>
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <label>App
+      <select name="app" required>
+        {{range .Apps}}<option value="{{.Name}}">{{.Name}}</option>{{end}}
+      </select>
+    </label>
+    <label>Label <span class="hint">(optional; helps you tell keys apart)</span>
+      <input name="label" maxlength="100" placeholder="ci-deploy">
+    </label>
+    <label>Expires
+      <select name="expires_in_days">
+        <option value="30">30 days</option>
+        <option value="90" selected>90 days</option>
+        <option value="365">365 days</option>
+        <option value="0">Never</option>
+      </select>
+    </label>
+    <button type="submit">Create key</button>
+  </form>
+  {{else}}<p class="muted">You do not have access to any apps yet, so there is nothing to create a key for.</p>{{end}}
+</body>
+</html>{{end}}`
+
 var pageTemplates = template.Must(template.New("pages").Funcs(template.FuncMap{
 	"join": strings.Join,
-}).Parse(dashboardPage + "\n" + accountPage + "\n" + appFormPage))
+	"fmtdate": func(t any) string {
+		switch v := t.(type) {
+		case time.Time:
+			return v.Format("2006-01-02")
+		case *time.Time:
+			if v == nil {
+				return ""
+			}
+			return v.Format("2006-01-02")
+		}
+		return ""
+	},
+}).Parse(dashboardPage + "\n" + accountPage + "\n" + appFormPage + "\n" + apiKeysPage))
 
 var authTemplate = template.Must(template.New("auth").Parse(authPage))
 
-func New(cfg *config.Config, verifier auth.Verifier, store registry.Store) http.Handler {
+func New(cfg *config.Config, verifier auth.Verifier, store registry.Store, keys apikey.Store) http.Handler {
 	app := &App{
 		cfg:      cfg,
 		verifier: verifier,
 		registry: store,
+		keys:     keys,
 		logger:   slog.Default(),
 	}
 	mux := http.NewServeMux()
@@ -315,6 +420,8 @@ func New(cfg *config.Config, verifier auth.Verifier, store registry.Store) http.
 	mux.HandleFunc("/dashboard/new", app.handleAppNew)
 	mux.HandleFunc("/dashboard/apps/{name}/edit", app.handleAppEdit)
 	mux.HandleFunc("POST /dashboard/apps/{name}/delete", app.handleAppDelete)
+	mux.HandleFunc("/account/keys", app.handleAPIKeys)
+	mux.HandleFunc("POST /account/keys/{id}/revoke", app.handleAPIKeyRevoke)
 	mux.HandleFunc("/", app.handleRoot)
 	return mux
 }
@@ -592,6 +699,7 @@ func (a *App) handleAuthProxy(w http.ResponseWriter, r *http.Request) {
 			req.Host = target.Host
 			stripCookie(req, a.cfg.SessionCookieName)
 			proxy.StripSpoofableIdentityHeaders(req.Header, []string{
+				headerAPIKey,
 				http.CanonicalHeaderKey(a.cfg.HeaderUserEmail),
 				http.CanonicalHeaderKey(a.cfg.HeaderUserID),
 				http.CanonicalHeaderKey(a.cfg.HeaderUserName),
@@ -774,12 +882,26 @@ func (a *App) handleProxy(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	session, err := a.requireSession(r)
-	if err != nil {
-		login := auth.BuildLoginURL(a.cfg.BaseURL, absoluteRequestURL(a.cfg, r))
-		http.Redirect(w, r, login, http.StatusFound)
-		return
+	// An API key identifies a machine client, so a failure must be a JSON 401
+	// rather than a redirect to an HTML login page. Never fall through to the
+	// cookie path: a presented key is a deliberate authentication attempt.
+	var session *auth.Session
+	if presented := r.Header.Get(headerAPIKey); presented != "" {
+		session, err = a.authenticateAPIKey(r.Context(), presented, label)
+		if err != nil {
+			writeError(w, http.StatusUnauthorized, "invalid_api_key", "API key is invalid, expired, or not valid for this app")
+			return
+		}
+	} else {
+		session, err = a.requireSession(r)
+		if err != nil {
+			login := auth.BuildLoginURL(a.cfg.BaseURL, absoluteRequestURL(a.cfg, r))
+			http.Redirect(w, r, login, http.StatusFound)
+			return
+		}
 	}
+	// Runs for keys too: this is what keeps a key no more powerful than its
+	// owner, so removing them from allowed_emails revokes their keys as well.
 	if !appEntry.Allows(session.Email) {
 		writeError(w, http.StatusForbidden, "forbidden", "user is not allowed to access this app")
 		return
@@ -798,6 +920,7 @@ func (a *App) handleProxy(w http.ResponseWriter, r *http.Request) {
 		req.URL.Path = strings.TrimRight(target.Path, "/") + req.URL.Path
 		protected := []string{
 			"Authorization",
+			headerAPIKey,
 			http.CanonicalHeaderKey(a.cfg.HeaderUserEmail),
 			http.CanonicalHeaderKey(a.cfg.HeaderUserID),
 			http.CanonicalHeaderKey(a.cfg.HeaderUserName),
@@ -859,6 +982,40 @@ func (a *App) requireSession(r *http.Request) (*auth.Session, error) {
 		}
 	}
 	return &session, nil
+}
+
+// authenticateAPIKey verifies a presented key and returns the identity it was
+// minted for, so the proxy path downstream is identical to a cookie session.
+// Errors are deliberately undifferentiated: the caller reports a single
+// generic 401 so key ids are not enumerable.
+func (a *App) authenticateAPIKey(ctx context.Context, presented, appLabel string) (*auth.Session, error) {
+	if a.keys == nil {
+		return nil, errors.New("api keys are not configured")
+	}
+	id, secret, ok := apikey.Parse(presented)
+	if !ok {
+		return nil, errors.New("malformed api key")
+	}
+	key, err := a.keys.Get(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if !key.Matches(secret) {
+		// Log the id, never the secret.
+		a.logger.Warn("api key secret mismatch", "key_id", id)
+		return nil, errors.New("api key secret mismatch")
+	}
+	if key.Expired(time.Now()) {
+		return nil, errors.New("api key expired")
+	}
+	if key.AppName != appLabel {
+		return nil, errors.New("api key is not valid for this app")
+	}
+	return &auth.Session{
+		Email:    key.UserEmail,
+		UserID:   key.UserID,
+		UserName: key.UserName,
+	}, nil
 }
 
 // isKnownUser gates sign-in: a user must be an admin or hold at least one
