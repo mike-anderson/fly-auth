@@ -240,6 +240,27 @@ func TestRootPageServesAdminDashboardForAdmin(t *testing.T) {
 	}
 }
 
+func TestAccountRouteServesAccountPageForAdmin(t *testing.T) {
+	cfg := baseConfig(t)
+	server := New(cfg, stubVerifier{}, newMemStore(), newMemKeyStore())
+
+	req := httptest.NewRequest("GET", "https://sprites.example.com/account", nil)
+	req.AddCookie(sessionCookie(t, cfg, "allowed@example.com"))
+	rec := httptest.NewRecorder()
+	server.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d", rec.Code)
+	}
+	body := rec.Body.String()
+	if !strings.Contains(body, "Update password") {
+		t.Fatalf("admin /account did not render the account settings page")
+	}
+	if strings.Contains(body, "Sprite apps") {
+		t.Fatalf("admin /account unexpectedly rendered the dashboard")
+	}
+}
+
 func TestAuthClientScriptUsesEnabledMethods(t *testing.T) {
 	cfg := baseConfig(t)
 	server := New(cfg, stubVerifier{}, newMemStore(), newMemKeyStore())

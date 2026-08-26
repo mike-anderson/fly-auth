@@ -1,0 +1,32 @@
+# air config for the DB-free preview server (./cmd/preview).
+#
+# Same watch set and CSS build as .air.toml, but builds the preview binary,
+# which needs no .env, no Postgres, and no Neon Auth. See cmd/preview/main.go.
+# internal/web/static/app.css is a build output and is excluded from the watch
+# so compiling it does not trigger another rebuild.
+root = "."
+tmp_dir = "tmp"
+
+[build]
+  cmd = "make css && go build -o ./tmp/preview ./cmd/preview"
+  bin = "./tmp/preview"
+  include_ext = ["go", "html", "css", "js"]
+  include_dir = ["cmd", "internal"]
+  exclude_dir = ["design", "docs", "bin", "tmp", ".git", ".claude", ".agents", ".tools"]
+  exclude_file = ["internal/web/static/app.css"]
+  exclude_regex = ["_test\\.go$", "daisyui.*\\.mjs$"]
+  exclude_unchanged = true
+  follow_symlink = false
+  delay = 300
+  stop_on_error = true
+  send_interrupt = true
+  kill_delay = 2000
+
+[log]
+  time = true
+
+[misc]
+  clean_on_exit = true
+
+[screen]
+  clear_on_rebuild = false

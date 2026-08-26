@@ -1,2 +1,17 @@
 __pycache__/
 *.pyc
+
+# Build outputs (air writes to tmp/, `go build -o bin/proxy`)
+tmp/
+bin/
+
+# Downloaded Tailwind standalone binary (~75MB); `make tools` fetches it.
+# The daisyUI plugin bundles in internal/web/css/*.mjs ARE committed (~385KB),
+# and so is the generated internal/web/static/app.css, which go:embed needs.
+.tools/
+.env
+.env.*
+!.env.example
+
+# Claude Design working files (kept locally, not in the repo)
+design/

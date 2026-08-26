@@ -1,0 +1,101 @@
+{{/* Row tile hue, cycled 0..4 with the `mod` func. Every class name is written
+     out in full so the Tailwind source scan can see it. */}}
+{{define "key-hue"}}{{if eq . 1}}hue-2{{else if eq . 2}}hue-3{{else if eq . 3}}hue-4{{else if eq . 4}}hue-5{{else}}hue-1{{end}}{{end}}
+
+{{define "keys"}}<div id="keys">
+{{if .Keys}}
+<div class="stack-table overflow-hidden rounded-[26px] border border-base-300 bg-base-100 shadow-sm">
+  <table class="w-full border-collapse text-[13px]">
+    <thead><tr class="bg-base-200">
+      <th class="px-6 py-4 text-left text-[11.5px] font-extrabold tracking-[0.06em] text-muted uppercase">App</th>
+      <th class="px-6 py-4 text-left text-[11.5px] font-extrabold tracking-[0.06em] text-muted uppercase">Label</th>
+      <th class="px-6 py-4 text-left text-[11.5px] font-extrabold tracking-[0.06em] text-muted uppercase">ID</th>
+      <th class="px-6 py-4 text-left text-[11.5px] font-extrabold tracking-[0.06em] text-muted uppercase">Created</th>
+      <th class="px-6 py-4 text-left text-[11.5px] font-extrabold tracking-[0.06em] text-muted uppercase">Expires</th>
+      <th class="px-6 py-4"></th>
+    </tr></thead>
+    <tbody>
+    {{range $i, $key := .Keys}}
+    <tr class="border-t border-base-300 even:bg-surface-3">
+      <td class="px-6 py-[18px]" data-label="">
+        <span class="flex items-center gap-2.5 font-bold">
+          <span class="tile tile-xs {{template "key-hue" (mod $i 5)}}"><span class="glyph uppercase">{{if $key.AppName}}{{slice $key.AppName 0 1}}{{end}}</span></span>
+          {{$key.AppName}}
+        </span>
+      </td>
+      <td class="px-6 py-[18px] text-muted" data-label="Label">{{if $key.Label}}{{$key.Label}}{{else}}<span class="text-faint">—</span>{{end}}</td>
+      <td class="px-6 py-[18px] font-mono text-[12.5px] text-muted" data-label="ID">{{$key.ID}}</td>
+      <td class="px-6 py-[18px] text-[13px] text-muted" data-label="Created">{{$key.CreatedAt.Format "Jan 2, 2006"}}</td>
+      <td class="px-6 py-[18px] text-[13px] text-muted" data-label="Expires">{{if $key.ExpiresAt}}{{$key.ExpiresAt.Format "Jan 2, 2006"}}{{else}}<span class="text-faint">never</span>{{end}}</td>
+      <td class="px-6 py-[18px] text-right whitespace-nowrap" data-label="">
+        <form class="flex justify-end" method="post" action="/account/keys/{{$key.ID}}/revoke"
+              hx-post="/account/keys/{{$key.ID}}/revoke" hx-target="#keys" hx-swap="outerHTML"
+              hx-confirm="Revoke this key? Clients using it will stop working.">
+          <input type="hidden" name="csrf" value="{{$.CSRF}}">
+          <button class="btn btn-sm btn-outline btn-error max-md:w-full" type="submit">Revoke</button>
+        </form>
+      </td>
+    </tr>
+    {{end}}
+    </tbody>
+  </table>
+</div>
+{{else}}
+<div class="flex flex-col items-center gap-3 rounded-[18px] border-2 border-dashed border-border-strong p-9 text-center text-[13.5px] text-muted">
+  <span class="text-faint">{{template "icon-mascot"}}</span>No API keys yet.</div>
+{{end}}
+</div>{{end}}
+
+{{define "title"}}API keys{{end}}
+{{define "content"}}
+<div>
+  <h1 class="font-display text-[21px] font-extrabold lg:text-[28px]">API keys</h1>
+  <p class="mt-2.5 max-w-[660px] text-[14.5px] leading-relaxed text-muted">Send a key as the
+    <code class="rounded-[7px] bg-code-bg px-2 py-0.5 font-mono text-[12.5px]">X-API-Key</code> header to reach an app
+    without a browser sign-in. Each key works for one app only, and stops working if you lose access to that app.</p>
+</div>
+{{if .Error}}
+<div role="alert" class="flex w-fit items-center gap-2.5 rounded-2xl bg-error-bg px-[18px] py-3 text-[13.5px] font-bold text-error-text">
+  {{template "icon-warn"}}<span>{{.Error}}</span></div>
+{{end}}
+{{if .NewKey}}
+<div role="alert" class="flex flex-col gap-3.5 rounded-[22px] border border-warn-border bg-warn-bg p-6" x-data="copyKey">
+  <div class="flex items-center gap-2.5 text-[14.5px] font-extrabold text-warn-text">
+    {{template "icon-warn"}}Copy this key now — it will not be shown again.</div>
+  <div class="flex items-center gap-3 rounded-2xl border border-warn-border bg-base-100 px-[18px] py-3.5">
+    <span x-ref="key" class="flex-1 font-mono text-[13.5px] break-all">{{.NewKey}}</span>
+    <button class="btn btn-sm" type="button" x-on:click="copy">{{template "icon-copy"}}<span x-text="label">Copy</span></button>
+  </div>
+</div>
+{{end}}
+{{template "keys" .}}
+{{if .Apps}}
+<form class="flex max-w-[540px] flex-col gap-[18px] rounded-3xl border border-base-300 bg-base-100 p-[26px]" method="post" action="/account/keys">
+  <h2 class="font-display text-base font-extrabold">Create a key</h2>
+  <input type="hidden" name="csrf" value="{{.CSRF}}">
+  <fieldset class="fieldset gap-[7px]">
+    <legend class="fieldset-legend text-[12.5px] font-bold text-muted">App</legend>
+    <select class="select w-full border-border-strong" name="app" required>
+      {{range .Apps}}<option value="{{.Name}}">{{.Name}}</option>{{end}}
+    </select>
+  </fieldset>
+  <fieldset class="fieldset gap-[7px]">
+    <legend class="fieldset-legend text-[12.5px] font-bold text-muted">Label</legend>
+    <input class="input w-full border-border-strong" name="label" maxlength="100" placeholder="helps you tell keys apart">
+  </fieldset>
+  <fieldset class="fieldset gap-[7px]">
+    <legend class="fieldset-legend text-[12.5px] font-bold text-muted">Expires</legend>
+    <select class="select w-full border-border-strong" name="expires_in_days">
+      <option value="30">30 days</option>
+      <option value="90" selected>90 days</option>
+      <option value="365">365 days</option>
+      <option value="0">Never</option>
+    </select>
+  </fieldset>
+  <button class="btn btn-primary btn-chunky self-start" type="submit">Create key</button>
+</form>
+{{else}}
+<p class="max-w-[660px] text-[14.5px] text-muted">You do not have access to any apps yet, so there is nothing to create a key for.</p>
+{{end}}
+{{end}}
+{{define "scripts"}}<script src="/static/api_keys.js"></script>{{end}}

@@ -1,0 +1,37 @@
+# air config for the real gateway (./cmd/proxy).
+#
+# This is auto-recompile-and-restart, not hot reload: every change rebuilds the
+# binary and restarts the process. Templates and static assets are go:embed'ed
+# into the binary, so .html/.css/.js changes need a rebuild too — hence they are
+# in include_ext alongside .go.
+#
+# The build runs `make css` first, so editing internal/web/css/input.css or any
+# template recompiles Tailwind + daisyUI before the Go build. The generated
+# internal/web/static/app.css is excluded from the watch: it is a build output,
+# and watching it would make every rebuild trigger another rebuild.
+root = "."
+tmp_dir = "tmp"
+
+[build]
+  cmd = "make css && go build -o ./tmp/proxy ./cmd/proxy"
+  bin = "./tmp/proxy"
+  include_ext = ["go", "html", "css", "js"]
+  include_dir = ["cmd", "internal"]
+  exclude_dir = ["design", "docs", "bin", "tmp", ".git", ".claude", ".agents", ".tools"]
+  exclude_file = ["internal/web/static/app.css"]
+  exclude_regex = ["_test\\.go$", "daisyui.*\\.mjs$"]
+  exclude_unchanged = true
+  follow_symlink = false
+  delay = 300
+  stop_on_error = true
+  send_interrupt = true
+  kill_delay = 2000
+
+[log]
+  time = true
+
+[misc]
+  clean_on_exit = true
+
+[screen]
+  clear_on_rebuild = false

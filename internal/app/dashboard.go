@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -12,71 +13,60 @@ import (
 	"fly-auth/internal/auth"
 	"fly-auth/internal/config"
 	"fly-auth/internal/registry"
+	"fly-auth/internal/web"
 )
 
 // requireAdmin authenticates the request and requires the admin allowlist.
-// On failure it writes the redirect/error and returns ok=false.
-func (a *App) requireAdmin(w http.ResponseWriter, r *http.Request) (string, bool) {
+// On failure it writes the redirect/error page and returns ok=false.
+func (a *App) requireAdmin(w http.ResponseWriter, r *http.Request) (*auth.Session, bool) {
 	session, err := a.requireSession(r)
 	if err != nil {
-		login := auth.BuildLoginURL(a.cfg.BaseURL, absoluteRequestURL(a.cfg, r))
-		http.Redirect(w, r, login, http.StatusFound)
-		return "", false
+		a.redirectToLogin(w, r)
+		return nil, false
 	}
 	if !a.isAdmin(session.Email) {
-		writeError(w, http.StatusForbidden, "forbidden", "admin access required")
-		return "", false
+		a.writeHTMLError(w, r, http.StatusForbidden, "Admin access is required for this page.")
+		return nil, false
 	}
-	return session.Email, true
+	return session, true
 }
 
 func (a *App) handleDashboard(w http.ResponseWriter, r *http.Request) {
-	email, ok := a.requireAdmin(w, r)
+	session, ok := a.requireAdmin(w, r)
 	if !ok {
 		return
 	}
 	apps, err := a.registry.List(r.Context())
 	if err != nil {
 		a.logger.Error("registry list failed", "err", err)
-		writeError(w, http.StatusBadGateway, "registry_error", "unable to load apps")
+		a.writeHTMLError(w, r, http.StatusBadGateway, "Unable to load apps.")
 		return
 	}
-	cookie, err := r.Cookie(a.cfg.SessionCookieName)
-	if err != nil {
-		writeError(w, http.StatusUnauthorized, "unauthorized", "session cookie missing")
-		return
-	}
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.Header().Set("X-Content-Type-Options", "nosniff")
-	if err := pageTemplates.ExecuteTemplate(w, "dashboard", map[string]any{
-		"Email":  email,
-		"Apps":   apps,
-		"Domain": a.cfg.SpriteDomain,
-		"CSRF":   a.csrfToken(cookie.Value),
-	}); err != nil {
-		a.logger.Error("render dashboard", "err", err)
+	a.render(w, r, "dashboard", http.StatusOK, a.dashboard(r, session, apps))
+}
+
+func (a *App) dashboard(r *http.Request, session *auth.Session, apps []registry.App) *dashboardView {
+	return &dashboardView{
+		Page:   a.page(r, session, "Sprite apps", "/dashboard"),
+		Apps:   apps,
+		Domain: a.cfg.SpriteDomain,
 	}
 }
 
 func (a *App) handleAccount(w http.ResponseWriter, r *http.Request) {
 	session, err := a.requireSession(r)
 	if err != nil {
-		login := auth.BuildLoginURL(a.cfg.BaseURL, absoluteRequestURL(a.cfg, r))
-		http.Redirect(w, r, login, http.StatusFound)
+		a.redirectToLogin(w, r)
 		return
 	}
-	if a.isAdmin(session.Email) {
-		a.handleDashboard(w, r)
-		return
+	view := &accountView{
+		Page: a.page(r, session, "Account", "/account"),
+		Name: session.UserName,
 	}
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.Header().Set("X-Content-Type-Options", "nosniff")
-	if err := pageTemplates.ExecuteTemplate(w, "account", map[string]any{
-		"Email": session.Email,
-		"Phone": "",
-	}); err != nil {
-		a.logger.Error("render account page", "err", err)
-	}
+	// The Neon auth SDK is fetched from esm.sh and talks to the auth service.
+	view.ScriptSrc = []string{"https://esm.sh"}
+	view.ConnectSrc = []string{a.cfg.AuthBaseURL.Scheme + "://" + a.cfg.AuthBaseURL.Host}
+	a.render(w, r, "account", http.StatusOK, view)
 }
 
 func (a *App) handleAppNew(w http.ResponseWriter, r *http.Request) {
@@ -84,10 +74,11 @@ func (a *App) handleAppNew(w http.ResponseWriter, r *http.Request) {
 		a.handleAppSave(w, r, false)
 		return
 	}
-	if _, ok := a.requireAdmin(w, r); !ok {
+	session, ok := a.requireAdmin(w, r)
+	if !ok {
 		return
 	}
-	a.renderAppForm(w, r, "Add app", &registry.App{}, false, "")
+	a.renderAppForm(w, r, session, "Add app", &registry.App{}, false, "")
 }
 
 func (a *App) handleAppEdit(w http.ResponseWriter, r *http.Request) {
@@ -95,60 +86,80 @@ func (a *App) handleAppEdit(w http.ResponseWriter, r *http.Request) {
 		a.handleAppSave(w, r, true)
 		return
 	}
-	if _, ok := a.requireAdmin(w, r); !ok {
+	session, ok := a.requireAdmin(w, r)
+	if !ok {
 		return
 	}
 	name := r.PathValue("name")
 	entry, err := a.registry.Get(r.Context(), name)
 	if err != nil {
 		if errors.Is(err, registry.ErrNotFound) {
-			writeError(w, http.StatusNotFound, "not_found", "app not found")
+			a.writeHTMLError(w, r, http.StatusNotFound, "App not found.")
 			return
 		}
 		a.logger.Error("registry get failed", "app", name, "err", err)
-		writeError(w, http.StatusBadGateway, "registry_error", "unable to load app")
+		a.writeHTMLError(w, r, http.StatusBadGateway, "Unable to load app.")
 		return
 	}
-	a.renderAppForm(w, r, "Edit app "+name, entry, true, "")
+	a.renderAppForm(w, r, session, "Edit app "+name, entry, true, "")
 }
 
-func (a *App) renderAppForm(w http.ResponseWriter, r *http.Request, title string, entry *registry.App, editing bool, errMsg string) {
-	cookie, err := r.Cookie(a.cfg.SessionCookieName)
-	if err != nil {
-		writeError(w, http.StatusUnauthorized, "unauthorized", "session cookie missing")
-		return
-	}
+// renderAppForm draws the add/edit form. A validation message re-renders the
+// submitted values with a 400.
+func (a *App) renderAppForm(w http.ResponseWriter, r *http.Request, session *auth.Session, title string, entry *registry.App, editing bool, errMsg string) {
+	status := http.StatusOK
 	if errMsg != "" {
-		w.WriteHeader(http.StatusBadRequest)
+		status = http.StatusBadRequest
 	}
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.Header().Set("X-Content-Type-Options", "nosniff")
-	if err := pageTemplates.ExecuteTemplate(w, "appForm", map[string]any{
-		"Title":   title,
-		"App":     entry,
-		"Editing": editing,
-		"Error":   errMsg,
-		"OrgID":   a.cfg.SpriteOrgID,
-		"CSRF":    a.csrfToken(cookie.Value),
-	}); err != nil {
-		a.logger.Error("render app form", "err", err)
+	a.render(w, r, "app_form", status, &appFormView{
+		Page:        a.page(r, session, title, "/dashboard"),
+		App:         entry,
+		Editing:     editing,
+		OrgID:       a.cfg.SpriteOrgID,
+		Error:       errMsg,
+		Suggestions: a.knownEmails(r),
+	})
+}
+
+// knownEmails is the sorted union of every app's allowlist, used only as
+// autocomplete suggestions on the form. It is best effort: a registry hiccup
+// costs the datalist, never the page.
+func (a *App) knownEmails(r *http.Request) []string {
+	apps, err := a.registry.List(r.Context())
+	if err != nil {
+		a.logger.Error("registry list failed", "err", err)
+		return nil
 	}
+	seen := map[string]struct{}{}
+	emails := []string{}
+	for _, entry := range apps {
+		for _, email := range entry.AllowedEmails {
+			if _, ok := seen[email]; ok {
+				continue
+			}
+			seen[email] = struct{}{}
+			emails = append(emails, email)
+		}
+	}
+	sort.Strings(emails)
+	return emails
 }
 
 func (a *App) handleAppSave(w http.ResponseWriter, r *http.Request, editing bool) {
-	if _, ok := a.requireAdmin(w, r); !ok {
+	session, ok := a.requireAdmin(w, r)
+	if !ok {
 		return
 	}
 	if r.Method != http.MethodPost {
-		writeError(w, http.StatusMethodNotAllowed, "method_not_allowed", "POST is required")
+		a.writeHTMLError(w, r, http.StatusMethodNotAllowed, "POST is required.")
 		return
 	}
 	if !a.csrfValid(r) {
-		writeError(w, http.StatusForbidden, "invalid_csrf", "form token is invalid")
+		a.writeHTMLError(w, r, http.StatusForbidden, "Form token is invalid. Reload the page and try again.")
 		return
 	}
 	if err := r.ParseForm(); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid_form", "unable to parse form")
+		a.writeHTMLError(w, r, http.StatusBadRequest, "Unable to parse form.")
 		return
 	}
 
@@ -166,23 +177,23 @@ func (a *App) handleAppSave(w http.ResponseWriter, r *http.Request, editing bool
 	}
 
 	if err := registry.ValidateName(entry.Name); err != nil {
-		a.renderAppForm(w, r, formTitle(editing, name), entry, editing, err.Error())
+		a.renderAppForm(w, r, session, formTitle(editing, name), entry, editing, err.Error())
 		return
 	}
 	if err := registry.ValidateUpstream(entry.UpstreamURL, config.IsSpriteUpstream); err != nil {
-		a.renderAppForm(w, r, formTitle(editing, name), entry, editing, err.Error())
+		a.renderAppForm(w, r, session, formTitle(editing, name), entry, editing, err.Error())
 		return
 	}
 	if len(entry.AllowedEmails) == 0 {
-		a.renderAppForm(w, r, formTitle(editing, name), entry, editing, "at least one allowed email is required")
+		a.renderAppForm(w, r, session, formTitle(editing, name), entry, editing, "at least one allowed email is required")
 		return
 	}
 	if err := a.registry.Upsert(r.Context(), entry); err != nil {
 		a.logger.Error("registry upsert failed", "app", entry.Name, "err", err)
-		a.renderAppForm(w, r, formTitle(editing, name), entry, editing, "unable to save app")
+		a.renderAppForm(w, r, session, formTitle(editing, name), entry, editing, "unable to save app")
 		return
 	}
-	http.Redirect(w, r, "/dashboard", http.StatusSeeOther)
+	http.Redirect(w, r, "/dashboard?ok=saved", http.StatusSeeOther)
 }
 
 func formTitle(editing bool, name string) string {
@@ -218,64 +229,58 @@ func (a *App) handleAPIKeys(w http.ResponseWriter, r *http.Request) {
 	}
 	session, err := a.requireSession(r)
 	if err != nil {
-		login := auth.BuildLoginURL(a.cfg.BaseURL, absoluteRequestURL(a.cfg, r))
-		http.Redirect(w, r, login, http.StatusFound)
+		a.redirectToLogin(w, r)
 		return
 	}
-	a.renderAPIKeys(w, r, session.Email, "", "")
+	a.renderAPIKeys(w, r, session, "", "")
 }
 
-// renderAPIKeys draws the page. newKey is the one-time plaintext shown right
-// after creation; it is never persisted or re-derivable.
-func (a *App) renderAPIKeys(w http.ResponseWriter, r *http.Request, email, newKey, errMsg string) {
-	cookie, err := r.Cookie(a.cfg.SessionCookieName)
+// apiKeys assembles the page's view. newKey is the one-time plaintext shown
+// right after creation; it is never persisted or re-derivable.
+func (a *App) apiKeys(r *http.Request, session *auth.Session, newKey, errMsg string) (*apiKeysView, error) {
+	apps, err := a.permittedApps(r, session.Email)
 	if err != nil {
-		writeError(w, http.StatusUnauthorized, "unauthorized", "session cookie missing")
+		return nil, fmt.Errorf("list apps: %w", err)
+	}
+	keys, err := a.keys.ListForUser(r.Context(), strings.ToLower(session.Email))
+	if err != nil {
+		return nil, fmt.Errorf("list api keys: %w", err)
+	}
+	return &apiKeysView{
+		Page:   a.page(r, session, "API keys", "/account/keys"),
+		Apps:   apps,
+		Keys:   keys,
+		NewKey: newKey,
+		Error:  errMsg,
+	}, nil
+}
+
+func (a *App) renderAPIKeys(w http.ResponseWriter, r *http.Request, session *auth.Session, newKey, errMsg string) {
+	view, err := a.apiKeys(r, session, newKey, errMsg)
+	if err != nil {
+		a.logger.Error("load api keys page", "err", err)
+		a.writeHTMLError(w, r, http.StatusBadGateway, "Unable to load API keys.")
 		return
 	}
-	apps, err := a.permittedApps(r, email)
-	if err != nil {
-		a.logger.Error("registry list failed", "err", err)
-		writeError(w, http.StatusBadGateway, "registry_error", "unable to load apps")
-		return
-	}
-	keys, err := a.keys.ListForUser(r.Context(), strings.ToLower(email))
-	if err != nil {
-		a.logger.Error("api key list failed", "err", err)
-		writeError(w, http.StatusBadGateway, "api_key_error", "unable to load API keys")
-		return
-	}
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.Header().Set("X-Content-Type-Options", "nosniff")
-	w.Header().Set("Cache-Control", "no-store")
+	status := http.StatusOK
 	if errMsg != "" {
-		w.WriteHeader(http.StatusBadRequest)
+		status = http.StatusBadRequest
 	}
-	if err := pageTemplates.ExecuteTemplate(w, "apiKeys", map[string]any{
-		"Email":  email,
-		"Apps":   apps,
-		"Keys":   keys,
-		"NewKey": newKey,
-		"Error":  errMsg,
-		"CSRF":   a.csrfToken(cookie.Value),
-	}); err != nil {
-		a.logger.Error("render api keys page", "err", err)
-	}
+	a.render(w, r, "api_keys", status, view)
 }
 
 func (a *App) handleAPIKeyCreate(w http.ResponseWriter, r *http.Request) {
 	session, err := a.requireSession(r)
 	if err != nil {
-		login := auth.BuildLoginURL(a.cfg.BaseURL, absoluteRequestURL(a.cfg, r))
-		http.Redirect(w, r, login, http.StatusFound)
+		a.redirectToLogin(w, r)
 		return
 	}
 	if !a.csrfValid(r) {
-		writeError(w, http.StatusForbidden, "invalid_csrf", "form token is invalid")
+		a.writeHTMLError(w, r, http.StatusForbidden, "Form token is invalid. Reload the page and try again.")
 		return
 	}
 	if err := r.ParseForm(); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid_form", "unable to parse form")
+		a.writeHTMLError(w, r, http.StatusBadRequest, "Unable to parse form.")
 		return
 	}
 
@@ -284,7 +289,7 @@ func (a *App) handleAPIKeyCreate(w http.ResponseWriter, r *http.Request) {
 	permitted, err := a.permittedApps(r, session.Email)
 	if err != nil {
 		a.logger.Error("registry list failed", "err", err)
-		writeError(w, http.StatusBadGateway, "registry_error", "unable to load apps")
+		a.writeHTMLError(w, r, http.StatusBadGateway, "Unable to load apps.")
 		return
 	}
 	allowed := false
@@ -295,13 +300,13 @@ func (a *App) handleAPIKeyCreate(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if !allowed {
-		a.renderAPIKeys(w, r, session.Email, "", "you do not have access to that app")
+		a.renderAPIKeys(w, r, session, "", "you do not have access to that app")
 		return
 	}
 
 	expiresAt, err := parseExpiry(r.PostFormValue("expires_in_days"))
 	if err != nil {
-		a.renderAPIKeys(w, r, session.Email, "", err.Error())
+		a.renderAPIKeys(w, r, session, "", err.Error())
 		return
 	}
 
@@ -312,18 +317,18 @@ func (a *App) handleAPIKeyCreate(w http.ResponseWriter, r *http.Request) {
 	key, plaintext, err := apikey.Generate(appName, session.Email, session.UserID, session.UserName, label, expiresAt)
 	if err != nil {
 		a.logger.Error("api key generation failed", "err", err)
-		a.renderAPIKeys(w, r, session.Email, "", "unable to create key")
+		a.renderAPIKeys(w, r, session, "", "unable to create key")
 		return
 	}
 	if err := a.keys.Create(r.Context(), key); err != nil {
 		a.logger.Error("api key create failed", "key_id", key.ID, "err", err)
-		a.renderAPIKeys(w, r, session.Email, "", "unable to create key")
+		a.renderAPIKeys(w, r, session, "", "unable to create key")
 		return
 	}
 	a.logger.Info("api key created", "key_id", key.ID, "app", appName, "user", session.Email)
 	// Deliberately not a redirect: this render is the only moment the secret
 	// exists, so it has to be shown now.
-	a.renderAPIKeys(w, r, session.Email, plaintext, "")
+	a.renderAPIKeys(w, r, session, plaintext, "")
 }
 
 func parseExpiry(value string) (*time.Time, error) {
@@ -341,56 +346,76 @@ func parseExpiry(value string) (*time.Time, error) {
 func (a *App) handleAPIKeyRevoke(w http.ResponseWriter, r *http.Request) {
 	session, err := a.requireSession(r)
 	if err != nil {
-		login := auth.BuildLoginURL(a.cfg.BaseURL, absoluteRequestURL(a.cfg, r))
-		http.Redirect(w, r, login, http.StatusFound)
+		a.redirectToLogin(w, r)
 		return
 	}
 	if !a.csrfValid(r) {
-		writeError(w, http.StatusForbidden, "invalid_csrf", "form token is invalid")
+		a.writeHTMLError(w, r, http.StatusForbidden, "Form token is invalid. Reload the page and try again.")
 		return
 	}
 	id := r.PathValue("id")
 	key, err := a.keys.Get(r.Context(), id)
 	if err != nil {
 		if errors.Is(err, apikey.ErrNotFound) {
-			writeError(w, http.StatusNotFound, "not_found", "API key not found")
+			a.writeHTMLError(w, r, http.StatusNotFound, "API key not found.")
 			return
 		}
 		a.logger.Error("api key lookup failed", "key_id", id, "err", err)
-		writeError(w, http.StatusBadGateway, "api_key_error", "unable to load API key")
+		a.writeHTMLError(w, r, http.StatusBadGateway, "Unable to load API key.")
 		return
 	}
 	// Report someone else's key as missing so ids are not enumerable.
 	if !strings.EqualFold(key.UserEmail, session.Email) && !a.isAdmin(session.Email) {
-		writeError(w, http.StatusNotFound, "not_found", "API key not found")
+		a.writeHTMLError(w, r, http.StatusNotFound, "API key not found.")
 		return
 	}
 	if err := a.keys.Delete(r.Context(), id); err != nil && !errors.Is(err, apikey.ErrNotFound) {
 		a.logger.Error("api key delete failed", "key_id", id, "err", err)
-		writeError(w, http.StatusBadGateway, "api_key_error", "unable to revoke API key")
+		a.writeHTMLError(w, r, http.StatusBadGateway, "Unable to revoke API key.")
 		return
 	}
 	a.logger.Info("api key revoked", "key_id", id, "by", session.Email)
-	http.Redirect(w, r, "/account/keys", http.StatusSeeOther)
+	if web.IsHTMX(r) {
+		view, err := a.apiKeys(r, session, "", "")
+		if err != nil {
+			a.logger.Error("load api keys page", "err", err)
+			a.writeHTMLError(w, r, http.StatusBadGateway, "Unable to load API keys.")
+			return
+		}
+		a.fragment(w, r, "api_keys", "keys", http.StatusOK, view)
+		return
+	}
+	http.Redirect(w, r, "/account/keys?ok=revoked", http.StatusSeeOther)
 }
 
 func (a *App) handleAppDelete(w http.ResponseWriter, r *http.Request) {
-	if _, ok := a.requireAdmin(w, r); !ok {
+	session, ok := a.requireAdmin(w, r)
+	if !ok {
 		return
 	}
 	if r.Method != http.MethodPost {
-		writeError(w, http.StatusMethodNotAllowed, "method_not_allowed", "POST is required")
+		a.writeHTMLError(w, r, http.StatusMethodNotAllowed, "POST is required.")
 		return
 	}
 	if !a.csrfValid(r) {
-		writeError(w, http.StatusForbidden, "invalid_csrf", "form token is invalid")
+		a.writeHTMLError(w, r, http.StatusForbidden, "Form token is invalid. Reload the page and try again.")
 		return
 	}
 	name := r.PathValue("name")
 	if err := a.registry.Delete(r.Context(), name); err != nil && !errors.Is(err, registry.ErrNotFound) {
 		a.logger.Error("registry delete failed", "app", name, "err", err)
-		writeError(w, http.StatusBadGateway, "registry_error", "unable to delete app")
+		a.writeHTMLError(w, r, http.StatusBadGateway, "Unable to delete app.")
 		return
 	}
-	http.Redirect(w, r, "/dashboard", http.StatusSeeOther)
+	if web.IsHTMX(r) {
+		apps, err := a.registry.List(r.Context())
+		if err != nil {
+			a.logger.Error("registry list failed", "err", err)
+			a.writeHTMLError(w, r, http.StatusBadGateway, "Unable to load apps.")
+			return
+		}
+		a.fragment(w, r, "dashboard", "apps", http.StatusOK, a.dashboard(r, session, apps))
+		return
+	}
+	http.Redirect(w, r, "/dashboard?ok=deleted", http.StatusSeeOther)
 }
