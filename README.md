@@ -35,6 +35,28 @@ The registry lives in the existing Neon Postgres project (table `apps`, auto-cre
 
 Sprites themselves are created out-of-band with the `sprite` CLI (see the `private-sprite-service` skill); the dashboard only records routing and access. A user must be an admin or hold at least one app grant to sign in at all.
 
+## API keys
+
+Machine clients reach an app with a key instead of a browser session:
+
+```bash
+curl -H "X-API-Key: sk_<id>_<secret>" https://<app>.sprites.andersonapps.ca/
+```
+
+Any signed-in user mints their own keys at `/account/keys`, choosing one app they already have access to, an optional label, and an expiry (30/90/365 days, or never). The secret is shown exactly once at creation and is never recoverable — only its SHA-256 digest is stored, in the `api_keys` table (auto-created at boot, foreign-keyed to `apps` so deleting an app drops its keys).
+
+A key is scoped to one `(user, app)` pair and is never more powerful than the user who minted it: every request still re-checks that app's `allowed_emails`. There are three ways to kill one:
+
+| Action | Takes effect |
+| --- | --- |
+| Revoke the key at `/account/keys` | Immediately on the machine serving the revoke; see the caveat below |
+| Remove the user from the app's allowed emails | Within 30s (registry cache TTL), on every machine |
+| Delete the app | Immediately (cascades) |
+
+**Cache caveat.** Key lookups are cached in memory for 5 minutes to keep a database round-trip off the proxy hot path, and revoking evicts the entry only on the machine that served the revoke. The gateway runs a single machine today (`min_machines_running = 0`), so revocation is effectively immediate — but if it is ever scaled past one machine, a revoked key can keep working on the others for up to 5 minutes. Removing the user from `allowed_emails` is the fast, global kill switch, because that path re-reads the shared registry.
+
+Keys authenticate app subdomains only. They do nothing on the dashboard, the account page, or `/api/auth/*`, and the header is stripped at the gateway so it never reaches a Sprite. An invalid key returns a JSON `401`, never an HTML login redirect.
+
 ## Resources
 
 | Resource | Value |
@@ -68,8 +90,9 @@ Wildcard certificates use the DNS-01 challenge; add the `_acme-challenge` CNAME 
 
 ## Repository layout
 
-- `cmd/proxy` - process startup and graceful shutdown
-- `internal/app` - login pages, callback flow, auth gate, admin dashboard, and reverse proxy
+- `cmd/proxy` - process startup, shared database pool, and graceful shutdown
+- `internal/apikey` - API keys: generation, verification, Postgres store, 5-minute cache
+- `internal/app` - login pages, callback flow, auth gate, admin dashboard, API key page, and reverse proxy
 - `internal/auth` - signed proxy sessions and JWKS-backed JWT validation
 - `internal/config` - environment parsing, sprite-domain host matching, upstream constraints
 - `internal/proxy` - spoofable-header stripping
@@ -142,3 +165,6 @@ The current Google provider uses Neon's shared development credentials, and tran
 - Never put access tokens in URLs.
 - Registry upstreams must be HTTPS `*.sprites.app` URLs; validation happens at registration.
 - Unregistered subdomains return `404`; apps with an empty allowlist deny everyone.
+- Never forward `X-API-Key` upstream; it is consumed at the gateway like `Authorization`.
+- Never log an API key secret; log the key id only.
+- API keys store a SHA-256 digest, never the secret, and are re-authorized against the app allowlist on every request.

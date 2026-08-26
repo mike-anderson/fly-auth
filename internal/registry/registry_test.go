@@ -64,8 +64,9 @@ func (c *countingStore) List(ctx context.Context) ([]App, error) { return c.inne
 func (c *countingStore) Upsert(ctx context.Context, app *App) error {
 	return c.inner.Upsert(ctx, app)
 }
-func (c *countingStore) Delete(ctx context.Context, name string) error { return c.inner.Delete(ctx, name) }
-func (c *countingStore) Close()                                        {}
+func (c *countingStore) Delete(ctx context.Context, name string) error {
+	return c.inner.Delete(ctx, name)
+}
 
 type memStore struct{ apps map[string]*App }
 
@@ -85,7 +86,6 @@ func (m *memStore) Delete(_ context.Context, name string) error {
 	delete(m.apps, name)
 	return nil
 }
-func (m *memStore) Close() {}
 
 func TestCachedStoreCachesAndInvalidates(t *testing.T) {
 	inner := &memStore{apps: map[string]*App{}}

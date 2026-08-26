@@ -100,7 +100,6 @@ type Store interface {
 	List(ctx context.Context) ([]App, error)
 	Upsert(ctx context.Context, app *App) error
 	Delete(ctx context.Context, name string) error
-	Close()
 }
 
 type cacheEntry struct {
@@ -164,8 +163,4 @@ func (s *CachedStore) Invalidate(name string) {
 	s.mu.Lock()
 	delete(s.cache, name)
 	s.mu.Unlock()
-}
-
-func (s *CachedStore) Close() {
-	s.inner.Close()
 }
