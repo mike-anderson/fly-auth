@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -58,11 +59,10 @@ func (a *App) handleAccount(w http.ResponseWriter, r *http.Request) {
 		a.redirectToLogin(w, r)
 		return
 	}
-	if a.isAdmin(session.Email) {
-		a.handleDashboard(w, r)
-		return
+	view := &accountView{
+		Page: a.page(r, session, "Account", "/account"),
+		Name: session.UserName,
 	}
-	view := &accountView{Page: a.page(r, session, "Account", "/account")}
 	// The Neon auth SDK is fetched from esm.sh and talks to the auth service.
 	view.ScriptSrc = []string{"https://esm.sh"}
 	view.ConnectSrc = []string{a.cfg.AuthBaseURL.Scheme + "://" + a.cfg.AuthBaseURL.Host}
@@ -112,12 +112,37 @@ func (a *App) renderAppForm(w http.ResponseWriter, r *http.Request, session *aut
 		status = http.StatusBadRequest
 	}
 	a.render(w, r, "app_form", status, &appFormView{
-		Page:    a.page(r, session, title, "/dashboard"),
-		App:     entry,
-		Editing: editing,
-		OrgID:   a.cfg.SpriteOrgID,
-		Error:   errMsg,
+		Page:        a.page(r, session, title, "/dashboard"),
+		App:         entry,
+		Editing:     editing,
+		OrgID:       a.cfg.SpriteOrgID,
+		Error:       errMsg,
+		Suggestions: a.knownEmails(r),
 	})
+}
+
+// knownEmails is the sorted union of every app's allowlist, used only as
+// autocomplete suggestions on the form. It is best effort: a registry hiccup
+// costs the datalist, never the page.
+func (a *App) knownEmails(r *http.Request) []string {
+	apps, err := a.registry.List(r.Context())
+	if err != nil {
+		a.logger.Error("registry list failed", "err", err)
+		return nil
+	}
+	seen := map[string]struct{}{}
+	emails := []string{}
+	for _, entry := range apps {
+		for _, email := range entry.AllowedEmails {
+			if _, ok := seen[email]; ok {
+				continue
+			}
+			seen[email] = struct{}{}
+			emails = append(emails, email)
+		}
+	}
+	sort.Strings(emails)
+	return emails
 }
 
 func (a *App) handleAppSave(w http.ResponseWriter, r *http.Request, editing bool) {

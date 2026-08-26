@@ -14,6 +14,7 @@ import (
 	"sort"
 	"strings"
 	"time"
+	"unicode"
 )
 
 //go:embed templates static
@@ -24,9 +25,13 @@ var Assets embed.FS
 var Static fs.FS = mustSub(Assets, "static")
 
 // NavItem is one entry in the sidebar menu. Active is computed per request.
+// Icon names the glyph and the tile hue the nav partials render: "apps"
+// (purple grid), "key" (pink) or "user" (teal). An unknown or empty Icon
+// falls back to "apps".
 type NavItem struct {
 	Label     string
 	Path      string
+	Icon      string
 	AdminOnly bool
 	Active    bool
 }
@@ -60,6 +65,19 @@ type View interface {
 
 func (p *Page) base() *Page { return p }
 
+// Initial is the single uppercase letter shown in the top bar's avatar. It is
+// the first letter or digit of the signed-in email; anything else (an empty
+// address, a leading quote or symbol) falls back to "?" so the circle is never
+// blank.
+func (p *Page) Initial() string {
+	for _, r := range p.Email {
+		if unicode.IsLetter(r) || unicode.IsDigit(r) {
+			return strings.ToUpper(string(r))
+		}
+	}
+	return "?"
+}
+
 // finish filters the nav for the caller and marks the active entry. Only the
 // longest matching path wins, so /account/keys does not also light up
 // /account.
@@ -91,9 +109,9 @@ func (p *Page) csp() string {
 	return strings.Join([]string{
 		"default-src 'self'",
 		"script-src " + strings.Join(script, " "),
-		"style-src 'self' https://cdn.jsdelivr.net",
+		"style-src 'self' https://fonts.googleapis.com",
 		"img-src 'self' data:",
-		"font-src 'self'",
+		"font-src 'self' https://fonts.gstatic.com",
 		"connect-src " + strings.Join(connect, " "),
 		"frame-ancestors 'none'",
 		"base-uri 'self'",
@@ -112,6 +130,14 @@ type Views struct {
 
 var funcs = template.FuncMap{
 	"join": strings.Join,
+	// mod cycles per-row values (tile hues) without building class names from
+	// parts, which the tree-shaken CSS forbids.
+	"mod": func(a, b int) int {
+		if b == 0 {
+			return 0
+		}
+		return a % b
+	},
 	"fmtdate": func(t any) string {
 		switch v := t.(type) {
 		case time.Time:

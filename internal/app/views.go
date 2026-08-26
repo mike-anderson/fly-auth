@@ -19,9 +19,9 @@ func init() { views.Nav = navItems }
 // navItems is the sidebar registry. Adding a page means adding a template, a
 // view + handler, a mux line, and (optionally) an entry here.
 var navItems = []web.NavItem{
-	{Label: "Apps", Path: "/dashboard", AdminOnly: true},
-	{Label: "API keys", Path: "/account/keys"},
-	{Label: "Account", Path: "/account"},
+	{Label: "Apps", Path: "/dashboard", Icon: "apps", AdminOnly: true},
+	{Label: "API keys", Path: "/account/keys", Icon: "key"},
+	{Label: "Account", Path: "/account", Icon: "user"},
 }
 
 type dashboardView struct {
@@ -36,10 +36,15 @@ type appFormView struct {
 	Editing bool
 	OrgID   string
 	Error   string
+	// Suggestions feeds the form's <datalist>: every email already allowed on
+	// some app, so adding a teammate to a second sprite is a pick, not a
+	// retype.
+	Suggestions []string
 }
 
 type accountView struct {
 	web.Page
+	Name  string
 	Phone string
 }
 

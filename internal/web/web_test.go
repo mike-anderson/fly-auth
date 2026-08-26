@@ -104,6 +104,8 @@ func TestRenderSetsHeadersBeforeStatus(t *testing.T) {
 	for _, want := range []string{
 		"default-src 'self'",
 		"script-src 'self' https://cdn.jsdelivr.net https://esm.sh",
+		"style-src 'self' https://fonts.googleapis.com",
+		"font-src 'self' https://fonts.gstatic.com",
 		"connect-src 'self' https://auth.example.com",
 		"frame-ancestors 'none'",
 		"form-action 'self'",
@@ -146,6 +148,23 @@ func TestFragmentRendersOnlyTheNamedTemplate(t *testing.T) {
 	}
 	if strings.Contains(body, "<html") {
 		t.Fatalf("fragment must not be a full document: %q", body)
+	}
+}
+
+func TestPageInitial(t *testing.T) {
+	cases := map[string]string{
+		"":                     "?",
+		"mike@andersonapps.ca": "M",
+		"Zoe@example.com":      "Z",
+		"7up@example.com":      "7",
+		"_hidden@example.com":  "H",
+		"@@@":                  "?",
+		"éowyn@example.com":    "É",
+	}
+	for email, want := range cases {
+		if got := (&Page{Email: email}).Initial(); got != want {
+			t.Errorf("Initial(%q) = %q, want %q", email, got, want)
+		}
 	}
 }
 

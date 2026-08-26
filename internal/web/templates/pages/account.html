@@ -1,40 +1,58 @@
 {{define "title"}}Account{{end}}
 {{define "content"}}
-<div class="between">
-  <h1>Account</h1>
-  <div class="row">
-    <span class="muted">{{.Email}}</span>
-    <a class="btn btn-sm" href="/account/keys">API keys</a>
-    <button id="logout" class="btn btn-sm" type="button">Log out</button>
+<div class="flex w-full max-w-[660px] flex-col gap-5 lg:gap-7">
+
+  <div class="flex flex-wrap items-center justify-between gap-4">
+    <h1 class="font-display text-[21px] font-extrabold lg:text-[28px]">Account</h1>
   </div>
+
+  <form id="profile-form" class="flex flex-col gap-[18px] rounded-3xl border border-base-300 bg-base-100 p-[26px]">
+    <h2 class="font-display flex items-center gap-3 text-base font-extrabold">
+      <span class="tile tile-lg hue-primary">{{template "icon-user"}}</span>Profile</h2>
+    <fieldset class="fieldset gap-[7px]">
+      <legend class="fieldset-legend text-[12.5px] font-bold text-muted">Name</legend>
+      <input id="name" class="input w-full border-border-strong" type="text" autocomplete="name" value="{{.Name}}">
+    </fieldset>
+    <fieldset class="fieldset gap-[7px]">
+      <legend class="fieldset-legend text-[12.5px] font-bold text-muted">Email</legend>
+      <input id="email" class="input w-full border-border-strong read-only:cursor-not-allowed read-only:bg-base-200 read-only:text-muted"
+             type="email" value="{{.Email}}" readonly>
+      <span class="text-xs text-faint">Contact an admin to change your email.</span>
+    </fieldset>
+    <button class="btn btn-primary btn-chunky self-start" type="submit">Save</button>
+  </form>
+
+  <form id="password-form" class="flex flex-col gap-[18px] rounded-3xl border border-base-300 bg-base-100 p-[26px]">
+    <h2 class="font-display flex items-center gap-3 text-base font-extrabold">
+      <span class="tile tile-lg hue-primary">{{template "icon-lock"}}</span>Update password</h2>
+    <fieldset class="fieldset gap-[7px]">
+      <legend class="fieldset-legend text-[12.5px] font-bold text-muted">Current password</legend>
+      <input id="current-password" class="input w-full border-border-strong" type="password" autocomplete="current-password" required>
+    </fieldset>
+    <div class="flex flex-col gap-[18px] sm:flex-row sm:gap-4">
+      <fieldset class="fieldset flex-1 gap-[7px]">
+        <legend class="fieldset-legend text-[12.5px] font-bold text-muted">New password</legend>
+        <input id="new-password" class="input w-full border-border-strong" type="password" autocomplete="new-password" required minlength="8">
+      </fieldset>
+      <fieldset class="fieldset flex-1 gap-[7px]">
+        <legend class="fieldset-legend text-[12.5px] font-bold text-muted">Confirm new password</legend>
+        <input id="confirm-password" class="input w-full border-border-strong" type="password" autocomplete="new-password" required minlength="8">
+      </fieldset>
+    </div>
+    <button class="btn btn-primary btn-chunky self-start" type="submit">Update password</button>
+  </form>
+
+  <form id="phone-form" class="flex flex-col gap-[18px] rounded-3xl border border-base-300 bg-base-100 p-[26px]">
+    <h2 class="font-display flex items-center gap-3 text-base font-extrabold">
+      <span class="tile tile-lg hue-teal">{{template "icon-phone"}}</span>Update phone number</h2>
+    <fieldset class="fieldset gap-[7px]">
+      <legend class="fieldset-legend text-[12.5px] font-bold text-muted">Phone number</legend>
+      <input id="phone" class="input w-full border-border-strong" type="tel" autocomplete="tel" placeholder="+15555550123" value="{{.Phone}}">
+    </fieldset>
+    <button class="btn btn-primary btn-chunky self-start" type="submit">Save phone number</button>
+  </form>
+
+  <p id="status" class="form-status text-[13.5px] text-muted"></p>
 </div>
-
-<form id="password-form" class="stack card-form">
-  <h2>Update password</h2>
-  <fieldset class="fieldset">
-    <legend class="fieldset-legend">Current password</legend>
-    <input id="current-password" class="input" type="password" autocomplete="current-password" required>
-  </fieldset>
-  <fieldset class="fieldset">
-    <legend class="fieldset-legend">New password</legend>
-    <input id="new-password" class="input" type="password" autocomplete="new-password" required minlength="8">
-  </fieldset>
-  <fieldset class="fieldset">
-    <legend class="fieldset-legend">Confirm new password</legend>
-    <input id="confirm-password" class="input" type="password" autocomplete="new-password" required minlength="8">
-  </fieldset>
-  <button class="btn btn-primary" type="submit">Update password</button>
-</form>
-
-<form id="phone-form" class="stack card-form">
-  <h2>Update phone number</h2>
-  <fieldset class="fieldset">
-    <legend class="fieldset-legend">Phone number</legend>
-    <input id="phone" class="input" type="tel" autocomplete="tel" placeholder="+15555550123" value="{{.Phone}}">
-  </fieldset>
-  <button class="btn btn-primary" type="submit">Save phone number</button>
-</form>
-
-<p id="status" class="muted status"></p>
 {{end}}
 {{define "scripts"}}<script type="module" src="/static/account.js"></script>{{end}}

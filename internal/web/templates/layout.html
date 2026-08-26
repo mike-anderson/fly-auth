@@ -6,55 +6,64 @@
   <meta name="color-scheme" content="light dark">
   <meta name="htmx-config" content='{"includeIndicatorStyles":false}'>
   <title>{{block "title" .}}{{.Title}}{{end}}</title>
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/daisyui@5.7.22/daisyui.css">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Sora:wght@600;700;800&family=Manrope:wght@400;500;600;700;800&display=swap">
   <link rel="stylesheet" href="/static/app.css">
   <script src="/static/app.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/htmx.org@2.0.10/dist/htmx.min.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/@alpinejs/csp@3.16.3/dist/cdn.min.js"></script>
   {{block "head" .}}{{end}}
 </head>
-<body>
-  <div class="drawer lg:drawer-open">
+<body class="flex min-h-dvh flex-col">
+  <header class="flex h-[60px] shrink-0 items-center justify-between gap-3 border-b border-base-300 bg-base-100 px-[18px] lg:h-[72px] lg:px-7">
+    <div class="flex min-w-0 items-center gap-3">
+      <label for="nav-drawer" aria-label="open sidebar" class="btn btn-square btn-ghost lg:hidden">{{template "icon-menu"}}</label>
+      <a class="flex items-center gap-3 text-primary" href="/dashboard">
+        {{template "icon-mascot"}}
+        <span class="font-display text-base font-extrabold tracking-[0.01em] lg:text-[19px]">SPRITES</span>
+      </a>
+    </div>
+    <div class="flex min-w-0 items-center gap-4">
+      <label class="swap swap-rotate cursor-pointer text-muted" x-data="theme" x-cloak>
+        <input type="checkbox" x-bind:checked="dark" x-on:change="toggle">
+        <span class="swap-on">{{template "icon-sun"}}</span>
+        <span class="swap-off">{{template "icon-moon"}}</span>
+      </label>
+      <div class="dropdown dropdown-end">
+        <div tabindex="0" role="button" aria-label="Account menu" class="flex cursor-pointer items-center gap-3 text-muted">
+          <span class="hidden max-w-[28ch] truncate text-[13.5px] sm:block">{{.Email}}</span>
+          <span class="flex size-8 items-center justify-center rounded-full bg-primary-soft text-xs leading-none font-extrabold text-primary-soft-text lg:size-10 lg:text-sm" aria-hidden="true">{{.Initial}}</span>
+          {{template "icon-chevron"}}
+        </div>
+        <ul tabindex="0" class="menu dropdown-content z-30 w-52 rounded-[18px] border border-base-300 bg-base-100 p-2 text-sm font-semibold shadow-lg">
+          <li><a href="/account">Account</a></li>
+          <li><a href="/auth/logout">Log out</a></li>
+        </ul>
+      </div>
+    </div>
+  </header>
+
+  <div class="drawer min-h-0 flex-1 lg:drawer-open">
     <input id="nav-drawer" type="checkbox" class="drawer-toggle">
     <div class="drawer-content">
-      <div class="navbar bg-base-200">
-        <div class="navbar-start">
-          <label for="nav-drawer" aria-label="open sidebar" class="btn btn-square btn-ghost lg-hide">
-            <svg xmlns="http://www.w3.org/2000/svg" class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16"></path></svg>
-          </label>
-          <a class="btn btn-ghost brand" href="/dashboard">fly-auth</a>
-        </div>
-        <div class="navbar-end">
-          <label class="swap swap-rotate theme-toggle" x-data="theme" x-cloak>
-            <input type="checkbox" x-bind:checked="dark" x-on:change="toggle">
-            <svg class="swap-on icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364-.707-.707M6.343 6.343l-.707-.707m12.728 0-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0Z"></path></svg>
-            <svg class="swap-off icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79Z"></path></svg>
-          </label>
-          <div class="dropdown dropdown-end">
-            <div tabindex="0" role="button" class="btn btn-ghost user-menu"><span>{{.Email}}</span></div>
-            <ul tabindex="0" class="menu dropdown-content bg-base-100 rounded-box dropdown-menu">
-              <li><a href="/account">Account</a></li>
-              <li><a href="/auth/logout">Log out</a></li>
-            </ul>
-          </div>
-        </div>
-      </div>
-      <main id="content" class="page">
+      <main id="content" class="flex max-w-6xl flex-col gap-5 px-[18px] pt-6 pb-24 lg:gap-7 lg:px-12 lg:py-10">
         {{template "flash" .}}
         {{block "content" .}}{{end}}
       </main>
     </div>
-    <div class="drawer-side">
+    <div class="drawer-side z-20 lg:top-[72px] lg:h-[calc(100dvh-72px)]">
       <label for="nav-drawer" aria-label="close sidebar" class="drawer-overlay"></label>
       {{template "nav" .}}
     </div>
   </div>
+
+  {{template "bottom-nav" .}}
+
   <dialog id="confirm" class="modal">
-    <div class="modal-box">
-      <p id="confirm-message"></p>
-      <div class="modal-action">
-        <button id="confirm-cancel" type="button" class="btn">Cancel</button>
-        <button id="confirm-ok" type="button" class="btn btn-primary">OK</button>
+    <div class="modal-box flex w-[340px] max-w-[calc(100vw-2rem)] flex-col gap-[18px] rounded-[22px] border border-base-300 bg-base-100 p-6 shadow-[0_16px_34px_oklch(30%_0.05_292/0.14)]">
+      <p id="confirm-message" class="text-[14.5px] leading-relaxed"></p>
+      <div class="modal-action mt-0 flex justify-end gap-2.5">
+        <button id="confirm-cancel" type="button" class="btn btn-sm btn-outline">Cancel</button>
+        <button id="confirm-ok" type="button" class="btn btn-sm btn-error btn-chunky text-error-content">OK</button>
       </div>
     </div>
   </dialog>

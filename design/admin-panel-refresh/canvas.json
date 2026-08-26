@@ -1,0 +1,15 @@
+{
+  "artboards": [
+    { "file": "Login.dc.html", "x": 0, "y": 0, "w": 1280, "h": 960, "title": "Sign in" },
+    { "file": "Main.dc.html", "x": 1360, "y": 0, "w": 1440, "h": 960, "title": "Apps (dashboard)" },
+    { "file": "AppForm.dc.html", "x": 2880, "y": 0, "w": 1440, "h": 1120, "title": "Add / Edit app" },
+    { "file": "ApiKeys.dc.html", "x": 4400, "y": 0, "w": 1440, "h": 1160, "title": "API keys" },
+    { "file": "Account.dc.html", "x": 5920, "y": 0, "w": 1440, "h": 1160, "title": "Account" },
+    { "file": "MobileApps.dc.html", "x": 0, "y": 1280, "w": 390, "h": 844, "title": "Apps (mobile)" },
+    { "file": "System.dc.html", "x": 560, "y": 1280, "w": 1440, "h": 1180, "title": "Design system" }
+  ],
+  "annotations": [
+    { "id": "brief-note", "x": 0, "y": -100, "w": 520, "text": "SPRITES — chunky, rounded, colorful icons with an embossed fake-depth trick (outlined in dark mode). Toggle \"dark\" or \"mode\" in the tweak chips above each artboard to explore." }
+  ],
+  "launch": { "view": "focused", "file": "Main.dc.html" }
+}

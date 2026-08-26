@@ -10,6 +10,17 @@ const say = (message, isError) => {
 document.getElementById("logout")?.addEventListener("click", () => {
   location.assign("/auth/logout");
 });
+document.getElementById("profile-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  try {
+    const name = document.getElementById("name").value.trim();
+    const result = await auth.updateUser({ name });
+    if (result?.error) throw new Error(result.error.message || "Unable to update your name.");
+    say("Profile updated successfully.");
+  } catch (error) {
+    say(error.message || "Unable to update your name.", true);
+  }
+});
 document.getElementById("password-form").addEventListener("submit", async (event) => {
   event.preventDefault();
   const currentPassword = document.getElementById("current-password").value;

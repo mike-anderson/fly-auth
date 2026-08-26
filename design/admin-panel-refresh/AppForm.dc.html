@@ -1,0 +1,183 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Sora:wght@600;700;800&family=Manrope:wght@400;500;600;700;800&display=swap">
+  <style>
+    *{box-sizing:border-box;}
+    body{margin:0;font-family:'Manrope',system-ui,sans-serif;}
+    h1,h2{font-family:'Sora',system-ui,sans-serif;margin:0;}
+    a{color:var(--primary);text-decoration:none;}
+    a:hover{text-decoration:underline;}
+    button{line-height:1;}
+  </style>
+</helmet>
+<div style="{{rootVars}} width:1440px; height:1120px; display:flex; flex-direction:column; overflow:hidden; background:var(--bg); color:var(--text);">
+
+  <div style="display:flex; align-items:center; justify-content:space-between; height:72px; padding:0 28px; background:var(--surface); border-bottom:1px solid var(--border); flex-shrink:0;">
+    <div style="display:flex; align-items:center; gap:12px;">
+      <svg viewBox="0 0 9 8" width="30" height="27" fill="var(--primary)" shape-rendering="crispEdges" style="flex-shrink:0;">
+        <rect x="2" y="0" width="1" height="1"></rect><rect x="6" y="0" width="1" height="1"></rect><rect x="3" y="1" width="1" height="1"></rect><rect x="5" y="1" width="1" height="1"></rect><rect x="1" y="2" width="1" height="1"></rect><rect x="2" y="2" width="1" height="1"></rect><rect x="3" y="2" width="1" height="1"></rect><rect x="4" y="2" width="1" height="1"></rect><rect x="5" y="2" width="1" height="1"></rect><rect x="6" y="2" width="1" height="1"></rect><rect x="7" y="2" width="1" height="1"></rect><rect x="0" y="3" width="1" height="1"></rect><rect x="1" y="3" width="1" height="1"></rect><rect x="3" y="3" width="1" height="1"></rect><rect x="4" y="3" width="1" height="1"></rect><rect x="5" y="3" width="1" height="1"></rect><rect x="7" y="3" width="1" height="1"></rect><rect x="8" y="3" width="1" height="1"></rect><rect x="0" y="4" width="9" height="1"></rect><rect x="0" y="5" width="1" height="1"></rect><rect x="2" y="5" width="1" height="1"></rect><rect x="4" y="5" width="1" height="1"></rect><rect x="6" y="5" width="1" height="1"></rect><rect x="8" y="5" width="1" height="1"></rect><rect x="1" y="6" width="1" height="1"></rect><rect x="3" y="6" width="1" height="1"></rect><rect x="5" y="6" width="1" height="1"></rect><rect x="7" y="6" width="1" height="1"></rect><rect x="0" y="7" width="1" height="1"></rect><rect x="4" y="7" width="1" height="1"></rect><rect x="8" y="7" width="1" height="1"></rect>
+      </svg>
+      <span style="font-family:'Sora'; font-weight:800; font-size:19px; letter-spacing:.01em; color:var(--primary);">SPRITES</span>
+    </div>
+    <div style="display:flex; align-items:center; gap:16px;">
+      <span style="color:var(--text-muted); font-size:13.5px;">mike@andersonapps.ca</span>
+      <div style="width:40px; height:40px; border-radius:50%; background:var(--primary-soft); color:var(--primary-soft-text); display:flex; align-items:center; justify-content:center; font-weight:800; font-size:14px; line-height:1;">M</div>
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--text-muted)" stroke-width="2" style="padding-right:2px;"><path stroke-linecap="round" stroke-linejoin="round" d="m6 9 6 6 6-6"></path></svg>
+    </div>
+  </div>
+
+  <div style="display:flex; flex:1; min-height:0;">
+
+    <div style="width:240px; flex-shrink:0; background:var(--surface); border-right:1px solid var(--border); padding:24px 16px; display:flex; flex-direction:column; gap:6px;">
+      <div style="display:flex; align-items:center; gap:12px; padding:11px 12px; border-radius:14px; background:var(--primary-soft); font-weight:700; font-size:14.5px; color:var(--text);">
+        <div style="--hue:var(--primary); width:36px; height:36px; border-radius:13px; display:flex; align-items:center; justify-content:center; flex-shrink:0; {{iconMode}}">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="{{iconGlyphStroke}}" stroke-width="2.4" style="filter:{{iconGlyphFilter}};"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4h6v6H4V4Zm10 0h6v6h-6V4ZM4 14h6v6H4v-6Zm10 0h6v6h-6v-6Z"></path></svg>
+        </div>
+        Apps
+      </div>
+      <div style="display:flex; align-items:center; gap:12px; padding:11px 12px; border-radius:14px; font-weight:600; font-size:14.5px; color:var(--text-muted);">
+        <div style="--hue:oklch(60% 0.24 340); width:36px; height:36px; border-radius:13px; display:flex; align-items:center; justify-content:center; flex-shrink:0; {{iconMode}}">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="{{iconGlyphStroke}}" stroke-width="2.4" style="filter:{{iconGlyphFilter}};"><circle cx="8" cy="15" r="3"></circle><path stroke-linecap="round" stroke-linejoin="round" d="m10.5 12.5 8-8M16 5l2 2M13 8l2 2"></path></svg>
+        </div>
+        API keys
+      </div>
+      <div style="display:flex; align-items:center; gap:12px; padding:11px 12px; border-radius:14px; font-weight:600; font-size:14.5px; color:var(--text-muted);">
+        <div style="--hue:oklch(55% 0.19 170); width:36px; height:36px; border-radius:13px; display:flex; align-items:center; justify-content:center; flex-shrink:0; {{iconMode}}">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="{{iconGlyphStroke}}" stroke-width="2.4" style="filter:{{iconGlyphFilter}};"><circle cx="12" cy="8" r="3.2"></circle><path stroke-linecap="round" stroke-linejoin="round" d="M5 20c1.2-3.5 4-5.2 7-5.2s5.8 1.7 7 5.2"></path></svg>
+        </div>
+        Account
+      </div>
+      <div style="flex:1;"></div>
+          </div>
+
+    <div style="flex:1; min-width:0; overflow:auto; padding:40px 48px; display:flex; flex-direction:column; gap:24px; max-width:720px;">
+
+      <div style="display:flex; flex-direction:column; gap:10px;">
+        <a href="#" style="display:inline-flex; align-items:center; gap:6px; font-size:13px; font-weight:700; color:var(--text-muted); width:fit-content;">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M19 12H5m6-7-7 7 7 7"></path></svg>
+          Sprite apps
+        </a>
+        <h1 style="font-size:28px; font-weight:800;">{{heading}}</h1>
+      </div>
+
+      <div style="background:var(--surface); border:1px solid var(--border); border-radius:24px; padding:26px; display:flex; flex-direction:column; gap:20px;">
+
+        <sc-if value="{{isEdit}}" hint-placeholder-val="{{true}}">
+          <div style="display:flex; flex-direction:column; gap:7px;">
+            <label style="font-size:12.5px; font-weight:700; color:var(--text-muted);">Name</label>
+            <input type="text" value="sandbox" readonly style="padding:12px 14px; border:1px solid var(--border-strong); border-radius:14px; font-size:14.5px; font-family:'Manrope'; color:var(--text-muted); background:var(--surface-2); cursor:not-allowed;">
+            <span style="font-size:12px; color:var(--text-faint);">Subdomain label; lowercase letters, digits, hyphens.</span>
+          </div>
+        </sc-if>
+        <sc-if value="{{isAdd}}" hint-placeholder-val="{{false}}">
+          <div style="display:flex; flex-direction:column; gap:7px;">
+            <label style="font-size:12.5px; font-weight:700; color:var(--text-muted);">Name</label>
+            <input type="text" placeholder="my-project" style="padding:12px 14px; border:1px solid var(--border-strong); border-radius:14px; font-size:14.5px; font-family:'Manrope'; color:var(--text); background:var(--surface);">
+            <span style="font-size:12px; color:var(--text-faint);">Subdomain label; lowercase letters, digits, hyphens.</span>
+          </div>
+        </sc-if>
+
+        <div style="display:flex; flex-direction:column; gap:7px;">
+          <label style="font-size:12.5px; font-weight:700; color:var(--text-muted);">Upstream URL</label>
+          <input type="text" value="{{upstreamValue}}" placeholder="{{upstreamPlaceholder}}" style="padding:12px 14px; border:1px solid var(--border-strong); border-radius:14px; font-size:14.5px; font-family:'Manrope'; color:var(--text); background:var(--surface);">
+          <span style="font-size:12px; color:var(--text-faint);">Leave blank to derive https://&lt;name&gt;-&lt;org&gt;.sprites.app</span>
+        </div>
+
+        <button style="display:inline-flex; align-items:center; justify-content:center; line-height:1; background:var(--primary); color:white; border:none; padding:15px 30px; border-radius:17px; font-weight:800; font-size:15px; cursor:pointer; font-family:'Manrope'; align-self:flex-start; box-shadow:0 4px 0 var(--primary-hover), 0 10px 20px oklch(30% 0.05 292 / .15);">Save</button>
+      </div>
+
+      <div style="background:var(--surface); border:1px solid var(--border); border-radius:24px; padding:26px; display:flex; flex-direction:column; gap:20px;">
+        <div>
+          <h2 style="font-size:16px; font-weight:800;">Allowed emails</h2>
+          <p style="margin:6px 0 0; font-size:12.5px; color:var(--text-faint);">People who can sign in to this app.</p>
+        </div>
+
+        <div style="position:relative;">
+          <div style="display:flex; gap:10px; align-items:center;">
+            <div style="position:relative; flex:1;">
+              <div style="--hue:var(--primary); position:absolute; left:6px; top:50%; transform:translateY(-50%); width:30px; height:30px; border-radius:11px; display:flex; align-items:center; justify-content:center; {{iconMode}}">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="{{iconGlyphStroke}}" stroke-width="2.3" style="filter:{{iconGlyphFilter}};"><rect x="3" y="5" width="18" height="14" rx="2"></rect><path stroke-linecap="round" stroke-linejoin="round" d="m4 7 8 6 8-6"></path></svg>
+              </div>
+              <input type="text" value="tea" placeholder="name@company.com" style="width:100%; padding:13px 14px 13px 50px; border:1px solid var(--border-strong); border-radius:14px; font-size:14.5px; font-family:'Manrope'; color:var(--text); background:var(--surface);">
+            </div>
+            <button style="display:inline-flex; align-items:center; justify-content:center; gap:6px; line-height:1; background:var(--primary); color:white; border:none; padding:13px 22px; border-radius:14px; font-weight:800; font-size:14px; cursor:pointer; font-family:'Manrope'; box-shadow:0 3px 0 var(--primary-hover); flex-shrink:0;">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M12 5v14M5 12h14"></path></svg>
+              Add
+            </button>
+          </div>
+
+          <div style="position:absolute; top:calc(100% + 8px); left:0; width:calc(100% - 118px); background:var(--surface); border:1px solid var(--border); border-radius:16px; box-shadow:0 12px 28px oklch(30% 0.05 292 / .16); overflow:hidden; z-index:5;">
+            <div style="padding:10px 16px; font-size:14px;">teagan@andersonapps.ca</div>
+            <div style="padding:10px 16px; font-size:14px; background:var(--primary-soft); font-weight:700;">team@andersonapps.ca</div>
+            <div style="padding:10px 16px; font-size:14px;">teresa@andersonapps.ca</div>
+          </div>
+        </div>
+
+        <sc-if value="{{usersEmpty}}" hint-placeholder-val="{{false}}">
+          <div style="border:2px dashed var(--border-strong); border-radius:18px; padding:36px; display:flex; flex-direction:column; align-items:center; gap:12px;">
+            <svg viewBox="0 0 9 8" width="30" height="27" fill="var(--text-faint)" shape-rendering="crispEdges">
+              <rect x="2" y="0" width="1" height="1"></rect><rect x="6" y="0" width="1" height="1"></rect><rect x="3" y="1" width="1" height="1"></rect><rect x="5" y="1" width="1" height="1"></rect><rect x="1" y="2" width="1" height="1"></rect><rect x="2" y="2" width="1" height="1"></rect><rect x="3" y="2" width="1" height="1"></rect><rect x="4" y="2" width="1" height="1"></rect><rect x="5" y="2" width="1" height="1"></rect><rect x="6" y="2" width="1" height="1"></rect><rect x="7" y="2" width="1" height="1"></rect><rect x="0" y="3" width="1" height="1"></rect><rect x="1" y="3" width="1" height="1"></rect><rect x="3" y="3" width="1" height="1"></rect><rect x="4" y="3" width="1" height="1"></rect><rect x="5" y="3" width="1" height="1"></rect><rect x="7" y="3" width="1" height="1"></rect><rect x="8" y="3" width="1" height="1"></rect><rect x="0" y="4" width="9" height="1"></rect><rect x="0" y="5" width="1" height="1"></rect><rect x="2" y="5" width="1" height="1"></rect><rect x="4" y="5" width="1" height="1"></rect><rect x="6" y="5" width="1" height="1"></rect><rect x="8" y="5" width="1" height="1"></rect><rect x="1" y="6" width="1" height="1"></rect><rect x="3" y="6" width="1" height="1"></rect><rect x="5" y="6" width="1" height="1"></rect><rect x="7" y="6" width="1" height="1"></rect><rect x="0" y="7" width="1" height="1"></rect><rect x="4" y="7" width="1" height="1"></rect><rect x="8" y="7" width="1" height="1"></rect>
+            </svg>
+            <span style="font-size:13.5px; color:var(--text-muted);">No one added yet — start typing an email above.</span>
+          </div>
+        </sc-if>
+
+        <div style="display:flex; flex-direction:column; gap:10px;">
+          <sc-for list="{{users}}" as="u" hint-placeholder-count="3">
+            <div style="display:flex; align-items:center; gap:12px; padding:12px 16px; background:var(--surface-2); border-radius:14px;">
+              <span style="flex:1; font-size:14px; font-weight:600;">{{u.email}}</span>
+              <sc-if value="{{u.hasTag}}" hint-placeholder-val="{{false}}">
+                <span style="font-size:11px; font-weight:800; color:var(--primary-soft-text); background:var(--primary-soft); padding:4px 10px; border-radius:8px;">{{u.tag}}</span>
+              </sc-if>
+              <button style="--hue:var(--error-solid); width:28px; height:28px; border-radius:10px; display:inline-flex; align-items:center; justify-content:center; flex-shrink:0; border:none; padding:0; cursor:pointer; {{iconMode}}">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="{{iconGlyphStroke}}" stroke-width="2.5" style="filter:{{iconGlyphFilter}};"><path stroke-linecap="round" stroke-linejoin="round" d="M6 6l12 12M18 6 6 18"></path></svg>
+              </button>
+            </div>
+          </sc-for>
+        </div>
+      </div>
+
+    </div>
+  </div>
+</div>
+</x-dc>
+<script data-dc-script data-props='{"accent":{"editor":"color","default":"#7c3aed","options":["#7c3aed","#9333ea","#a855f7","#c026d3"],"section":"Theme"},"dark":{"editor":"boolean","default":false,"section":"Theme"},"mode":{"editor":"enum","default":"edit","options":["add","edit"],"section":"Content"}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const accent = this.props.accent ?? '#7c3aed';
+    const dark = this.props.dark ?? false;
+    const mode = this.props.mode ?? 'edit';
+    const isEdit = mode === 'edit';
+    const isAdd = mode === 'add';
+    const rootVars = dark
+      ? `--bg:oklch(18% 0.014 292); --surface:oklch(22% 0.016 292); --surface-2:oklch(26% 0.02 292); --surface-3:oklch(24% 0.018 292); --border:oklch(33% 0.02 292); --border-strong:oklch(40% 0.025 292); --text:oklch(94% 0.006 292); --text-muted:oklch(72% 0.012 292); --text-faint:oklch(54% 0.012 292); --code-bg:oklch(29% 0.02 292); --primary:color-mix(in oklch, ${accent} 72%, white); --primary-hover:color-mix(in oklch, ${accent} 58%, white); --primary-soft:color-mix(in oklch, ${accent} 24%, oklch(22% 0.016 292)); --primary-soft-text:color-mix(in oklch, ${accent} 88%, white); --success-bg:color-mix(in oklch, oklch(60% 0.14 150) 22%, oklch(22% 0.016 292)); --success-text:oklch(78% 0.12 150); --warn-bg:color-mix(in oklch, oklch(78% 0.14 80) 20%, oklch(22% 0.016 292)); --warn-border:color-mix(in oklch, oklch(78% 0.14 80) 45%, oklch(22% 0.016 292)); --warn-text:oklch(80% 0.12 80); --error-bg:color-mix(in oklch, oklch(56% 0.21 25) 22%, oklch(22% 0.016 292)); --error-text:oklch(78% 0.15 25); --error-border:color-mix(in oklch, oklch(56% 0.21 25) 45%, oklch(22% 0.016 292)); --error-solid:oklch(62% 0.2 25); --error-solid-hover:oklch(52% 0.19 25);`
+      : `--bg:oklch(98% 0.006 292); --surface:#fff; --surface-2:oklch(97% 0.008 292); --surface-3:oklch(98.3% 0.004 292); --border:oklch(91% 0.014 292); --border-strong:oklch(86% 0.02 292); --text:oklch(23% 0.02 292); --text-muted:oklch(50% 0.02 292); --text-faint:oklch(70% 0.01 292); --code-bg:oklch(95% 0.008 292); --primary:${accent}; --primary-hover:color-mix(in oklch, ${accent} 82%, black); --primary-soft:color-mix(in oklch, ${accent} 9%, white); --primary-soft-text:color-mix(in oklch, ${accent} 62%, black); --success-bg:oklch(94% 0.07 150); --success-text:oklch(30% 0.1 150); --warn-bg:oklch(96% 0.06 80); --warn-border:oklch(85% 0.09 80); --warn-text:oklch(38% 0.09 80); --error-bg:oklch(94% 0.05 25); --error-text:oklch(45% 0.15 25); --error-border:oklch(87% 0.07 25); --error-solid:oklch(56% 0.21 25); --error-solid-hover:oklch(46% 0.19 25);`;
+    const iconMode = dark
+      ? `background:transparent; border:2.5px solid var(--hue);`
+      : `background:var(--hue); border:none;`;
+    const iconGlyphStroke = dark ? `var(--hue)` : `color-mix(in oklch, var(--hue) 65%, white)`;
+    const iconGlyphFilter = dark ? `none` : `drop-shadow(0 -1px 0 oklch(100% 0 0 / .55)) drop-shadow(0 1.5px 1px oklch(0% 0 0 / .3))`;
+    const heading = isEdit ? 'Edit app sandbox' : 'Add app';
+    const upstreamValue = isEdit ? 'https://sandbox-4kd91.sprites.app' : '';
+    const upstreamPlaceholder = 'https://name-org.sprites.app';
+    const users = isEdit
+      ? [
+          { email: 'mike@andersonapps.ca', hasTag: true, tag: 'You' },
+          { email: 'team@andersonapps.ca', hasTag: false, tag: '' },
+          { email: 'jordan@andersonapps.ca', hasTag: false, tag: '' },
+        ]
+      : [];
+    const usersEmpty = users.length === 0;
+    return { rootVars, iconMode, iconGlyphStroke, iconGlyphFilter, heading, isEdit, isAdd, upstreamValue, upstreamPlaceholder, users, usersEmpty };
+  }
+}
+</script>
+</body>
+</html>

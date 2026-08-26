@@ -189,6 +189,100 @@ func TestAPIKeyRevokeViaHTMXReturnsFragment(t *testing.T) {
 	}
 }
 
+// The form's datalist is the union of every app's allowlist, sorted and
+// de-duplicated, so adding a teammate to a second sprite is a pick.
+func TestAppFormSuggestsKnownEmails(t *testing.T) {
+	cfg := baseConfig(t)
+	store := newMemStore()
+	registerApp(t, store, "igor", "https://igor-org.sprites.app", "zoe@example.com", "friend@example.com")
+	registerApp(t, store, "keeper", "https://keeper-org.sprites.app", "friend@example.com")
+	server := New(cfg, stubVerifier{}, store, newMemKeyStore())
+
+	req := httptest.NewRequest("GET", "https://sprites.example.com/dashboard/apps/igor/edit", nil)
+	req.AddCookie(sessionCookie(t, cfg, "allowed@example.com"))
+	rec := httptest.NewRecorder()
+	server.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d", rec.Code)
+	}
+	body := rec.Body.String()
+	want := `<datalist id="email-suggestions"><option value="friend@example.com"></option><option value="zoe@example.com"></option></datalist>`
+	if !strings.Contains(body, want) {
+		t.Fatalf("expected sorted, de-duplicated suggestions %q in:\n%s", want, body)
+	}
+	// The comma-separated input is the field the form actually submits, with
+	// or without JavaScript.
+	if !strings.Contains(body, `name="allowed_emails" value="zoe@example.com, friend@example.com"`) {
+		t.Fatalf("expected the plain allowed_emails input, got %q", body)
+	}
+}
+
+// The dashboard's letter tiles cycle the five row hues, written out as whole
+// class names so the tree-shaken CSS keeps them.
+func TestDashboardRowsCycleTileHues(t *testing.T) {
+	cfg := baseConfig(t)
+	store := newMemStore()
+	for _, name := range []string{"aa", "bb", "cc", "dd", "ee", "ff"} {
+		registerApp(t, store, name, "https://"+name+"-org.sprites.app", "friend@example.com")
+	}
+	server := New(cfg, stubVerifier{}, store, newMemKeyStore())
+
+	req := httptest.NewRequest("GET", "https://sprites.example.com/dashboard", nil)
+	req.AddCookie(sessionCookie(t, cfg, "allowed@example.com"))
+	rec := httptest.NewRecorder()
+	server.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d", rec.Code)
+	}
+	body := rec.Body.String()
+	for _, hue := range []string{"hue-1", "hue-2", "hue-3", "hue-4", "hue-5"} {
+		if !strings.Contains(body, "tile tile-sm "+hue) {
+			t.Fatalf("expected a %s row tile, got %q", hue, body)
+		}
+	}
+	// Six rows over five hues: the sixth wraps back to the first.
+	if got := strings.Count(body, "tile tile-sm hue-1"); got != 2 {
+		t.Fatalf("expected hue-1 to repeat on the sixth row, saw it %d times", got)
+	}
+}
+
+// The account page's profile card is wired to session.UserName and its script
+// is the copy of account.js the static handler serves.
+func TestAccountPageRendersProfileCard(t *testing.T) {
+	cfg := baseConfig(t)
+	server := New(cfg, stubVerifier{}, newMemStore(), newMemKeyStore())
+
+	req := httptest.NewRequest("GET", "https://sprites.example.com/account", nil)
+	req.AddCookie(sessionCookie(t, cfg, "member@example.com"))
+	rec := httptest.NewRecorder()
+	server.ServeHTTP(rec, req)
+
+	body := rec.Body.String()
+	for _, marker := range []string{`id="profile-form"`, `id="name"`, "Contact an admin to change your email.", "member@example.com"} {
+		if !strings.Contains(body, marker) {
+			t.Fatalf("account page missing %s", marker)
+		}
+	}
+}
+
+func TestAPIKeysPageScriptIsServed(t *testing.T) {
+	cfg := baseConfig(t)
+	server := New(cfg, stubVerifier{}, newMemStore(), newMemKeyStore())
+
+	req := httptest.NewRequest("GET", "https://sprites.example.com/static/api_keys.js", nil)
+	rec := httptest.NewRecorder()
+	server.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200 for the copy-key script, got %d", rec.Code)
+	}
+	if !strings.Contains(rec.Body.String(), `Alpine.data("copyKey"`) {
+		t.Fatal("api_keys.js does not register the copyKey component")
+	}
+}
+
 // htmx must never be handed a login page to swap into a table.
 func TestHTMXUnauthenticatedGetsHXRedirect(t *testing.T) {
 	cfg := baseConfig(t)

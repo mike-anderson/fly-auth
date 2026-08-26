@@ -1,0 +1,141 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Sora:wght@600;700;800&family=Manrope:wght@400;500;600;700;800&display=swap">
+  <style>
+    *{box-sizing:border-box;}
+    body{margin:0;font-family:'Manrope',system-ui,sans-serif;}
+    h1,h2,h3{font-family:'Sora',system-ui,sans-serif;margin:0;}
+    button{line-height:1;}
+  </style>
+</helmet>
+<div style="{{rootVars}} width:1440px; height:1180px; overflow:hidden; background:var(--bg); color:var(--text); padding:48px; display:flex; flex-direction:column; gap:32px;">
+
+  <div>
+    <h1 style="font-size:26px; font-weight:800;">Design system</h1>
+    <p style="margin:8px 0 0; color:var(--text-muted); font-size:14.5px;">Reference sheet for <span style="color:var(--primary); font-weight:800;">SPRITES</span> — light, purple-accented, chunky and a little mischievous. Toggle "dark" in the tweak chips above to preview the dark palette.</p>
+  </div>
+
+  <div style="display:flex; gap:28px;">
+
+    <div style="flex:1; background:var(--surface); border:1px solid var(--border); border-radius:24px; padding:26px; display:flex; flex-direction:column; gap:16px;">
+      <h2 style="font-size:15px; font-weight:800;">Mascot</h2>
+      <div style="display:flex; align-items:center; gap:20px;">
+        <svg viewBox="0 0 9 8" width="64" height="57" fill="var(--primary)" shape-rendering="crispEdges">
+          <rect x="2" y="0" width="1" height="1"></rect><rect x="6" y="0" width="1" height="1"></rect><rect x="3" y="1" width="1" height="1"></rect><rect x="5" y="1" width="1" height="1"></rect><rect x="1" y="2" width="1" height="1"></rect><rect x="2" y="2" width="1" height="1"></rect><rect x="3" y="2" width="1" height="1"></rect><rect x="4" y="2" width="1" height="1"></rect><rect x="5" y="2" width="1" height="1"></rect><rect x="6" y="2" width="1" height="1"></rect><rect x="7" y="2" width="1" height="1"></rect><rect x="0" y="3" width="1" height="1"></rect><rect x="1" y="3" width="1" height="1"></rect><rect x="3" y="3" width="1" height="1"></rect><rect x="4" y="3" width="1" height="1"></rect><rect x="5" y="3" width="1" height="1"></rect><rect x="7" y="3" width="1" height="1"></rect><rect x="8" y="3" width="1" height="1"></rect><rect x="0" y="4" width="9" height="1"></rect><rect x="0" y="5" width="1" height="1"></rect><rect x="2" y="5" width="1" height="1"></rect><rect x="4" y="5" width="1" height="1"></rect><rect x="6" y="5" width="1" height="1"></rect><rect x="8" y="5" width="1" height="1"></rect><rect x="1" y="6" width="1" height="1"></rect><rect x="3" y="6" width="1" height="1"></rect><rect x="5" y="6" width="1" height="1"></rect><rect x="7" y="6" width="1" height="1"></rect><rect x="0" y="7" width="1" height="1"></rect><rect x="4" y="7" width="1" height="1"></rect><rect x="8" y="7" width="1" height="1"></rect>
+        </svg>
+        <svg viewBox="0 0 9 8" width="64" height="57" fill="oklch(70% 0.16 340)" shape-rendering="crispEdges">
+          <rect x="2" y="0" width="1" height="1"></rect><rect x="6" y="0" width="1" height="1"></rect><rect x="3" y="1" width="1" height="1"></rect><rect x="5" y="1" width="1" height="1"></rect><rect x="1" y="2" width="1" height="1"></rect><rect x="2" y="2" width="1" height="1"></rect><rect x="3" y="2" width="1" height="1"></rect><rect x="4" y="2" width="1" height="1"></rect><rect x="5" y="2" width="1" height="1"></rect><rect x="6" y="2" width="1" height="1"></rect><rect x="7" y="2" width="1" height="1"></rect><rect x="0" y="3" width="1" height="1"></rect><rect x="1" y="3" width="1" height="1"></rect><rect x="3" y="3" width="1" height="1"></rect><rect x="4" y="3" width="1" height="1"></rect><rect x="5" y="3" width="1" height="1"></rect><rect x="7" y="3" width="1" height="1"></rect><rect x="8" y="3" width="1" height="1"></rect><rect x="0" y="4" width="9" height="1"></rect><rect x="0" y="5" width="1" height="1"></rect><rect x="2" y="5" width="1" height="1"></rect><rect x="4" y="5" width="1" height="1"></rect><rect x="6" y="5" width="1" height="1"></rect><rect x="8" y="5" width="1" height="1"></rect><rect x="1" y="6" width="1" height="1"></rect><rect x="3" y="6" width="1" height="1"></rect><rect x="5" y="6" width="1" height="1"></rect><rect x="7" y="6" width="1" height="1"></rect><rect x="0" y="7" width="1" height="1"></rect><rect x="4" y="7" width="1" height="1"></rect><rect x="8" y="7" width="1" height="1"></rect>
+        </svg>
+        <svg viewBox="0 0 9 8" width="64" height="57" fill="oklch(75% 0.1 170)" shape-rendering="crispEdges">
+          <rect x="2" y="0" width="1" height="1"></rect><rect x="6" y="0" width="1" height="1"></rect><rect x="3" y="1" width="1" height="1"></rect><rect x="5" y="1" width="1" height="1"></rect><rect x="1" y="2" width="1" height="1"></rect><rect x="2" y="2" width="1" height="1"></rect><rect x="3" y="2" width="1" height="1"></rect><rect x="4" y="2" width="1" height="1"></rect><rect x="5" y="2" width="1" height="1"></rect><rect x="6" y="2" width="1" height="1"></rect><rect x="7" y="2" width="1" height="1"></rect><rect x="0" y="3" width="1" height="1"></rect><rect x="1" y="3" width="1" height="1"></rect><rect x="3" y="3" width="1" height="1"></rect><rect x="4" y="3" width="1" height="1"></rect><rect x="5" y="3" width="1" height="1"></rect><rect x="7" y="3" width="1" height="1"></rect><rect x="8" y="3" width="1" height="1"></rect><rect x="0" y="4" width="9" height="1"></rect><rect x="0" y="5" width="1" height="1"></rect><rect x="2" y="5" width="1" height="1"></rect><rect x="4" y="5" width="1" height="1"></rect><rect x="6" y="5" width="1" height="1"></rect><rect x="8" y="5" width="1" height="1"></rect><rect x="1" y="6" width="1" height="1"></rect><rect x="3" y="6" width="1" height="1"></rect><rect x="5" y="6" width="1" height="1"></rect><rect x="7" y="6" width="1" height="1"></rect><rect x="0" y="7" width="1" height="1"></rect><rect x="4" y="7" width="1" height="1"></rect><rect x="8" y="7" width="1" height="1"></rect>
+        </svg>
+      </div>
+      <p style="margin:0; font-size:12.5px; color:var(--text-muted); line-height:1.6;">A blocky pixel invader — the SPRITES glyph. Used as the logomark, and let loose as a decorative easter egg on empty or waiting states.</p>
+    </div>
+
+    <div style="flex:1; background:var(--surface); border:1px solid var(--border); border-radius:24px; padding:26px; display:flex; flex-direction:column; gap:14px;">
+      <h2 style="font-size:15px; font-weight:800;">Icons — rounded fill container, embossed</h2>
+      <p style="margin:0; font-size:12.5px; color:var(--text-muted);">Light: a highly-rounded flat color-fill container, glyph in a lighter tint of the same hue with a thick stroke, embossed via a light-above/dark-below shadow duo. Dark: the container drops its fill for a stroke-only outline in the same hue, and the glyph matches it — also stroke-only, transparent fill, no emboss. Toggle "dark" above to compare. The mascot glyph is unaffected — always flat, exactly as shown.</p>
+      <div style="display:flex; gap:18px; align-items:center;">
+        <div style="--hue:var(--primary); width:52px; height:52px; border-radius:22px; display:flex; align-items:center; justify-content:center; flex-shrink:0; {{iconMode}}">
+          <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="{{iconGlyphStroke}}" stroke-width="2.75" style="filter:{{iconGlyphFilter}};"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4h6v6H4V4Zm10 0h6v6h-6V4ZM4 14h6v6H4v-6Zm10 0h6v6h-6v-6Z"></path></svg>
+        </div>
+        <div style="--hue:oklch(60% 0.24 340); width:52px; height:52px; border-radius:22px; display:flex; align-items:center; justify-content:center; flex-shrink:0; {{iconMode}}">
+          <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="{{iconGlyphStroke}}" stroke-width="2.75" style="filter:{{iconGlyphFilter}};"><circle cx="8" cy="15" r="3"></circle><path stroke-linecap="round" stroke-linejoin="round" d="m10.5 12.5 8-8M16 5l2 2M13 8l2 2"></path></svg>
+        </div>
+        <div style="--hue:oklch(55% 0.19 170); width:52px; height:52px; border-radius:22px; display:flex; align-items:center; justify-content:center; flex-shrink:0; {{iconMode}}">
+          <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="{{iconGlyphStroke}}" stroke-width="2.75" style="filter:{{iconGlyphFilter}};"><circle cx="12" cy="8" r="3.2"></circle><path stroke-linecap="round" stroke-linejoin="round" d="M5 20c1.2-3.5 4-5.2 7-5.2s5.8 1.7 7 5.2"></path></svg>
+        </div>
+        <div style="--hue:var(--primary); width:52px; height:52px; border-radius:22px; display:flex; align-items:center; justify-content:center; flex-shrink:0; {{iconMode}}">
+          <span style="color:{{iconGlyphStroke}}; font-weight:800; font-size:28px; line-height:1; filter:{{iconGlyphFilter}};">S</span>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <div style="display:flex; gap:28px;">
+
+    <div style="flex:1; background:var(--surface); border:1px solid var(--border); border-radius:24px; padding:26px; display:flex; flex-direction:column; gap:14px;">
+      <h2 style="font-size:15px; font-weight:800;">Color tokens</h2>
+      <div style="display:flex; gap:12px;">
+        <div style="flex:1;"><div style="height:52px; border-radius:14px; background:var(--bg); border:1px solid var(--border);"></div><span style="font-size:11px; color:var(--text-muted); font-family:ui-monospace,monospace;">bg</span></div>
+        <div style="flex:1;"><div style="height:52px; border-radius:14px; background:var(--surface); border:1px solid var(--border);"></div><span style="font-size:11px; color:var(--text-muted); font-family:ui-monospace,monospace;">surface</span></div>
+        <div style="flex:1;"><div style="height:52px; border-radius:14px; background:var(--primary);"></div><span style="font-size:11px; color:var(--text-muted); font-family:ui-monospace,monospace;">primary</span></div>
+        <div style="flex:1;"><div style="height:52px; border-radius:14px; background:var(--primary-soft); border:1px solid var(--border);"></div><span style="font-size:11px; color:var(--text-muted); font-family:ui-monospace,monospace;">primary-soft</span></div>
+        <div style="flex:1;"><div style="height:52px; border-radius:14px; background:var(--error-solid);"></div><span style="font-size:11px; color:var(--text-muted); font-family:ui-monospace,monospace;">error</span></div>
+        <div style="flex:1;"><div style="height:52px; border-radius:14px; background:oklch(60% 0.14 150);"></div><span style="font-size:11px; color:var(--text-muted); font-family:ui-monospace,monospace;">success</span></div>
+      </div>
+      <p style="margin:0; font-size:12px; color:var(--text-faint);">Every token above adapts automatically to the light/dark tweak — bg, surface and borders shift, primary lightens for dark-mode contrast.</p>
+    </div>
+
+    <div style="flex:1; background:var(--surface); border:1px solid var(--border); border-radius:24px; padding:26px; display:flex; flex-direction:column; gap:16px;">
+      <h2 style="font-size:15px; font-weight:800;">Confirm modal</h2>
+      <div style="background:var(--surface-2); border-radius:18px; padding:28px; display:flex; align-items:center; justify-content:center;">
+        <div style="background:var(--surface); border:1px solid var(--border); border-radius:22px; padding:24px; width:290px; box-shadow:0 16px 34px oklch(30% 0.05 292 / .14); display:flex; flex-direction:column; gap:18px;">
+          <p style="margin:0; font-size:14.5px; line-height:1.55; color:var(--text);">Delete app <strong>sandbox</strong>? The sprite itself is not destroyed.</p>
+          <div style="display:flex; justify-content:flex-end; gap:10px;">
+            <button style="display:inline-flex; align-items:center; justify-content:center; line-height:1; background:transparent; border:1px solid var(--border-strong); padding:10px 16px; border-radius:13px; font-size:13.5px; font-weight:700; color:var(--text); font-family:'Manrope';">Cancel</button>
+            <button style="display:inline-flex; align-items:center; justify-content:center; line-height:1; background:var(--error-solid); color:white; border:none; padding:10px 16px; border-radius:13px; font-size:13.5px; font-weight:800; font-family:'Manrope'; box-shadow:0 3px 0 var(--error-solid-hover);">OK</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <div style="background:var(--surface); border:1px solid var(--border); border-radius:24px; padding:26px; display:flex; flex-direction:column; gap:16px;">
+    <h2 style="font-size:15px; font-weight:800;">Buttons, badges &amp; alerts</h2>
+    <div style="display:flex; gap:14px; align-items:center; flex-wrap:wrap;">
+      <button style="display:inline-flex; align-items:center; justify-content:center; line-height:1; background:var(--primary); color:white; border:none; padding:14px 26px; border-radius:17px; font-weight:800; font-size:14.5px; font-family:'Manrope'; box-shadow:0 4px 0 var(--primary-hover);">Primary</button>
+      <button style="display:inline-flex; align-items:center; justify-content:center; line-height:1; background:transparent; border:1px solid var(--border-strong); padding:13px 25px; border-radius:17px; font-weight:700; font-size:14.5px; color:var(--text); font-family:'Manrope';">Secondary</button>
+      <button style="display:inline-flex; align-items:center; justify-content:center; line-height:1; background:transparent; border:1px solid var(--error-border); padding:13px 25px; border-radius:17px; font-weight:700; font-size:14.5px; color:var(--error-text); font-family:'Manrope';">Destructive</button>
+      <span style="background:var(--primary-soft); color:var(--primary-soft-text); padding:6px 13px; border-radius:10px; font-size:12.5px; font-weight:800;">Badge</span>
+      <span style="background:var(--surface-2); color:var(--text-muted); padding:6px 13px; border-radius:10px; font-size:11px; font-weight:800; text-transform:uppercase; letter-spacing:.04em;">Soon</span>
+    </div>
+    <div style="display:flex; gap:14px; flex-wrap:wrap;">
+      <div style="display:flex; align-items:center; gap:10px; background:var(--success-bg); color:var(--success-text); padding:12px 16px; border-radius:16px; font-size:13.5px; font-weight:700; width:fit-content;">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="m5 12 5 5L20 7"></path></svg>
+        Success alert
+      </div>
+      <div style="display:flex; align-items:center; gap:10px; background:var(--error-bg); color:var(--error-text); padding:12px 16px; border-radius:16px; font-size:13.5px; font-weight:700; width:fit-content;">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v4m0 4h.01M10.3 3.9 2.5 18a2 2 0 0 0 1.7 3h15.6a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"></path></svg>
+        Error alert
+      </div>
+      <div style="position:relative; width:220px;">
+        <select style="width:100%; appearance:none; -webkit-appearance:none; padding:12px 44px 12px 14px; border:1px solid var(--border-strong); border-radius:14px; font-size:14.5px; font-family:'Manrope'; color:var(--text); background:var(--surface); line-height:1;">
+          <option>Dropdown example</option>
+        </select>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--text-muted)" stroke-width="2" style="position:absolute; right:16px; top:50%; transform:translateY(-50%); pointer-events:none;"><path stroke-linecap="round" stroke-linejoin="round" d="m6 9 6 6 6-6"></path></svg>
+      </div>
+    </div>
+  </div>
+
+</div>
+</x-dc>
+<script data-dc-script data-props='{"accent":{"editor":"color","default":"#7c3aed","options":["#7c3aed","#9333ea","#a855f7","#c026d3"],"section":"Theme"},"dark":{"editor":"boolean","default":false,"section":"Theme"}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const accent = this.props.accent ?? '#7c3aed';
+    const dark = this.props.dark ?? false;
+    const rootVars = dark
+      ? `--bg:oklch(18% 0.014 292); --surface:oklch(22% 0.016 292); --surface-2:oklch(26% 0.02 292); --surface-3:oklch(24% 0.018 292); --border:oklch(33% 0.02 292); --border-strong:oklch(40% 0.025 292); --text:oklch(94% 0.006 292); --text-muted:oklch(72% 0.012 292); --text-faint:oklch(54% 0.012 292); --code-bg:oklch(29% 0.02 292); --primary:color-mix(in oklch, ${accent} 72%, white); --primary-hover:color-mix(in oklch, ${accent} 58%, white); --primary-soft:color-mix(in oklch, ${accent} 24%, oklch(22% 0.016 292)); --primary-soft-text:color-mix(in oklch, ${accent} 88%, white); --success-bg:color-mix(in oklch, oklch(60% 0.14 150) 22%, oklch(22% 0.016 292)); --success-text:oklch(78% 0.12 150); --warn-bg:color-mix(in oklch, oklch(78% 0.14 80) 20%, oklch(22% 0.016 292)); --warn-border:color-mix(in oklch, oklch(78% 0.14 80) 45%, oklch(22% 0.016 292)); --warn-text:oklch(80% 0.12 80); --error-bg:color-mix(in oklch, oklch(56% 0.21 25) 22%, oklch(22% 0.016 292)); --error-text:oklch(78% 0.15 25); --error-border:color-mix(in oklch, oklch(56% 0.21 25) 45%, oklch(22% 0.016 292)); --error-solid:oklch(62% 0.2 25); --error-solid-hover:oklch(52% 0.19 25);`
+      : `--bg:oklch(98% 0.006 292); --surface:#fff; --surface-2:oklch(97% 0.008 292); --surface-3:oklch(98.3% 0.004 292); --border:oklch(91% 0.014 292); --border-strong:oklch(86% 0.02 292); --text:oklch(23% 0.02 292); --text-muted:oklch(50% 0.02 292); --text-faint:oklch(70% 0.01 292); --code-bg:oklch(95% 0.008 292); --primary:${accent}; --primary-hover:color-mix(in oklch, ${accent} 82%, black); --primary-soft:color-mix(in oklch, ${accent} 9%, white); --primary-soft-text:color-mix(in oklch, ${accent} 62%, black); --success-bg:oklch(94% 0.07 150); --success-text:oklch(30% 0.1 150); --warn-bg:oklch(96% 0.06 80); --warn-border:oklch(85% 0.09 80); --warn-text:oklch(38% 0.09 80); --error-bg:oklch(94% 0.05 25); --error-text:oklch(45% 0.15 25); --error-border:oklch(87% 0.07 25); --error-solid:oklch(56% 0.21 25); --error-solid-hover:oklch(46% 0.19 25);`;
+    const iconMode = dark
+      ? `background:transparent; border:2.5px solid var(--hue);`
+      : `background:var(--hue); border:none;`;
+    const iconGlyphStroke = dark ? `var(--hue)` : `color-mix(in oklch, var(--hue) 65%, white)`;
+    const iconGlyphFilter = dark ? `none` : `drop-shadow(0 -1px 0 oklch(100% 0 0 / .55)) drop-shadow(0 1.5px 1px oklch(0% 0 0 / .3))`;
+    return { rootVars, iconMode, iconGlyphStroke, iconGlyphFilter };
+  }
+}
+</script>
+</body>
+</html>

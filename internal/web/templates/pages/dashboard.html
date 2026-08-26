@@ -1,35 +1,56 @@
 {{define "apps"}}<div id="apps">
 {{if .Apps}}
-<div class="scroll-x">
-  <table class="table table-zebra">
-    <thead><tr><th>Name</th><th>Upstream</th><th>Allowed emails</th><th></th></tr></thead>
+<div class="stack-table overflow-hidden rounded-[26px] border border-base-300 bg-base-100 shadow-sm">
+  <table class="w-full border-collapse text-[13px]">
+    <thead>
+      <tr class="bg-base-200">
+        <th class="px-6 py-4 text-left text-[11.5px] font-extrabold tracking-[0.06em] text-muted uppercase">Name</th>
+        <th class="px-6 py-4 text-left text-[11.5px] font-extrabold tracking-[0.06em] text-muted uppercase">Upstream</th>
+        <th class="px-6 py-4 text-left text-[11.5px] font-extrabold tracking-[0.06em] text-muted uppercase">Allowed emails</th>
+        <th class="px-6 py-4"></th>
+      </tr>
+    </thead>
     <tbody>
-    {{range .Apps}}
-    <tr>
-      <td><a href="https://{{.Name}}.{{$.Domain}}">{{.Name}}</a></td>
-      <td class="mono">{{.UpstreamURL}}</td>
-      <td>{{join .AllowedEmails ", "}}</td>
-      <td class="row">
-        <a class="btn btn-sm" href="/dashboard/apps/{{.Name}}/edit">Edit</a>
-        <form method="post" action="/dashboard/apps/{{.Name}}/delete"
-              hx-post="/dashboard/apps/{{.Name}}/delete" hx-target="#apps" hx-swap="outerHTML"
-              hx-confirm="Delete app {{.Name}}? The sprite itself is not destroyed.">
-          <input type="hidden" name="csrf" value="{{$.CSRF}}">
-          <button class="btn btn-sm btn-error" type="submit">Delete</button>
-        </form>
-      </td>
-    </tr>
+    {{range $i, $app := .Apps}}
+      <tr class="border-t border-base-300 even:bg-surface-3">
+        <td class="px-6 py-[18px]" data-label="">
+          <span class="flex items-center gap-3">
+            <span class="tile tile-sm {{if eq (mod $i 5) 0}}hue-1{{else if eq (mod $i 5) 1}}hue-2{{else if eq (mod $i 5) 2}}hue-3{{else if eq (mod $i 5) 3}}hue-4{{else}}hue-5{{end}}"><span class="glyph uppercase">{{if $app.Name}}{{slice $app.Name 0 1}}{{end}}</span></span>
+            <a class="inline-flex items-center gap-1.5 text-[14px] font-bold text-primary hover:underline" href="https://{{$app.Name}}.{{$.Domain}}">{{$app.Name}}<span class="text-muted">{{template "icon-external"}}</span></a>
+          </span>
+        </td>
+        <td class="px-6 py-[18px] font-mono text-[12.5px] break-all text-muted" data-label="Upstream">{{$app.UpstreamURL}}</td>
+        <td class="px-6 py-[18px] text-[13px] text-muted" data-label="Allowed emails">{{join $app.AllowedEmails ", "}}</td>
+        <td class="px-6 py-[18px] text-right whitespace-nowrap">
+          <span class="flex justify-end gap-2 max-md:mt-1.5 max-md:justify-stretch [&>*]:max-md:flex-1">
+            <a class="btn btn-sm btn-outline" href="/dashboard/apps/{{$app.Name}}/edit">Edit</a>
+            <form method="post" action="/dashboard/apps/{{$app.Name}}/delete"
+                  hx-post="/dashboard/apps/{{$app.Name}}/delete" hx-target="#apps" hx-swap="outerHTML"
+                  hx-confirm="Delete app {{$app.Name}}? The sprite itself is not destroyed.">
+              <input type="hidden" name="csrf" value="{{$.CSRF}}">
+              <button class="btn btn-sm btn-outline btn-error max-md:w-full" type="submit">Delete</button>
+            </form>
+          </span>
+        </td>
+      </tr>
     {{end}}
     </tbody>
   </table>
 </div>
-{{else}}<p class="muted">No apps registered yet.</p>{{end}}
+{{else}}
+<div class="flex flex-col items-center gap-3 rounded-[18px] border-2 border-dashed border-border-strong p-9 text-center text-[13.5px] text-muted">
+  <span class="text-faint">{{template "icon-mascot"}}</span>No apps registered yet.
+</div>
+{{end}}
 </div>{{end}}
 {{define "title"}}Sprite apps{{end}}
 {{define "content"}}
-<div class="between">
-  <h1>Sprite apps</h1>
-  <a class="btn btn-primary" href="/dashboard/new">Add app</a>
+<div class="flex flex-wrap items-start justify-between gap-4">
+  <div>
+    <h1 class="font-display text-[21px] font-extrabold lg:text-[28px]">Sprite apps</h1>
+    <p class="mt-2 text-[14.5px] text-muted">Sprites the gateway knows about, and who can reach them.</p>
+  </div>
+  <a class="btn btn-primary btn-chunky" href="/dashboard/new">{{template "icon-plus"}}Add app</a>
 </div>
 {{template "apps" .}}
 {{end}}

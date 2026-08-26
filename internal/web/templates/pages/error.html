@@ -1,10 +1,19 @@
 {{define "title"}}{{.Title}}{{end}}
 {{define "content"}}
-<div class="stack">
-  <h1><span class="badge badge-error badge-lg">{{.Status}}</span> {{.Title}}</h1>
-  <div role="alert" class="alert alert-error">
-    <span>{{.Message}}</span>
+<div class="flex flex-wrap items-start justify-between gap-4">
+  <div>
+    <h1 class="font-display flex items-center gap-3 text-[21px] font-extrabold lg:text-[28px]">
+      <span class="badge badge-error badge-soft rounded-[10px] px-3 py-1.5 text-[12.5px] font-extrabold">{{.Status}}</span>
+      {{.Title}}
+    </h1>
+    <p class="mt-2 text-[14.5px] text-muted">Something on the way in stopped this page from loading.</p>
   </div>
-  <p><a class="btn btn-primary" href="/">Back home</a></p>
+</div>
+<div role="alert" class="flex w-fit items-center gap-2.5 rounded-2xl bg-error-bg px-[18px] py-3 text-[13.5px] font-bold text-error-text">
+  {{template "icon-warn"}}
+  <span>{{.Message}}</span>
+</div>
+<div>
+  <a class="btn btn-primary btn-chunky" href="/">Back home</a>
 </div>
 {{end}}
