@@ -1,8 +1,9 @@
 __pycache__/
 *.pyc
 
-# air build output (bin/ is tracked, so it is deliberately not ignored)
+# Build outputs (air writes to tmp/, `go build -o bin/proxy`)
 tmp/
+bin/
 
 # Downloaded Tailwind standalone binary (~75MB); `make tools` fetches it.
 # The daisyUI plugin bundles in internal/web/css/*.mjs ARE committed (~385KB),
@@ -11,4 +12,3 @@ tmp/
 .env
 .env.*
 !.env.example
-bin/
