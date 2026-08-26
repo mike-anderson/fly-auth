@@ -12,3 +12,6 @@ bin/
 .env
 .env.*
 !.env.example
+
+# Claude Design working files (kept locally, not in the repo)
+design/
