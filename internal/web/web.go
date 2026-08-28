@@ -200,7 +200,7 @@ func Load(fsys fs.FS) (*Views, error) {
 		views.pages[name] = set
 	}
 
-	auth, err := template.New("auth.html").Funcs(funcs).ParseFS(fsys, "templates/auth.html")
+	auth, err := template.New("auth.html").Funcs(funcs).ParseFS(fsys, append([]string{"templates/auth.html"}, partials...)...)
 	if err != nil {
 		return nil, fmt.Errorf("parse auth page: %w", err)
 	}

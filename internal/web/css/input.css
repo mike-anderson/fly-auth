@@ -81,7 +81,7 @@
   --error-border: oklch(87% 0.07 25);
   --error-solid: oklch(56% 0.21 25);
   --error-solid-hover: oklch(46% 0.19 25);
-  --emboss: drop-shadow(0 -1px 0 oklch(100% 0 0 / 0.55)) drop-shadow(0 1.5px 1px oklch(0% 0 0 / 0.3));
+  --emboss: drop-shadow(0 -0.5px 0 oklch(100% 0 0 / 0.55)) drop-shadow(0.5px 0.5px 0px oklch(0% 0 0 / 0.3));
 }
 
 @plugin "./daisyui-theme.mjs" {
@@ -208,7 +208,7 @@
     --hue: var(--color-primary);
     @apply inline-flex size-9 shrink-0 items-center justify-center rounded-[13px] border-0 p-0;
     background-color: var(--hue);
-    color: color-mix(in oklch, var(--hue) 65%, white);
+    color: color-mix(in oklch, var(--hue) 55%, white);
   }
   /* Dark: no fill, thick hue ring (inset shadow, so the box never resizes).
      --hue only exists on .tile itself, so this cannot be folded into a theme
@@ -364,7 +364,7 @@
 /* The mockups' "chunky" pressable button. daisyUI runs with --depth:0, so the
    whole effect is this shadow plus the press translate. */
 .btn-chunky {
-  @apply font-extrabold shadow-[0_4px_0_var(--primary-hover),0_10px_20px_oklch(30%_0.05_292/0.15)];
+  @apply pt-0.5 font-extrabold shadow-[0_4px_0_var(--primary-hover),0_10px_20px_oklch(30%_0.05_292/0.15)];
 }
 .btn-chunky.btn-sm {
   @apply shadow-[0_3px_0_var(--primary-hover)];
