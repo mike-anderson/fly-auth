@@ -81,7 +81,7 @@
   --error-border: oklch(87% 0.07 25);
   --error-solid: oklch(56% 0.21 25);
   --error-solid-hover: oklch(46% 0.19 25);
-  --emboss: drop-shadow(0 -0.5px 0 oklch(100% 0 0 / 0.55)) drop-shadow(0.5px 0.5px 0px oklch(0% 0 0 / 0.3));
+  --emboss: drop-shadow(0 -0.5px 0 oklch(100% 0 0 / 0.95)) drop-shadow(0.5px 0.5px 0px oklch(0% 0 0 / 0.3));
 }
 
 @plugin "./daisyui-theme.mjs" {
@@ -206,20 +206,34 @@
      light-above/dark-below shadow duo. Dark: outline only, flat glyph. */
   .tile {
     --hue: var(--color-primary);
-    @apply inline-flex size-9 shrink-0 items-center justify-center rounded-[13px] border-0 p-0;
+    --tile-size: 36px;
+    /* Light: same hard bottom shadow as .btn-chunky, in a darker shade of
+       --hue. Height gives up the lift so the tile's footprint stays square,
+       and the glyph is nudged down so it sits centred in the face. */
+    --tile-lift: 3px;
+    --tile-nudge: 0.5px;
+    @apply inline-flex shrink-0 items-center justify-center rounded-[13px] border-0 p-0;
+    width: var(--tile-size);
+    height: calc(var(--tile-size) - var(--tile-lift));
+    padding-top: var(--tile-nudge);
     background-color: var(--hue);
-    color: color-mix(in oklch, var(--hue) 55%, white);
+    color: color-mix(in oklch, var(--hue) 35%, white);
+    box-shadow: 0 var(--tile-lift) 0 color-mix(in oklch, var(--hue) 78%, black);
   }
-  /* Dark: no fill, thick hue ring (inset shadow, so the box never resizes).
-     --hue only exists on .tile itself, so this cannot be folded into a theme
-     token — a var() inside a :root custom property resolves at :root. */
+  /* Dark: no fill, no lift, thick hue ring (inset shadow, so the box never
+     resizes). --hue only exists on .tile itself, so this cannot be folded into
+     a theme token — a var() inside a :root custom property resolves at :root. */
   [data-theme="dark"] .tile {
+    --tile-lift: 0px;
+    --tile-nudge: 0px;
     background-color: transparent;
     box-shadow: inset 0 0 0 2.5px var(--hue);
     color: var(--hue);
   }
   @media (prefers-color-scheme: dark) {
     :root:not([data-theme]) .tile {
+      --tile-lift: 0px;
+      --tile-nudge: 0px;
       background-color: transparent;
       box-shadow: inset 0 0 0 2.5px var(--hue);
       color: var(--hue);
@@ -233,7 +247,8 @@
     @apply text-base leading-none font-extrabold;
   }
   .tile-xs {
-    @apply size-7 rounded-[10px];
+    --tile-size: 28px;
+    @apply rounded-[10px];
   }
   .tile-xs > .glyph {
     @apply text-[13px];
@@ -242,7 +257,8 @@
     @apply size-3.5;
   }
   .tile-sm {
-    @apply size-[33px] rounded-xl;
+    --tile-size: 33px;
+    @apply rounded-xl;
   }
   .tile-sm > .glyph {
     @apply text-[15px];
@@ -251,7 +267,9 @@
     @apply size-[17px];
   }
   .tile-lg {
-    @apply size-10 rounded-[14px];
+    --tile-size: 40px;
+    --tile-lift: 4px;
+    @apply rounded-[14px];
   }
   .tile-lg > .glyph {
     @apply text-lg;
@@ -260,7 +278,9 @@
     @apply size-[22px];
   }
   .tile-xl {
-    @apply size-[52px] rounded-[22px];
+    --tile-size: 52px;
+    --tile-lift: 4px;
+    @apply rounded-[22px];
   }
   .tile-xl > .glyph {
     @apply text-[28px];
