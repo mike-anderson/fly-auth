@@ -43,6 +43,7 @@
   var TAB_LABEL = "max-w-[10rem] truncate";
   var TAB_KILL =
     "flex size-4 shrink-0 items-center justify-center rounded-full text-inherit opacity-60 hover:bg-error-bg hover:text-error-text hover:opacity-100";
+  var TAB_PENDING_SPINNER = "loading loading-spinner loading-xs shrink-0";
   var TAB_NEW =
     "flex shrink-0 items-center justify-center gap-1 self-center rounded-[10px] px-2.5 py-[7px] text-muted hover:bg-base-300/50 hover:text-base-content";
 
@@ -110,6 +111,10 @@
       // another. killing guards against a double-click firing two kills.
       notice: "",
       killing: {},
+      // pending marks a session the sprite has not named yet: a new shell has
+      // no id until session_info arrives, which can take a couple of seconds
+      // on a paused sprite. Without a tab for it, clicking + looks inert.
+      pending: false,
 
       init: function () {
         var root = this.$el;
@@ -268,6 +273,11 @@
         this.setStatus(sessionID ? "waking" : "connecting");
         this.errorText = "";
         this.exitCode = null;
+        // A new shell gets a placeholder tab until the sprite names it; an
+        // attach can highlight its real tab straight away.
+        this.pending = !sessionID;
+        if (sessionID) this.sessionID = sessionID;
+        this.renderTabs();
 
         var proto = window.location.protocol === "https:" ? "wss:" : "ws:";
         var rows = this.term.rows || 24;
@@ -281,6 +291,8 @@
         } catch (e) {
           this.setStatus("error");
           this.errorText = "could not open a socket";
+          this.pending = false;
+          this.renderTabs();
           return;
         }
         ws.binaryType = "arraybuffer";
@@ -306,6 +318,11 @@
         ws.addEventListener("close", function (event) {
           if (self.ws !== ws) return;
           self.ws = null;
+          // Closing before session_info means the session was never named, so
+          // the placeholder tab has nothing to become.
+          var wasPending = self.pending;
+          self.pending = false;
+          if (wasPending) self.renderTabs();
           if (self.status === "exited") return; // already handled by the exit message
           var reason = event.reason || "";
           if (reason === "idle") {
@@ -325,6 +342,10 @@
           if (self.ws !== ws) return;
           self.setStatus("error");
           self.errorText = self.errorText || "websocket error";
+          if (self.pending) {
+            self.pending = false;
+            self.renderTabs();
+          }
         });
       },
 
@@ -338,7 +359,18 @@
         switch (msg.type) {
           case "session_info":
             this.liveTitle = "";
-            this.storeSession(String(msg.session_id || ""));
+            this.pending = false;
+            var newID = String(msg.session_id || "");
+            this.storeSession(newID);
+            // Adopt the session now rather than waiting for the refresh below,
+            // so the placeholder becomes a real tab in one step instead of
+            // blinking out and back. The refresh fills in the workdir the
+            // label wants.
+            if (newID && !sessionExists(this.sessions, newID)) {
+              this.sessions = this.sessions.concat([
+                { id: newID, command: msg.command || "", workdir: "", active: true },
+              ]);
+            }
             this.setStatus("connected");
             this.renderTabs();
             this.fetchSessions();
@@ -555,6 +587,21 @@
 
           self.tabsEl.appendChild(tab);
         });
+
+        if (this.pending) {
+          var pendingTab = document.createElement("div");
+          pendingTab.className = TAB_SELECTED;
+          pendingTab.setAttribute("data-session-tab", "pending");
+          pendingTab.title = "Starting a new session…";
+          var spinner = document.createElement("span");
+          spinner.className = TAB_PENDING_SPINNER;
+          pendingTab.appendChild(spinner);
+          var pendingLabel = document.createElement("span");
+          pendingLabel.className = TAB_LABEL;
+          pendingLabel.textContent = "starting…";
+          pendingTab.appendChild(pendingLabel);
+          this.tabsEl.appendChild(pendingTab);
+        }
 
         var newTab = document.createElement("button");
         newTab.type = "button";
