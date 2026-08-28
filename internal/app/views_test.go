@@ -106,8 +106,22 @@ func TestStaticAssetsServed(t *testing.T) {
 	if got := rec.Header().Get("Content-Type"); !strings.HasPrefix(got, "text/css") {
 		t.Fatalf("expected CSS content type, got %q", got)
 	}
-	if got := rec.Header().Get("Cache-Control"); got != "public, max-age=300" {
+	if got := rec.Header().Get("Cache-Control"); got != "no-cache" {
 		t.Fatalf("unexpected cache-control %q", got)
+	}
+	etag := rec.Header().Get("ETag")
+	if etag == "" {
+		t.Fatal("expected an ETag on a static asset")
+	}
+
+	// A conditional request with the same ETag must revalidate to 304, so a
+	// rebuilt asset is picked up at once while an unchanged one costs nothing.
+	cond := httptest.NewRequest("GET", "https://sprites.example.com/static/app.css", nil)
+	cond.Header.Set("If-None-Match", etag)
+	condRec := httptest.NewRecorder()
+	server.ServeHTTP(condRec, cond)
+	if condRec.Code != http.StatusNotModified {
+		t.Fatalf("expected 304 for a matching ETag, got %d", condRec.Code)
 	}
 }
 

@@ -51,10 +51,32 @@
           cursorBlink: true,
           fontFamily: "ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace",
           fontSize: 13,
+          // A fixed dark palette (Night Owl), independent of the page's
+          // light/dark theme: the terminal panel is always dark, so its
+          // colours must read well on #0b0e14 in either mode. xterm paints
+          // its own canvas, so nothing here is affected by daisyUI theming.
           theme: {
             background: "#0b0e14",
             foreground: "#d6deeb",
-            cursor: "#d6deeb",
+            cursor: "#c792ea",
+            cursorAccent: "#0b0e14",
+            selectionBackground: "#1d3b53",
+            black: "#1d3b53",
+            red: "#ef5350",
+            green: "#22da6e",
+            yellow: "#c5e478",
+            blue: "#82aaff",
+            magenta: "#c792ea",
+            cyan: "#7fdbca",
+            white: "#d6deeb",
+            brightBlack: "#637777",
+            brightRed: "#ef5350",
+            brightGreen: "#22da6e",
+            brightYellow: "#ffeb95",
+            brightBlue: "#82aaff",
+            brightMagenta: "#c792ea",
+            brightCyan: "#7fdbca",
+            brightWhite: "#ffffff",
           },
         });
         this.fit = new window.FitAddon.FitAddon();

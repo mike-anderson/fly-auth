@@ -1,10 +1,12 @@
 package app
 
 import (
+	"bytes"
 	"context"
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io"
@@ -101,14 +103,34 @@ func (a *App) writeAuthPage(w http.ResponseWriter, title string, login bool) {
 
 // handleStatic serves the embedded CSS/JS. App subdomains keep their own
 // /static/ paths: only the gateway's base host answers from the binary.
+//
+// Assets are embedded, so their modtime is zero and an unconditional cache
+// would serve a stale file for its whole lifetime after every rebuild/deploy.
+// Instead each response carries a content-hash ETag and "no-cache", so the
+// browser revalidates on every load and a changed file is picked up at once,
+// while an unchanged one still costs only a tiny 304.
 func (a *App) handleStatic(w http.ResponseWriter, r *http.Request) {
 	if !a.cfg.IsBaseHost(r.Host) {
 		a.handleProxy(w, r)
 		return
 	}
-	w.Header().Set("Cache-Control", "public, max-age=300")
+	name := strings.TrimPrefix(r.URL.Path, "/static/")
+	if !fs.ValidPath(name) || strings.HasSuffix(name, "/") {
+		http.NotFound(w, r)
+		return
+	}
+	data, err := fs.ReadFile(web.Static, name)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	sum := sha256.Sum256(data)
+	w.Header().Set("ETag", `"`+hex.EncodeToString(sum[:16])+`"`)
+	w.Header().Set("Cache-Control", "no-cache")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
-	http.StripPrefix("/static/", http.FileServerFS(web.Static)).ServeHTTP(w, r)
+	// ServeContent fills in Content-Type from the extension and answers a
+	// matching If-None-Match with 304 using the ETag set above.
+	http.ServeContent(w, r, name, time.Time{}, bytes.NewReader(data))
 }
 
 func (a *App) handleAuthClient(w http.ResponseWriter, _ *http.Request) {
