@@ -33,9 +33,11 @@
   // Tab strip classes — full strings, never assembled, so the tree-shaken
   // Tailwind build (docs/UI_CLASSES.md) keeps them. The selected tab's
   // colours are the exact duskfox panel/foreground literals from the
-  // terminal theme above, so the tab visually fuses with the panel below it.
+  // terminal theme above, so the tab visually fuses with the panel below it;
+  // .console-tab-fused (input.css) adds the two outside-the-box fillets that
+  // curve that fill into the strip, and z-10 puts them over its neighbours.
   var TAB_SELECTED =
-    "group relative flex shrink-0 cursor-pointer items-center gap-2 rounded-t-[10px] border border-b-0 border-base-300 bg-[#232136] px-3 py-2 text-[12.5px] font-semibold whitespace-nowrap text-[#e0def4] select-none";
+    "console-tab-fused group relative z-10 flex shrink-0 cursor-pointer items-center gap-2 rounded-t-[10px] border border-b-0 border-base-300 bg-[#232136] px-3 py-2 text-[12.5px] font-semibold whitespace-nowrap text-[#e0def4] select-none";
   var TAB_LIVE =
     "group relative flex shrink-0 cursor-pointer items-center gap-2 rounded-t-[10px] border border-b-0 border-transparent px-3 py-2 text-[12.5px] font-semibold whitespace-nowrap text-base-content hover:bg-base-300/50 select-none";
   var TAB_IDLE =

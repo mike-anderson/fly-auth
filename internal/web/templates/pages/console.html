@@ -31,7 +31,11 @@
        strip, and doubles as the reconnect control once a session detaches. */}}
   <div class="w-full overflow-hidden rounded-[26px] border border-base-300 bg-base-100 shadow-sm">
     <div class="flex items-end gap-2 bg-base-200 px-2 pt-2">
-      <div id="console-tabs" class="flex min-w-0 flex-1 flex-nowrap items-stretch gap-1 overflow-x-auto"></div>
+      {{/* -ml-2 pl-2 keeps the strip's tabs where the parent's padding puts them
+           while moving that padding *inside* the scroll box, so the selected
+           tab's left fillet (.console-tab-fused) has room instead of being
+           clipped by overflow-x-auto when it is the leftmost tab. */}}
+      <div id="console-tabs" class="-ml-2 flex min-w-0 flex-1 flex-nowrap items-stretch gap-1 overflow-x-auto pl-2"></div>
       {{/* Failures that are not about the connection (a kill that did not
            take) surface here, so the status beside it keeps describing the
            terminal. Hidden until there is something to say. */}}
