@@ -2,6 +2,7 @@ package app
 
 import (
 	"net/http"
+	"strings"
 
 	"fly-auth/internal/apikey"
 	"fly-auth/internal/auth"
@@ -101,6 +102,15 @@ var flashCodes = map[string]web.Flash{
 	"deleted": {Kind: "success", Text: "App deleted."},
 	"revoked": {Kind: "success", Text: "API key revoked."},
 	"killed":  {Kind: "success", Text: "Session killed."},
+}
+
+// initial is the single character a breadcrumb's app tile shows, matching the
+// lettered tiles the dashboard draws for each app.
+func initial(name string) string {
+	for _, r := range name {
+		return strings.ToUpper(string(r))
+	}
+	return ""
 }
 
 func flashFrom(r *http.Request) *web.Flash {

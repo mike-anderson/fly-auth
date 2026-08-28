@@ -111,8 +111,20 @@ func (a *App) renderAppForm(w http.ResponseWriter, r *http.Request, session *aut
 	if errMsg != "" {
 		status = http.StatusBadRequest
 	}
+	page := a.page(r, session, title, "/dashboard")
+	// Editing an existing app gets the app itself as a crumb; adding one has
+	// nothing to point at yet, so the trail stops at the action.
+	page.Crumbs = []web.Crumb{{Label: "Apps", Href: "/dashboard", Icon: "apps"}}
+	if editing && entry != nil && entry.Name != "" {
+		page.Crumbs = append(page.Crumbs,
+			web.Crumb{Label: entry.Name, Tile: initial(entry.Name)},
+			web.Crumb{Label: "Edit", Icon: "edit"},
+		)
+	} else {
+		page.Crumbs = append(page.Crumbs, web.Crumb{Label: "Add app", Icon: "plus"})
+	}
 	a.render(w, r, "app_form", status, &appFormView{
-		Page:        a.page(r, session, title, "/dashboard"),
+		Page:        page,
 		App:         entry,
 		Editing:     editing,
 		OrgID:       a.cfg.SpriteOrgID,

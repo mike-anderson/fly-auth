@@ -3,6 +3,7 @@ package app
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -13,6 +14,7 @@ import (
 	"fly-auth/internal/auth"
 	"fly-auth/internal/console"
 	"fly-auth/internal/registry"
+	"fly-auth/internal/web"
 	"github.com/coder/websocket"
 )
 
@@ -193,8 +195,22 @@ func (a *App) consoleViewFor(r *http.Request, session *auth.Session, entry *regi
 	if a.isAdmin(session.Email) {
 		current = "/dashboard"
 	}
+	page := a.page(r, session, "Console — "+entry.Name, current)
+	// "Apps" only links for admins: the dashboard is admin-only, so a console
+	// user following it would just get a 403. The detail that used to have its
+	// own line on the page rides along as the last crumb's tooltip.
+	page.Crumbs = []web.Crumb{
+		{Label: "Apps", Href: current, Icon: "apps"},
+		{Label: entry.Name, Tile: initial(entry.Name)},
+		{
+			Label: "Console",
+			Icon:  "console",
+			Title: fmt.Sprintf("sprite: %s · shell: %s · detaches after %d minutes idle",
+				a.spriteName(entry), a.cfg.ConsoleShell, int(a.cfg.ConsoleIdleTimeout.Minutes())),
+		},
+	}
 	view := &consoleView{
-		Page:   a.page(r, session, "Console — "+entry.Name, current),
+		Page:   page,
 		App:    entry,
 		Sprite: a.spriteName(entry),
 		WSPath: "/console/" + entry.Name + "/ws",

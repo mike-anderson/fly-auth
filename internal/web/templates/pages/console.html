@@ -8,31 +8,7 @@
      crumb's tooltip. "Apps" is only a link for admins — the dashboard is
      admin-only, and a console user would just get a 403. */}}
 <div class="flex flex-wrap items-center justify-between gap-3">
-  {{/* Each crumb carries the same glyph it has elsewhere: the nav's Apps
-       icon, the dashboard's lettered tile for the app, and the console
-       icon. .icon is 20px by default, which overpowers text-sm here. */}}
-  <div class="breadcrumbs py-0 text-sm [&_.icon]:size-4">
-    <ul>
-      <li>
-        {{if .IsAdmin}}
-        <a class="inline-flex items-center gap-1.5" href="/dashboard">{{template "icon-apps"}}Apps</a>
-        {{else}}
-        <span class="inline-flex items-center gap-1.5 text-muted">{{template "icon-apps"}}Apps</span>
-        {{end}}
-      </li>
-      <li>
-        <span class="inline-flex items-center gap-1.5 font-semibold">
-          <span class="tile tile-xs hue-primary"><span class="glyph uppercase">{{if .App.Name}}{{slice .App.Name 0 1}}{{end}}</span></span>
-          {{.App.Name}}
-        </span>
-      </li>
-      <li>
-        <span class="inline-flex items-center gap-1.5 font-semibold" title="sprite: {{.Sprite}} · shell: {{.Shell}} · detaches after {{.IdleMinutes}} minutes idle">
-          {{template "icon-console"}}Console
-        </span>
-      </li>
-    </ul>
-  </div>
+  {{template "breadcrumbs" .}}
   {{if .IsAdmin}}<span class="badge badge-soft rounded-[8px] text-[11px] font-extrabold uppercase">Admin</span>{{end}}
 </div>
 
