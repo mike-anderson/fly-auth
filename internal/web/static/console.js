@@ -104,6 +104,12 @@
       sessionID: "",
       sessions: [],
       liveTitle: "",
+      // notice is a transient failure message for actions that are not the
+      // connection itself (a failed kill), so it never overwrites the
+      // connection status — you can kill an idle tab while attached to
+      // another. killing guards against a double-click firing two kills.
+      notice: "",
+      killing: {},
 
       init: function () {
         var root = this.$el;
@@ -204,6 +210,19 @@
         } else {
           this.connect("");
         }
+      },
+
+      get noticeClass() {
+        return this.notice ? "" : "hidden";
+      },
+
+      showNotice: function (text) {
+        var self = this;
+        this.notice = text;
+        clearTimeout(this.noticeTimer);
+        this.noticeTimer = setTimeout(function () {
+          self.notice = "";
+        }, 6000);
       },
 
       get dotClass() {
@@ -417,16 +436,39 @@
         if (window.confirm(question)) run();
       },
 
-      // performKill does the kill and reconciles the tab strip. The response
-      // normally carries the refreshed `sessions` list; if the kill succeeded
-      // but the sprite couldn't be relisted (no `sessions` key), drop the tab
-      // locally and try a plain refresh.
+      // performKill drops the tab immediately and reconciles afterwards. The
+      // kill itself takes ~2.4s — an interactive shell ignores SIGTERM, so
+      // the sprite waits out the grace period before SIGKILL — and leaving a
+      // dead tab on screen for that long reads as a broken button. On failure
+      // the tab comes back and says why.
       performKill: function (id) {
         var self = this;
-        // Killing the attached session makes the sprite send an exit frame,
-        // which clears sessionID before the response lands. Remember here
-        // whether this was the live tab, so the switch below still happens.
+        if (this.killing[id]) return;
+        this.killing[id] = true;
+
         var wasAttached = id === this.sessionID;
+        var removed = null;
+        this.sessions = this.sessions.filter(function (s) {
+          if (s.id !== id) return true;
+          removed = s;
+          return false;
+        });
+        this.renderTabs();
+        // Switching away is the one thing a rollback cannot undo, but a failed
+        // kill leaves the session listed, so it is one click to go back.
+        if (wasAttached) {
+          var next = sortSessions(this.sessions)[0];
+          this.connect(next ? next.id : "");
+        }
+
+        function restore(message) {
+          if (removed && !sessionExists(self.sessions, id)) {
+            self.sessions = self.sessions.concat([removed]);
+            self.renderTabs();
+          }
+          self.showNotice(message);
+        }
+
         fetch(this.sessionsPath + "/" + encodeURIComponent(id) + "/kill", {
           method: "POST",
           credentials: "same-origin",
@@ -437,6 +479,9 @@
           body: "csrf=" + encodeURIComponent(this.csrf),
         })
           .then(function (resp) {
+            // Without this an expired CSRF token or a 502 would read as a
+            // successful kill and the tab would stay gone.
+            if (!resp.ok) throw new Error("kill failed: " + resp.status);
             return resp.json().catch(function () {
               return {};
             });
@@ -444,31 +489,18 @@
           .then(function (data) {
             if (data && Array.isArray(data.sessions)) {
               self.sessions = data.sessions;
-            } else {
-              self.sessions = self.sessions.filter(function (s) {
-                return s.id !== id;
-              });
-              self.fetchSessions();
+              self.renderTabs();
+              return;
             }
-            self.renderTabs();
-            if (wasAttached) {
-              // Follow the visible order, so killing a tab lands on the one
-              // the user sees next rather than whichever the API listed first.
-              var next = sortSessions(self.sessions)[0];
-              self.connect(next ? next.id : "");
-            }
+            // Killed, but the sprite could not be relisted; resync instead of
+            // trusting the optimistic removal.
+            self.fetchSessions();
           })
           .catch(function () {
-            self.sessions = self.sessions.filter(function (s) {
-              return s.id !== id;
-            });
-            self.renderTabs();
-            if (wasAttached) {
-              // Follow the visible order, so killing a tab lands on the one
-              // the user sees next rather than whichever the API listed first.
-              var next = sortSessions(self.sessions)[0];
-              self.connect(next ? next.id : "");
-            }
+            restore("Could not kill that session — it is still running.");
+          })
+          .finally(function () {
+            delete self.killing[id];
           });
       },
 

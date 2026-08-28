@@ -32,6 +32,11 @@
   <div class="w-full overflow-hidden rounded-[26px] border border-base-300 bg-base-100 shadow-sm">
     <div class="flex items-end gap-2 bg-base-200 px-2 pt-2">
       <div id="console-tabs" class="flex min-w-0 flex-1 flex-nowrap items-stretch gap-1 overflow-x-auto"></div>
+      {{/* Failures that are not about the connection (a kill that did not
+           take) surface here, so the status beside it keeps describing the
+           terminal. Hidden until there is something to say. */}}
+      <span class="mb-2 max-w-[18rem] shrink truncate self-center text-[12px] font-semibold text-error-text"
+            x-text="notice" x-bind:class="noticeClass"></span>
       <button type="button" title="Reconnect"
               class="mb-2 flex shrink-0 cursor-pointer items-center gap-2 rounded-[10px] px-2 py-1 text-[12px] font-semibold text-muted hover:bg-base-300/60 hover:text-base-content"
               x-on:click="reconnect">
