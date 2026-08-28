@@ -74,6 +74,7 @@ func New(cfg *config.Config, verifier auth.Verifier, store registry.Store, keys 
 	mux.HandleFunc("POST /account/keys/{id}/revoke", app.handleAPIKeyRevoke)
 	mux.HandleFunc("GET /console/{app}", app.handleConsole)
 	mux.HandleFunc("GET /console/{app}/ws", app.handleConsoleWS)
+	mux.HandleFunc("GET /console/{app}/sessions", app.handleConsoleSessions)
 	mux.HandleFunc("POST /console/{app}/sessions/{id}/kill", app.handleConsoleKill)
 	mux.HandleFunc("GET /static/", app.handleStatic)
 	mux.HandleFunc("/", app.handleRoot)

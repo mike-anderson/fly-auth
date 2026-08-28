@@ -1,6 +1,7 @@
 package app
 
 import (
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/url"
@@ -12,9 +13,57 @@ import (
 	"fly-auth/internal/auth"
 	"fly-auth/internal/console"
 	"fly-auth/internal/registry"
-	"fly-auth/internal/web"
 	"github.com/coder/websocket"
 )
+
+// sessionJSON is the wire shape of one exec session as the browser sees it.
+// The tab strip is built from it, so it is defined once here and reused by
+// the sessions endpoint, the kill endpoint, and the page's embedded JSON.
+//
+// Workdir is live (it tracks the session's own cd) while Command is static —
+// always the launch command — which is why labels are built from Workdir.
+type sessionJSON struct {
+	ID           string `json:"id"`
+	Command      string `json:"command"`
+	Workdir      string `json:"workdir"`
+	Active       bool   `json:"active"`
+	Created      string `json:"created"`
+	LastActivity string `json:"lastActivity"`
+}
+
+// sessionsJSON converts the API's sessions to the wire shape. It always
+// returns a non-nil slice so the JSON is an array, never null.
+func sessionsJSON(sessions []console.Session) []sessionJSON {
+	out := make([]sessionJSON, 0, len(sessions))
+	for _, s := range sessions {
+		out = append(out, sessionJSON{
+			ID:           s.ID,
+			Command:      s.Command,
+			Workdir:      s.Workdir,
+			Active:       s.Active,
+			Created:      s.Created.UTC().Format(time.RFC3339),
+			LastActivity: s.LastActivity.UTC().Format(time.RFC3339),
+		})
+	}
+	return out
+}
+
+// encodeSessions marshals the array the page embeds in an attribute. A
+// marshal failure or an empty list degrades to an empty array rather than an
+// empty attribute, so the frontend never parses "".
+func encodeSessions(sessions []console.Session) string {
+	data, err := json.Marshal(sessionsJSON(sessions))
+	if err != nil || len(data) == 0 {
+		return "[]"
+	}
+	return string(data)
+}
+
+// wantsJSON reports whether the caller asked for the JSON session list rather
+// than the plain-form redirect.
+func wantsJSON(r *http.Request) bool {
+	return strings.Contains(r.Header.Get("Accept"), "application/json")
+}
 
 // sessionIDPattern bounds the session id that reaches the Sprites API. Ids
 // observed in practice are small integers; this is deliberately wider but
@@ -107,7 +156,36 @@ func (a *App) handleConsole(w http.ResponseWriter, r *http.Request) {
 		view.Error = "Unable to list sessions on this sprite. It may be waking up — reload to try again."
 	}
 	view.Sessions = sessions
+	view.SessionsJSON = encodeSessions(sessions)
 	a.render(w, r, "console", http.StatusOK, view)
+}
+
+// handleConsoleSessions is the JSON session list behind the tab strip. It is
+// opened by JavaScript, so every rejection is a status code rather than a
+// page or a redirect.
+func (a *App) handleConsoleSessions(w http.ResponseWriter, r *http.Request) {
+	if !a.cfg.IsBaseHost(r.Host) {
+		a.handleProxy(w, r)
+		return
+	}
+	_, entry, ok := a.consoleAccess(w, r, false)
+	if !ok {
+		return
+	}
+	if !a.consoleEnabled() {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "console is not configured"})
+		return
+	}
+	sprite := a.spriteName(entry)
+	sessions, err := a.console.ListSessions(r.Context(), sprite)
+	if err != nil {
+		// A cold sprite can fail this; the browser retries rather than the
+		// page becoming an error.
+		a.logger.Warn("console session list failed", "app", entry.Name, "sprite", sprite, "err", err)
+		writeJSON(w, http.StatusBadGateway, map[string]string{"error": "unable to list sessions"})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"sessions": sessionsJSON(sessions)})
 }
 
 func (a *App) consoleViewFor(r *http.Request, session *auth.Session, entry *registry.App) *consoleView {
@@ -116,12 +194,16 @@ func (a *App) consoleViewFor(r *http.Request, session *auth.Session, entry *regi
 		current = "/dashboard"
 	}
 	view := &consoleView{
-		Page:        a.page(r, session, "Console — "+entry.Name, current),
-		App:         entry,
-		Sprite:      a.spriteName(entry),
-		WSPath:      "/console/" + entry.Name + "/ws",
-		Shell:       a.cfg.ConsoleShell,
-		IdleMinutes: int(a.cfg.ConsoleIdleTimeout.Minutes()),
+		Page:   a.page(r, session, "Console — "+entry.Name, current),
+		App:    entry,
+		Sprite: a.spriteName(entry),
+		WSPath: "/console/" + entry.Name + "/ws",
+		// Populated for every state, so the page always carries a parseable
+		// array and the endpoint the strip refreshes from.
+		SessionsJSON: "[]",
+		SessionsPath: "/console/" + entry.Name + "/sessions",
+		Shell:        a.cfg.ConsoleShell,
+		IdleMinutes:  int(a.cfg.ConsoleIdleTimeout.Minutes()),
 	}
 	// xterm.js builds the terminal out of a generated stylesheet plus inline
 	// style attributes on every row. Under the site-wide style-src both are
@@ -263,15 +345,23 @@ func (a *App) handleConsoleKill(w http.ResponseWriter, r *http.Request) {
 	}
 	a.logger.Info("console session killed", "app", entry.Name, "sprite", sprite, "user", session.Email, "session", id)
 
-	if web.IsHTMX(r) {
-		view := a.consoleViewFor(r, session, entry)
+	// The tab strip asks for JSON and redraws itself from the refreshed list;
+	// a plain form post falls back to a redirect.
+	if wantsJSON(r) {
 		sessions, err := a.console.ListSessions(r.Context(), sprite)
 		if err != nil {
+			// The kill succeeded, so this is not an error the caller should
+			// retry. Report that without a "sessions" key: an empty array here
+			// would claim the sprite has no sessions left and empty the tab
+			// strip, which is exactly what a cold sprite would trigger.
 			a.logger.Warn("console session list failed", "app", entry.Name, "err", err)
-			view.Error = "Session killed, but the list could not be reloaded."
+			writeJSON(w, http.StatusOK, map[string]any{
+				"killed": true,
+				"error":  "session killed, but the list could not be reloaded",
+			})
+			return
 		}
-		view.Sessions = sessions
-		a.fragment(w, r, "console", "sessions", http.StatusOK, view)
+		writeJSON(w, http.StatusOK, map[string]any{"killed": true, "sessions": sessionsJSON(sessions)})
 		return
 	}
 	http.Redirect(w, r, "/console/"+entry.Name+"?ok=killed", http.StatusFound)

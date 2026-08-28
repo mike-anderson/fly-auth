@@ -2,49 +2,6 @@
 
 {{define "head"}}<link rel="stylesheet" href="/static/xterm.css">{{end}}
 
-{{/* sessions is swapped in place by the kill htmx form and re-rendered after
-     a session list refresh; its id and this template's name are load-bearing
-     (console.js scans data-session, and the kill form's target is #sessions). */}}
-{{define "sessions"}}<div id="sessions" class="flex flex-col gap-3">
-{{if .Sessions}}
-{{range $i, $session := .Sessions}}
-<div class="flex flex-col gap-2.5 rounded-[18px] border border-base-300 bg-base-100 p-4" data-session="{{$session.ID}}">
-  <div class="flex flex-wrap items-center justify-between gap-2">
-    <span class="flex items-center gap-2.5 font-bold">
-      <span class="tile tile-xs {{template "key-hue" (mod $i 5)}}"><span class="glyph">{{$session.ID}}</span></span>
-      <code class="rounded-[7px] bg-code-bg px-2 py-0.5 font-mono text-[12.5px]">{{$session.Command}}</code>
-    </span>
-    {{if $session.Active}}
-    <span class="badge badge-soft rounded-[8px] text-[11px] font-extrabold">active</span>
-    {{else}}
-    <span class="badge badge-soft rounded-[8px] text-[11px] font-extrabold text-muted">idle</span>
-    {{end}}
-  </div>
-  <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-[12.5px] text-muted">
-    {{if $session.Workdir}}<span class="font-mono break-all">{{$session.Workdir}}</span>{{end}}
-    <span>started <time datetime="{{$session.Created.Format "2006-01-02T15:04:05Z07:00"}}" data-relative="{{$session.Created.Format "2006-01-02T15:04:05Z07:00"}}">{{$session.Created.Format "Jan 2, 15:04"}}</time></span>
-  </div>
-  <div class="flex items-center gap-2">
-    <button type="button" class="btn btn-sm" x-on:click="attach" data-session="{{$session.ID}}">Attach</button>
-    <form method="post" action="/console/{{$.App.Name}}/sessions/{{$session.ID}}/kill"
-          hx-post="/console/{{$.App.Name}}/sessions/{{$session.ID}}/kill" hx-target="#sessions" hx-swap="outerHTML"
-          hx-confirm="Kill session {{$session.ID}}?">
-      <input type="hidden" name="csrf" value="{{$.CSRF}}">
-      <button type="submit" class="btn btn-sm btn-outline btn-error">Kill</button>
-    </form>
-  </div>
-</div>
-{{end}}
-{{else}}
-<div class="flex flex-col items-center gap-3 rounded-[18px] border-2 border-dashed border-border-strong p-9 text-center text-[13.5px] text-muted">
-  <span class="text-faint">{{template "icon-mascot"}}</span>No sessions on this sprite.</div>
-{{end}}
-</div>{{end}}
-
-{{/* key-hue cycles the row tile hue; every class is written out in full so
-     the tree-shaken CSS keeps it (see api_keys.html for the same pattern). */}}
-{{define "key-hue"}}{{if eq . 1}}hue-2{{else if eq . 2}}hue-3{{else if eq . 3}}hue-4{{else if eq . 4}}hue-5{{else}}hue-1{{end}}{{end}}
-
 {{define "content"}}
 {{if .IsAdmin}}
 <a class="flex w-fit items-center gap-1.5 text-[13px] font-bold text-muted hover:text-base-content" href="/dashboard">{{template "icon-back"}}Sprite apps</a>
@@ -67,7 +24,7 @@
 </div>
 {{end}}
 
-<div class="flex flex-col gap-4" x-data="consoleTerm" data-ws-path="{{.WSPath}}" data-app="{{.App.Name}}" data-idle-minutes="{{.IdleMinutes}}">
+<div class="flex flex-col gap-4" x-data="consoleTerm" data-ws-path="{{.WSPath}}" data-app="{{.App.Name}}" data-idle-minutes="{{.IdleMinutes}}" data-sessions-path="{{.SessionsPath}}" data-sessions="{{.SessionsJSON}}" data-csrf="{{.CSRF}}">
   <div class="flex flex-wrap items-center justify-between gap-3 rounded-[18px] border border-base-300 bg-base-100 px-4 py-3">
     <div class="flex items-center gap-2.5 text-[13px] font-semibold">
       <span class="inline-block size-2.5 rounded-full" x-bind:class="dotClass"></span>
@@ -75,19 +32,23 @@
     </div>
     <div class="flex items-center gap-2">
       <button type="button" class="btn btn-sm" x-on:click="reconnect">Reconnect</button>
-      <button type="button" class="btn btn-sm" x-on:click="fresh">New session</button>
       <button type="button" class="btn btn-sm btn-ghost" x-on:click="clear">Clear</button>
     </div>
   </div>
 
-  <div class="w-full overflow-hidden rounded-[26px] border border-base-300 bg-[#232136] shadow-sm">
-    <div id="terminal" class="h-[calc(100dvh-360px)] max-h-[70vh] min-h-[360px] w-full p-3"></div>
+  {{/* Tab strip + terminal share one rounded/bordered shell so they read as a
+       single widget; console.js builds the tabs (session list is dynamic,
+       fetched live — see .SessionsJSON below) and clones the icon <template>s
+       for the × and + glyphs. */}}
+  <div class="w-full overflow-hidden rounded-[26px] border border-base-300 bg-base-100 shadow-sm">
+    <div id="console-tabs" class="flex flex-nowrap items-stretch gap-1 overflow-x-auto bg-base-200 px-2 pt-2"></div>
+    <div class="w-full bg-[#232136]">
+      <div id="terminal" class="h-[calc(100dvh-360px)] max-h-[70vh] min-h-[360px] w-full p-3"></div>
+    </div>
   </div>
 
-  <div>
-    <h2 class="font-display mb-3 text-base font-extrabold">Sessions</h2>
-    {{template "sessions" .}}
-  </div>
+  <template id="tab-icon-x">{{template "icon-x"}}</template>
+  <template id="tab-icon-plus">{{template "icon-plus"}}</template>
 </div>
 {{end}}
 {{end}}

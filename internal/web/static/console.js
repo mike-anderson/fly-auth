@@ -30,20 +30,104 @@
     return "console:" + app + ":session";
   }
 
+  // Tab strip classes — full strings, never assembled, so the tree-shaken
+  // Tailwind build (docs/UI_CLASSES.md) keeps them. The selected tab's
+  // colours are the exact duskfox panel/foreground literals from the
+  // terminal theme above, so the tab visually fuses with the panel below it.
+  var TAB_SELECTED =
+    "group relative flex shrink-0 cursor-pointer items-center gap-2 rounded-t-[10px] border border-b-0 border-base-300 bg-[#232136] px-3 py-2 text-[12.5px] font-semibold whitespace-nowrap text-[#e0def4] select-none";
+  var TAB_LIVE =
+    "group relative flex shrink-0 cursor-pointer items-center gap-2 rounded-t-[10px] border border-b-0 border-transparent px-3 py-2 text-[12.5px] font-semibold whitespace-nowrap text-base-content hover:bg-base-300/50 select-none";
+  var TAB_IDLE =
+    "group relative flex shrink-0 cursor-pointer items-center gap-2 rounded-t-[10px] border border-b-0 border-transparent px-3 py-2 text-[12.5px] font-semibold whitespace-nowrap text-faint hover:bg-base-300/40 select-none";
+  var TAB_LABEL = "max-w-[10rem] truncate";
+  var TAB_HINT = "font-mono text-[10.5px] opacity-60";
+  var TAB_KILL =
+    "flex size-4 shrink-0 items-center justify-center rounded-full text-inherit opacity-60 hover:bg-error-bg hover:text-error-text hover:opacity-100";
+  var TAB_NEW =
+    "flex shrink-0 items-center justify-center gap-1 self-center rounded-[10px] px-2.5 py-[7px] text-muted hover:bg-base-300/50 hover:text-base-content";
+
+  // basename mirrors POSIX basename: trailing slashes stripped, last
+  // remaining path segment returned ("" for "/" or "").
+  function basename(path) {
+    if (!path) return "";
+    var trimmed = path.replace(/\/+$/, "");
+    if (!trimmed) return "";
+    var at = trimmed.lastIndexOf("/");
+    return at === -1 ? trimmed : trimmed.slice(at + 1);
+  }
+
+  // isHomeDir matches "~" or a path ending in /home/<something> with nothing
+  // after it (i.e. the workdir IS a user's home, not a subdirectory of one).
+  function isHomeDir(path) {
+    return path === "~" || /\/home\/[^/]+$/.test(path);
+  }
+
+  // sessionLabel implements the label rule from the console tabs contract:
+  // connected-session live title (text after the last ": ") wins over the
+  // static workdir; then home/root/basename/command/"shell" in that order.
+  function sessionLabel(path, command) {
+    if (!path) return basename(command) || "shell";
+    if (path === "/") return "/";
+    if (isHomeDir(path)) return "~";
+    return basename(path) || "shell";
+  }
+
+  // sortSessions returns a copy ordered by session id: numerically when the
+  // ids are numbers (they are small integers today) and lexicographically
+  // otherwise, so an unexpected id shape still gets a stable position rather
+  // than jumping around. Returns a new array — the caller's order is left
+  // alone, since only the tab strip cares about this.
+  function sortSessions(sessions) {
+    return sessions.slice().sort(function (a, b) {
+      var na = parseInt(a.id, 10);
+      var nb = parseInt(b.id, 10);
+      var aNum = !isNaN(na) && String(na) === String(a.id);
+      var bNum = !isNaN(nb) && String(nb) === String(b.id);
+      if (aNum && bNum) return na - nb;
+      if (aNum) return -1;
+      if (bNum) return 1;
+      return String(a.id) < String(b.id) ? -1 : String(a.id) > String(b.id) ? 1 : 0;
+    });
+  }
+
+  function cloneIcon(templateId) {
+    var tpl = document.getElementById(templateId);
+    var node = tpl && tpl.content && tpl.content.firstElementChild;
+    return node ? node.cloneNode(true) : null;
+  }
+
   function consoleTerm() {
     return {
       status: "connecting",
       exitCode: null,
       errorText: "",
       sessionID: "",
+      sessions: [],
+      liveTitle: "",
 
       init: function () {
         var root = this.$el;
         this.wsPath = root.dataset.wsPath || "";
         this.app = root.dataset.app || "";
         this.idleMinutes = parseInt(root.dataset.idleMinutes, 10) || 0;
+        this.sessionsPath = root.dataset.sessionsPath || "";
+        this.csrf = root.dataset.csrf || "";
+        this.tabsEl = document.getElementById("console-tabs");
         this.termEl = document.getElementById("terminal");
         this.ws = null;
+
+        try {
+          this.sessions = JSON.parse(root.dataset.sessions || "[]") || [];
+        } catch (e) {
+          this.sessions = [];
+        }
+        this.renderTabs();
+
+        var self = this;
+        document.addEventListener("visibilitychange", function () {
+          if (document.visibilityState === "visible") self.fetchSessions();
+        });
 
         if (!this.termEl || typeof window.Terminal !== "function") return;
 
@@ -91,8 +175,11 @@
 
         this.term.onData(this.onData.bind(this));
         this.term.onResize(this.onResize.bind(this));
+        this.term.onTitleChange(function (title) {
+          self.liveTitle = title || "";
+          self.renderTabs();
+        });
 
-        var self = this;
         var resizeTimer = null;
         window.addEventListener("resize", function () {
           clearTimeout(resizeTimer);
@@ -113,7 +200,7 @@
         }
         // Only auto-attach to a session id that is actually still listed;
         // dead sessions (exit, kill, cold pause) simply stop appearing.
-        if (stored && root.querySelector('#sessions [data-session="' + cssEscape(stored) + '"]')) {
+        if (stored && sessionExists(this.sessions, stored)) {
           this.connect(stored);
         } else {
           this.connect("");
@@ -232,13 +319,17 @@
         }
         switch (msg.type) {
           case "session_info":
+            this.liveTitle = "";
             this.storeSession(String(msg.session_id || ""));
             this.setStatus("connected");
+            this.renderTabs();
+            this.fetchSessions();
             break;
           case "exit":
             this.exitCode = typeof msg.exit_code === "number" ? msg.exit_code : null;
             this.setStatus("exited");
             this.storeSession("");
+            this.renderTabs();
             break;
           case "error":
             this.errorText = msg.error || "";
@@ -246,6 +337,7 @@
             break;
           case "detached":
             this.setStatus("detached");
+            this.renderTabs();
             break;
           default:
             break; // forward-compatible: unknown text frames are ignored
@@ -290,20 +382,163 @@
         if (this.term) this.term.clear();
       },
 
-      // attach reads data-session off the clicked button, per session row.
-      attach: function (event) {
-        var el = event && event.target ? event.target.closest("[data-session]") : null;
-        var id = el ? el.getAttribute("data-session") : "";
-        if (!id) return;
-        this.connect(id);
+      // fetchSessions refreshes the tab strip from the live session list. A
+      // failed request (cold sprite, transient 502/503) leaves whatever tabs
+      // are already rendered in place rather than blanking the strip.
+      fetchSessions: function () {
+        if (!this.sessionsPath) return;
+        var self = this;
+        fetch(this.sessionsPath, { credentials: "same-origin", headers: { Accept: "application/json" } })
+          .then(function (resp) {
+            if (!resp.ok) throw new Error("bad status");
+            return resp.json();
+          })
+          .then(function (data) {
+            if (data && Array.isArray(data.sessions)) {
+              self.sessions = data.sessions;
+              self.renderTabs();
+            }
+          })
+          .catch(function () {
+            /* keep the existing tabs; nothing to resync with */
+          });
+      },
+
+      // killSession asks the gateway to kill a session, then reconciles the
+      // tab strip. The response normally carries the refreshed `sessions`
+      // list; if the kill succeeded but the sprite couldn't be relisted
+      // (no `sessions` key), drop the tab locally and try a plain refresh.
+      killSession: function (id) {
+        if (!window.confirm("Kill session " + id + "?")) return;
+        var self = this;
+        // Killing the attached session makes the sprite send an exit frame,
+        // which clears sessionID before the response lands. Remember here
+        // whether this was the live tab, so the switch below still happens.
+        var wasAttached = id === this.sessionID;
+        fetch(this.sessionsPath + "/" + encodeURIComponent(id) + "/kill", {
+          method: "POST",
+          credentials: "same-origin",
+          headers: {
+            Accept: "application/json",
+            "Content-Type": "application/x-www-form-urlencoded",
+          },
+          body: "csrf=" + encodeURIComponent(this.csrf),
+        })
+          .then(function (resp) {
+            return resp.json().catch(function () {
+              return {};
+            });
+          })
+          .then(function (data) {
+            if (data && Array.isArray(data.sessions)) {
+              self.sessions = data.sessions;
+            } else {
+              self.sessions = self.sessions.filter(function (s) {
+                return s.id !== id;
+              });
+              self.fetchSessions();
+            }
+            self.renderTabs();
+            if (wasAttached) {
+              // Follow the visible order, so killing a tab lands on the one
+              // the user sees next rather than whichever the API listed first.
+              var next = sortSessions(self.sessions)[0];
+              self.connect(next ? next.id : "");
+            }
+          })
+          .catch(function () {
+            self.sessions = self.sessions.filter(function (s) {
+              return s.id !== id;
+            });
+            self.renderTabs();
+            if (wasAttached) {
+              // Follow the visible order, so killing a tab lands on the one
+              // the user sees next rather than whichever the API listed first.
+              var next = sortSessions(self.sessions)[0];
+              self.connect(next ? next.id : "");
+            }
+          });
+      },
+
+      // renderTabs rebuilds the tab strip from this.sessions, plus a
+      // trailing "+" tab. Built by hand (not Alpine x-for) since the CSP
+      // build's templating is too limited for per-tab click/kill handlers.
+      renderTabs: function () {
+        if (!this.tabsEl) return;
+        var self = this;
+        this.tabsEl.textContent = "";
+
+        // The API lists sessions by activity, so the order changes as you
+        // switch tabs. Sort by session id instead: ids only ever grow, so a
+        // tab keeps its position for as long as it exists.
+        sortSessions(this.sessions).forEach(function (session) {
+          var isSelected = session.id === self.sessionID;
+          var path = "";
+          if (isSelected && self.status === "connected" && self.liveTitle) {
+            var at = self.liveTitle.lastIndexOf(": ");
+            if (at !== -1) path = self.liveTitle.slice(at + 2);
+          }
+          if (!path) path = session.workdir || "";
+          var label = sessionLabel(path, session.command);
+
+          var tab = document.createElement("div");
+          tab.setAttribute("role", "tab");
+          tab.setAttribute("data-session-tab", session.id);
+          tab.className = isSelected ? TAB_SELECTED : session.active ? TAB_LIVE : TAB_IDLE;
+          tab.title =
+            "workdir: " + (session.workdir || "(unknown)") + "\ncommand: " + (session.command || "") + "\nsession: " + session.id;
+
+          var labelEl = document.createElement("span");
+          labelEl.className = TAB_LABEL;
+          labelEl.textContent = label;
+          tab.appendChild(labelEl);
+
+          var hintEl = document.createElement("span");
+          hintEl.className = TAB_HINT;
+          hintEl.textContent = "#" + session.id;
+          tab.appendChild(hintEl);
+
+          var killBtn = document.createElement("button");
+          killBtn.type = "button";
+          killBtn.className = TAB_KILL;
+          killBtn.setAttribute("aria-label", "Kill session " + session.id);
+          var killIcon = cloneIcon("tab-icon-x");
+          if (killIcon) killBtn.appendChild(killIcon);
+          killBtn.addEventListener("click", function (event) {
+            event.stopPropagation();
+            self.killSession(session.id);
+          });
+          tab.appendChild(killBtn);
+
+          tab.addEventListener("click", function () {
+            if (session.id !== self.sessionID) self.connect(session.id);
+          });
+
+          self.tabsEl.appendChild(tab);
+        });
+
+        var newTab = document.createElement("button");
+        newTab.type = "button";
+        newTab.className = TAB_NEW;
+        newTab.setAttribute("aria-label", "New session");
+        var plusIcon = cloneIcon("tab-icon-plus");
+        if (plusIcon) newTab.appendChild(plusIcon);
+        newTab.addEventListener("click", function () {
+          self.fresh();
+        });
+        this.tabsEl.appendChild(newTab);
       },
     };
   }
 
-  // cssEscape avoids pulling in CSS.escape polyfills; session ids are already
-  // constrained server-side to [A-Za-z0-9_-], so a light touch is enough.
-  function cssEscape(value) {
-    return String(value).replace(/[^A-Za-z0-9_-]/g, "\\$&");
+  // sessionExists reports whether id is present in a parsed sessions array.
+  function sessionExists(sessions, id) {
+    return (
+      Array.isArray(sessions) &&
+      sessions.some(function (s) {
+        return s && s.id === id;
+      })
+    );
   }
 
   document.addEventListener("alpine:init", function () {

@@ -61,14 +61,20 @@ type apiKeysView struct {
 // Sprites API token: the page renders an explanation instead of a terminal.
 type consoleView struct {
 	web.Page
-	App         *registry.App
-	Sprite      string
-	Sessions    []console.Session
-	WSPath      string
-	Shell       string
-	IdleMinutes int
-	Disabled    bool
-	Error       string
+	App      *registry.App
+	Sprite   string
+	Sessions []console.Session
+	// SessionsJSON is the same list as a JSON array, embedded in the page so
+	// the tab strip renders without a first round trip. It lands in an HTML
+	// attribute, so html/template escapes it: a plain string is correct here.
+	SessionsJSON string
+	// SessionsPath is the endpoint the strip refreshes itself from.
+	SessionsPath string
+	WSPath       string
+	Shell        string
+	IdleMinutes  int
+	Disabled     bool
+	Error        string
 }
 
 type errorView struct {
@@ -84,7 +90,7 @@ var pageViews = map[string]func() web.View{
 	"app_form":  func() web.View { return &appFormView{App: &registry.App{}} },
 	"account":   func() web.View { return &accountView{} },
 	"api_keys":  func() web.View { return &apiKeysView{} },
-	"console":   func() web.View { return &consoleView{App: &registry.App{}} },
+	"console":   func() web.View { return &consoleView{App: &registry.App{}, SessionsJSON: "[]"} },
 	"error":     func() web.View { return &errorView{} },
 }
 
