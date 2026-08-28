@@ -171,6 +171,7 @@ func (a *App) handleAppSave(w http.ResponseWriter, r *http.Request, editing bool
 		Name:          name,
 		UpstreamURL:   strings.TrimSpace(r.PostFormValue("upstream_url")),
 		AllowedEmails: registry.NormalizeEmails(strings.Split(r.PostFormValue("allowed_emails"), ",")),
+		ConsoleEmails: registry.NormalizeEmails(strings.Split(r.PostFormValue("console_emails"), ",")),
 	}
 	if (entry.UpstreamURL == "" || strings.Contains(entry.UpstreamURL, "<name>")) && a.cfg.SpriteOrgID != "" {
 		entry.UpstreamURL = fmt.Sprintf("https://%s-%s.sprites.app", entry.Name, a.cfg.SpriteOrgID)
@@ -186,6 +187,12 @@ func (a *App) handleAppSave(w http.ResponseWriter, r *http.Request, editing bool
 	}
 	if len(entry.AllowedEmails) == 0 {
 		a.renderAppForm(w, r, session, formTitle(editing, name), entry, editing, "at least one allowed email is required")
+		return
+	}
+	// Console access is a superset of app access, so it is validated against
+	// the allowlist that was just accepted. An empty console list is fine.
+	if err := registry.ValidateConsoleEmails(entry.ConsoleEmails, entry.AllowedEmails); err != nil {
+		a.renderAppForm(w, r, session, formTitle(editing, name), entry, editing, err.Error())
 		return
 	}
 	if err := a.registry.Upsert(r.Context(), entry); err != nil {
@@ -220,6 +227,34 @@ func (a *App) permittedApps(r *http.Request, email string) ([]registry.App, erro
 		}
 	}
 	return permitted, nil
+}
+
+// consoleApps returns the apps on which the caller may open a terminal:
+// everything for an admin, otherwise the apps whose console list names them.
+func (a *App) consoleApps(r *http.Request, email string) ([]registry.App, error) {
+	apps, err := a.registry.List(r.Context())
+	if err != nil {
+		return nil, err
+	}
+	if a.isAdmin(email) {
+		return apps, nil
+	}
+	permitted := []registry.App{}
+	for _, entry := range apps {
+		if entry.AllowsConsole(email) {
+			permitted = append(permitted, entry)
+		}
+	}
+	return permitted, nil
+}
+
+// canConsole reports whether the email may open a terminal on one app. It is
+// deliberately separate from HTTP access: proxying never consults it.
+func (a *App) canConsole(entry *registry.App, email string) bool {
+	if a.isAdmin(email) {
+		return true
+	}
+	return entry != nil && entry.AllowsConsole(email)
 }
 
 func (a *App) handleAPIKeys(w http.ResponseWriter, r *http.Request) {

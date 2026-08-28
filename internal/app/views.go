@@ -5,6 +5,7 @@ import (
 
 	"fly-auth/internal/apikey"
 	"fly-auth/internal/auth"
+	"fly-auth/internal/console"
 	"fly-auth/internal/registry"
 	"fly-auth/internal/web"
 )
@@ -56,6 +57,20 @@ type apiKeysView struct {
 	Error  string
 }
 
+// consoleView drives the terminal page. Disabled marks a gateway with no
+// Sprites API token: the page renders an explanation instead of a terminal.
+type consoleView struct {
+	web.Page
+	App         *registry.App
+	Sprite      string
+	Sessions    []console.Session
+	WSPath      string
+	Shell       string
+	IdleMinutes int
+	Disabled    bool
+	Error       string
+}
+
 type errorView struct {
 	web.Page
 	Status  int
@@ -69,6 +84,7 @@ var pageViews = map[string]func() web.View{
 	"app_form":  func() web.View { return &appFormView{App: &registry.App{}} },
 	"account":   func() web.View { return &accountView{} },
 	"api_keys":  func() web.View { return &apiKeysView{} },
+	"console":   func() web.View { return &consoleView{App: &registry.App{}} },
 	"error":     func() web.View { return &errorView{} },
 }
 
@@ -78,6 +94,7 @@ var flashCodes = map[string]web.Flash{
 	"saved":   {Kind: "success", Text: "App saved."},
 	"deleted": {Kind: "success", Text: "App deleted."},
 	"revoked": {Kind: "success", Text: "API key revoked."},
+	"killed":  {Kind: "success", Text: "Session killed."},
 }
 
 func flashFrom(r *http.Request) *web.Flash {

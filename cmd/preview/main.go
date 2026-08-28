@@ -26,6 +26,7 @@ import (
 	"fly-auth/internal/app"
 	"fly-auth/internal/auth"
 	"fly-auth/internal/config"
+	"fly-auth/internal/console"
 	"fly-auth/internal/registry"
 )
 
@@ -41,7 +42,7 @@ func main() {
 	store := seedRegistry()
 	keys := seedKeys()
 
-	handler := autoSignIn(cfg, app.New(cfg, stubVerifier{}, store, keys))
+	handler := autoSignIn(cfg, app.New(cfg, stubVerifier{}, store, keys, console.NewFakeClient()))
 	server := &http.Server{
 		Addr:              ":" + cfg.Port,
 		Handler:           handler,
@@ -84,6 +85,10 @@ func previewConfig() *config.Config {
 		SpriteToken:         "preview-sprite-token",
 		SpriteDomain:        "sprites.local",
 		SpriteOrgID:         "4kd91",
+		SpritesAPIURL:       mustURL("https://api.sprites.dev"),
+		SpritesAPIToken:     "preview-sprites-api-token",
+		ConsoleIdleTimeout:  30 * time.Minute,
+		ConsoleShell:        "bash",
 		DatabaseURL:         "",
 		AuthBaseURL:         mustURL("https://ep-long-base-axn5lgsi.neonauth.c-4.us-east-2.aws.neon.tech/neondb/auth"),
 		AuthJWKSURL:         mustURL("https://ep-long-base-axn5lgsi.neonauth.c-4.us-east-2.aws.neon.tech/neondb/auth/.well-known/jwks.json"),
@@ -200,6 +205,7 @@ func seedRegistry() *memStore {
 			Name:          "sandbox",
 			UpstreamURL:   "https://sandbox-4kd91.sprites.app",
 			AllowedEmails: registry.NormalizeEmails([]string{previewEmail, "team@andersonapps.ca"}),
+			ConsoleEmails: registry.NormalizeEmails([]string{previewEmail, "team@andersonapps.ca"}),
 			CreatedAt:     now.Add(-30 * 24 * time.Hour),
 			UpdatedAt:     now.Add(-2 * 24 * time.Hour),
 		},
@@ -214,6 +220,7 @@ func seedRegistry() *memStore {
 			Name:          "workbench",
 			UpstreamURL:   "https://workbench-2plq7.sprites.app",
 			AllowedEmails: registry.NormalizeEmails([]string{previewEmail, "guest@andersonapps.ca"}),
+			ConsoleEmails: registry.NormalizeEmails([]string{"guest@andersonapps.ca"}),
 			CreatedAt:     now.Add(-5 * 24 * time.Hour),
 			UpdatedAt:     now.Add(-1 * time.Hour),
 		},

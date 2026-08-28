@@ -37,7 +37,7 @@ func TestEveryPageRendersWithZeroValueView(t *testing.T) {
 
 func TestRenderSetsHeadersBeforeStatus(t *testing.T) {
 	cfg := baseConfig(t)
-	server := New(cfg, stubVerifier{}, newMemStore(), newMemKeyStore())
+	server := New(cfg, stubVerifier{}, newMemStore(), newMemKeyStore(), nil)
 	cookie := sessionCookie(t, cfg, "allowed@example.com")
 	a := &App{cfg: cfg}
 
@@ -74,7 +74,7 @@ func TestRenderSetsHeadersBeforeStatus(t *testing.T) {
 
 func TestDashboardErrorsAreHTML(t *testing.T) {
 	cfg := baseConfig(t)
-	server := New(cfg, stubVerifier{}, newMemStore(), newMemKeyStore())
+	server := New(cfg, stubVerifier{}, newMemStore(), newMemKeyStore(), nil)
 
 	req := httptest.NewRequest("GET", "https://sprites.example.com/dashboard", nil)
 	req.AddCookie(sessionCookie(t, cfg, "blocked@example.com"))
@@ -94,7 +94,7 @@ func TestDashboardErrorsAreHTML(t *testing.T) {
 
 func TestStaticAssetsServed(t *testing.T) {
 	cfg := baseConfig(t)
-	server := New(cfg, stubVerifier{}, newMemStore(), newMemKeyStore())
+	server := New(cfg, stubVerifier{}, newMemStore(), newMemKeyStore(), nil)
 
 	req := httptest.NewRequest("GET", "https://sprites.example.com/static/app.css", nil)
 	rec := httptest.NewRecorder()
@@ -116,7 +116,7 @@ func TestAppDeleteViaHTMXReturnsFragment(t *testing.T) {
 	store := newMemStore()
 	registerApp(t, store, "igor", "https://igor-org.sprites.app", "friend@example.com")
 	registerApp(t, store, "keeper", "https://keeper-org.sprites.app", "friend@example.com")
-	server := New(cfg, stubVerifier{}, store, newMemKeyStore())
+	server := New(cfg, stubVerifier{}, store, newMemKeyStore(), nil)
 
 	cookie := sessionCookie(t, cfg, "allowed@example.com")
 	a := &App{cfg: cfg}
@@ -159,7 +159,7 @@ func TestAPIKeyRevokeViaHTMXReturnsFragment(t *testing.T) {
 	for keyID := range keys.keys {
 		id = keyID
 	}
-	server := New(cfg, stubVerifier{}, store, keys)
+	server := New(cfg, stubVerifier{}, store, keys, nil)
 
 	cookie := sessionCookie(t, cfg, "owner@example.com")
 	a := &App{cfg: cfg}
@@ -196,7 +196,7 @@ func TestAppFormSuggestsKnownEmails(t *testing.T) {
 	store := newMemStore()
 	registerApp(t, store, "igor", "https://igor-org.sprites.app", "zoe@example.com", "friend@example.com")
 	registerApp(t, store, "keeper", "https://keeper-org.sprites.app", "friend@example.com")
-	server := New(cfg, stubVerifier{}, store, newMemKeyStore())
+	server := New(cfg, stubVerifier{}, store, newMemKeyStore(), nil)
 
 	req := httptest.NewRequest("GET", "https://sprites.example.com/dashboard/apps/igor/edit", nil)
 	req.AddCookie(sessionCookie(t, cfg, "allowed@example.com"))
@@ -226,7 +226,7 @@ func TestDashboardRowsCycleTileHues(t *testing.T) {
 	for _, name := range []string{"aa", "bb", "cc", "dd", "ee", "ff"} {
 		registerApp(t, store, name, "https://"+name+"-org.sprites.app", "friend@example.com")
 	}
-	server := New(cfg, stubVerifier{}, store, newMemKeyStore())
+	server := New(cfg, stubVerifier{}, store, newMemKeyStore(), nil)
 
 	req := httptest.NewRequest("GET", "https://sprites.example.com/dashboard", nil)
 	req.AddCookie(sessionCookie(t, cfg, "allowed@example.com"))
@@ -252,7 +252,7 @@ func TestDashboardRowsCycleTileHues(t *testing.T) {
 // is the copy of account.js the static handler serves.
 func TestAccountPageRendersProfileCard(t *testing.T) {
 	cfg := baseConfig(t)
-	server := New(cfg, stubVerifier{}, newMemStore(), newMemKeyStore())
+	server := New(cfg, stubVerifier{}, newMemStore(), newMemKeyStore(), nil)
 
 	req := httptest.NewRequest("GET", "https://sprites.example.com/account", nil)
 	req.AddCookie(sessionCookie(t, cfg, "member@example.com"))
@@ -269,7 +269,7 @@ func TestAccountPageRendersProfileCard(t *testing.T) {
 
 func TestAPIKeysPageScriptIsServed(t *testing.T) {
 	cfg := baseConfig(t)
-	server := New(cfg, stubVerifier{}, newMemStore(), newMemKeyStore())
+	server := New(cfg, stubVerifier{}, newMemStore(), newMemKeyStore(), nil)
 
 	req := httptest.NewRequest("GET", "https://sprites.example.com/static/api_keys.js", nil)
 	rec := httptest.NewRecorder()
@@ -286,7 +286,7 @@ func TestAPIKeysPageScriptIsServed(t *testing.T) {
 // htmx must never be handed a login page to swap into a table.
 func TestHTMXUnauthenticatedGetsHXRedirect(t *testing.T) {
 	cfg := baseConfig(t)
-	server := New(cfg, stubVerifier{}, newMemStore(), newMemKeyStore())
+	server := New(cfg, stubVerifier{}, newMemStore(), newMemKeyStore(), nil)
 
 	req := httptest.NewRequest("GET", "https://sprites.example.com/dashboard", nil)
 	req.Header.Set("HX-Request", "true")

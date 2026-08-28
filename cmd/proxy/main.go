@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log"
+	"log/slog"
 	"net/http"
 	"os"
 	"os/signal"
@@ -14,6 +15,7 @@ import (
 	"fly-auth/internal/app"
 	"fly-auth/internal/auth"
 	"fly-auth/internal/config"
+	"fly-auth/internal/console"
 	"fly-auth/internal/registry"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -47,9 +49,19 @@ func main() {
 		log.Fatalf("api key store error: %v", err)
 	}
 
+	// The browser console is optional: without a Sprites API token the client
+	// stays nil and every /console route reports 503.
+	var consoleClient console.Client
+	if cfg.SpritesAPIToken != "" {
+		consoleClient = console.NewHTTPClient(cfg.SpritesAPIURL, cfg.SpritesAPIToken, slog.Default())
+	} else {
+		log.Printf("console disabled: SPRITES_API_TOKEN is not set")
+	}
+
 	handler := app.New(cfg, verifier,
 		registry.NewCachedStore(store, 30*time.Second),
 		apikey.NewCachedStore(keyStore, 5*time.Minute),
+		consoleClient,
 	)
 	server := &http.Server{
 		Addr:              ":" + cfg.Port,

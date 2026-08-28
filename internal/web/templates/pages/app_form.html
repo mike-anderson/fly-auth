@@ -60,6 +60,39 @@
     </div>
   </div>
 
+  <div class="flex flex-col gap-5 rounded-3xl border border-base-300 bg-base-100 p-[26px]" x-data="allowedEmails">
+    <div>
+      <h2 class="font-display text-base font-extrabold">Console access</h2>
+      <p class="mt-1.5 text-[12.5px] text-faint">People who can open a terminal on this sprite. Must already be an allowed email.</p>
+    </div>
+
+    <div class="flex flex-col gap-[7px]" data-plain>
+      <input class="input w-full border-border-strong" name="console_emails" value="{{join .App.ConsoleEmails ", "}}" list="email-suggestions" data-field>
+      <span class="text-xs text-faint">Comma-separated.</span>
+    </div>
+
+    <div class="flex flex-col gap-[18px]" data-editor hidden>
+      <div class="flex items-center gap-2.5">
+        <div class="relative flex-1">
+          <span class="tile hue-primary absolute top-1/2 left-1.5 z-10 size-[30px] -translate-y-1/2 rounded-[11px]">{{template "icon-mail"}}</span>
+          <input class="input w-full border-border-strong pl-[50px]" type="email" placeholder="name@company.com"
+                 list="email-suggestions" autocomplete="off" data-entry x-on:keydown.enter.prevent="add">
+        </div>
+        <button class="btn btn-primary btn-chunky shrink-0" type="button" x-on:click="add">{{template "icon-plus"}}Add</button>
+      </div>
+      <div class="flex flex-col gap-2.5" data-list></div>
+      <div class="flex flex-col items-center gap-3 rounded-[18px] border-2 border-dashed border-border-strong p-9 text-center text-[13.5px] text-muted" data-empty hidden>
+        <span class="text-faint">{{template "icon-mascot"}}</span>No one added yet — start typing an email above.
+      </div>
+      <template data-chip>
+        <div class="flex items-center gap-3 rounded-[14px] bg-surface-2 px-4 py-3 text-sm font-semibold">
+          <span class="min-w-0 flex-1 break-all" data-chip-email></span>
+          <button class="tile tile-xs hue-error" type="button" aria-label="Remove" data-chip-remove>{{template "icon-x"}}</button>
+        </div>
+      </template>
+    </div>
+  </div>
+
   <button class="btn btn-primary btn-chunky self-start" type="submit">Save</button>
 </form>
 <datalist id="email-suggestions">{{range .Suggestions}}<option value="{{.}}"></option>{{end}}</datalist>

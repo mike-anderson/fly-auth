@@ -7,8 +7,8 @@ Use the canonical Agent Skills in `.agents/skills`, especially `private-sprite-g
 Security invariants:
 
 - Keep every Sprite URL in `sprite` auth mode; never make one public.
-- Never print, commit, or place `SPRITE_TOKEN`, `SESSION_SECRET`, or `DATABASE_URL` in command arguments.
-- Only inject the Sprite token into HTTPS `sprites.app` upstream requests.
+- Never print, commit, or place `SPRITE_TOKEN`, `SPRITES_API_TOKEN`, `SESSION_SECRET`, or `DATABASE_URL` in command arguments. `.env` values may contain spaces (Fly macaroons do); read them with grep/cut rather than sourcing the file.
+- Only inject the Sprite token into HTTPS `sprites.app` upstream requests. `SPRITES_API_TOKEN` (a different credential) goes only to `SPRITES_API_URL` (`https://api.sprites.dev`), server-side, from the console routes.
 - Strip browser cookies before proxying to a Sprite. Use `/api/auth/` only as the same-origin Neon Auth proxy.
 - Never use unverified JWT claims. Validate Neon EdDSA signatures, issuer, audience, expiration, subject, and email.
 - Keep `ALLOWED_EMAILS=mike@andersonapps.ca`; an empty allowlist is invalid for deployment. This list is the admin allowlist; per-app access is enforced from the registry.

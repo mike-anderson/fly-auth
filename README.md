@@ -61,6 +61,26 @@ A key is scoped to one `(user, app)` pair and is never more powerful than the us
 
 Keys authenticate app subdomains only. They do nothing on the dashboard, the account page, or `/api/auth/*`, and the header is stripped at the gateway so it never reaches a Sprite. An invalid key returns a JSON `401`, never an HTML login redirect.
 
+## Console
+
+Users with the **console** permission on an app can open an interactive shell on its sprite from the dashboard host at `/console/<app>` (the Apps table links each row there). Console access is a second per-app list, `console_emails`, edited on the same form as `allowed_emails`; it must be a subset of the allowed emails, and admins always have it. The permission gates only the console routes — proxying never consults it.
+
+The page is an [xterm.js](https://xtermjs.org) terminal. The browser opens a same-origin websocket to `/console/<app>/ws`, and the gateway bridges it to a TTY session on the sprite through the Sprites API (`wss://api.sprites.dev/v1/sprites/<sprite>/exec`). Binary frames are raw terminal bytes in both directions; text frames are JSON control messages (`resize`, `signal` from the browser; `session_info`, `exit`, `error`, `detached` to it). The browser never sees the API token, and the websocket route checks the `Origin` header because a websocket carries no CSRF token.
+
+Sessions live on the sprite, not in the gateway, which is what makes them survive both the browser and this gateway's scale-to-zero:
+
+| Event | Effect on the session |
+| --- | --- |
+| Browser tab closes or loses the connection | Session keeps running; it is listed on the page and can be attached again (scrollback replays) |
+| No keystrokes for `CONSOLE_IDLE_TIMEOUT` (default 30m) | The gateway detaches the browser (status "detached") so the sprite and the gateway machine can idle; the session survives |
+| Sprite warm-pauses (~30s idle) | Session survives; attaching wakes the sprite in well under a second |
+| Sprite cold-pauses | Processes restart fresh, so the session is gone; it simply stops appearing in the list |
+| `exit` in the shell, or **Kill** on the page | Session ends (kill sends `TERM`, then `KILL` after 2s) |
+
+The session list on the page is always fetched live from the Sprites API, so it is the source of truth; the gateway stores nothing. The findings behind these rules are in `docs/CONSOLE_SPIKE.md`, and the wire protocol in `docs/CONSOLE_PROTOCOL.md`.
+
+**Two credentials.** `SPRITE_TOKEN` is a Fly macaroon that only the sprites' own `*.sprites.app` URLs accept; `api.sprites.dev` rejects it. The console needs `SPRITES_API_TOKEN`, a Sprites org token, minted from the macaroon with `POST https://api.sprites.dev/v1/organizations/<org>/tokens` (`Authorization: FlyV1 <macaroon>`). Without `SPRITES_API_TOKEN` the console routes answer `503` and everything else works as before.
+
 ## Resources
 
 | Resource | Value |
@@ -100,6 +120,7 @@ Wildcard certificates use the DNS-01 challenge; add the `_acme-challenge` CNAME 
 - `internal/app` - login pages, callback flow, auth gate, admin dashboard, API key page, and reverse proxy
 - `internal/auth` - signed proxy sessions and JWKS-backed JWT validation
 - `internal/config` - environment parsing, sprite-domain host matching, upstream constraints
+- `internal/console` - Sprites API client (sessions, exec websocket, kill) and the browser↔sprite bridge
 - `internal/proxy` - spoofable-header stripping
 - `internal/registry` - app registry: Postgres store, in-memory cache, name/upstream validation
 - `internal/web` - embedded templates and static assets, plus the renderer (layout, nav, flash, CSP)
@@ -225,7 +246,10 @@ air builds into `tmp/`, which is gitignored.
 - `NEON_AUTH_BASE_URL`
 - `NEON_AUTH_JWKS_URL`
 - `ALLOWED_EMAILS` - admin allowlist; must be `mike@andersonapps.ca` for this deployment
-- `SPRITE_TOKEN` - Sprites org token, stored only as a Fly secret
+- `SPRITE_TOKEN` - Fly macaroon accepted by `*.sprites.app` upstreams, stored only as a Fly secret
+- `SPRITES_API_TOKEN` - optional Sprites org token for `api.sprites.dev`; enables the console (see "Console")
+- `SPRITES_API_URL` - optional, default `https://api.sprites.dev`
+- `CONSOLE_IDLE_TIMEOUT` - optional, default `30m`; `CONSOLE_SHELL` - optional, default `bash`
 
 Optional cookie, header, health, logging, and port settings are documented in `.env.example`.
 
@@ -260,7 +284,8 @@ The current Google provider uses Neon's shared development credentials, and tran
 - Never forward browser-supplied authorization or identity headers.
 - Never parse JWT claims without signature and claim validation.
 - Never deploy with an empty admin allowlist.
-- Never send the Sprite token to a non-`sprites.app` host.
+- Never send `SPRITE_TOKEN` to a non-`sprites.app` host, and never send `SPRITES_API_TOKEN` to any host but `SPRITES_API_URL`; neither token ever reaches a browser.
+- Console access is a subset of app access and is checked on every console route; websocket upgrades require a matching `Origin`.
 - Never put access tokens in URLs.
 - Registry upstreams must be HTTPS `*.sprites.app` URLs; validation happens at registration.
 - Unregistered subdomains return `404`; apps with an empty allowlist deny everyone.

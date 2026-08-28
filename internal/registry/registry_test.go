@@ -51,6 +51,44 @@ func TestNormalizeEmails(t *testing.T) {
 	}
 }
 
+func TestAllowsConsoleIsCaseInsensitive(t *testing.T) {
+	entry := &App{ConsoleEmails: []string{"ops@example.com"}}
+	if !entry.AllowsConsole("OPS@Example.com") {
+		t.Fatal("expected case-insensitive console match")
+	}
+	if entry.AllowsConsole("other@example.com") {
+		t.Fatal("unexpected console access for unlisted email")
+	}
+	// Console access is independent of HTTP access, in both directions.
+	if entry.Allows("ops@example.com") {
+		t.Fatal("console list must not grant app access")
+	}
+	if (&App{AllowedEmails: []string{"user@example.com"}}).AllowsConsole("user@example.com") {
+		t.Fatal("allowlist must not imply console access")
+	}
+}
+
+func TestValidateConsoleEmailsRequiresAppAccess(t *testing.T) {
+	allowed := []string{"a@example.com", "b@example.com"}
+	if err := ValidateConsoleEmails(nil, allowed); err != nil {
+		t.Fatalf("empty console list should be valid: %v", err)
+	}
+	if err := ValidateConsoleEmails([]string{"b@example.com"}, allowed); err != nil {
+		t.Fatalf("subset should be valid: %v", err)
+	}
+	err := ValidateConsoleEmails([]string{"a@example.com", "c@example.com"}, allowed)
+	if err == nil {
+		t.Fatal("expected error for console email outside the allowlist")
+	}
+	if err.Error() != "console access requires app access: c@example.com" {
+		t.Fatalf("unexpected message %q", err.Error())
+	}
+	// Case and surrounding space must not smuggle an entry past the check.
+	if err := ValidateConsoleEmails([]string{" A@Example.com "}, allowed); err != nil {
+		t.Fatalf("normalized comparison expected: %v", err)
+	}
+}
+
 type countingStore struct {
 	inner *memStore
 	gets  int

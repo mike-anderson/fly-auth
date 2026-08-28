@@ -19,6 +19,7 @@ import (
 	"fly-auth/internal/apikey"
 	"fly-auth/internal/auth"
 	"fly-auth/internal/config"
+	"fly-auth/internal/console"
 	"fly-auth/internal/proxy"
 	"fly-auth/internal/registry"
 	"fly-auth/internal/web"
@@ -30,8 +31,11 @@ type App struct {
 	verifier auth.Verifier
 	registry registry.Store
 	keys     apikey.Store
-	views    *web.Views
-	logger   *slog.Logger
+	// console is the Sprites API client backing the browser terminal. It is
+	// nil when no API token is configured, which disables the feature.
+	console console.Client
+	views   *web.Views
+	logger  *slog.Logger
 }
 
 // headerAPIKey carries a gateway API key on requests from machine clients. It
@@ -41,12 +45,13 @@ const headerAPIKey = "X-API-Key"
 // authClientJS is the login page's module, served from the embedded tree.
 var authClientJS = must(fs.ReadFile(web.Static, "auth/client.js"))
 
-func New(cfg *config.Config, verifier auth.Verifier, store registry.Store, keys apikey.Store) http.Handler {
+func New(cfg *config.Config, verifier auth.Verifier, store registry.Store, keys apikey.Store, consoleClient console.Client) http.Handler {
 	app := &App{
 		cfg:      cfg,
 		verifier: verifier,
 		registry: store,
 		keys:     keys,
+		console:  consoleClient,
 		views:    views,
 		logger:   slog.Default(),
 	}
@@ -65,6 +70,9 @@ func New(cfg *config.Config, verifier auth.Verifier, store registry.Store, keys 
 	mux.HandleFunc("/account", app.handleAccount)
 	mux.HandleFunc("/account/keys", app.handleAPIKeys)
 	mux.HandleFunc("POST /account/keys/{id}/revoke", app.handleAPIKeyRevoke)
+	mux.HandleFunc("GET /console/{app}", app.handleConsole)
+	mux.HandleFunc("GET /console/{app}/ws", app.handleConsoleWS)
+	mux.HandleFunc("POST /console/{app}/sessions/{id}/kill", app.handleConsoleKill)
 	mux.HandleFunc("GET /static/", app.handleStatic)
 	mux.HandleFunc("/", app.handleRoot)
 	return mux
