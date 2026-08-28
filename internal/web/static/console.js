@@ -51,32 +51,33 @@
           cursorBlink: true,
           fontFamily: "ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace",
           fontSize: 13,
-          // A fixed dark palette (Night Owl), independent of the page's
-          // light/dark theme: the terminal panel is always dark, so its
-          // colours must read well on #0b0e14 in either mode. xterm paints
-          // its own canvas, so nothing here is affected by daisyUI theming.
+          // duskfox (nightfox.nvim), the full 16-colour ANSI palette. It is
+          // fixed, not derived from the page's light/dark theme: the terminal
+          // panel is always dark, so its colours must read on #232136 in
+          // either mode. Keep the panel's bg-[#232136] in console.html in
+          // sync with `background` below.
           theme: {
-            background: "#0b0e14",
-            foreground: "#d6deeb",
-            cursor: "#c792ea",
-            cursorAccent: "#0b0e14",
-            selectionBackground: "#1d3b53",
-            black: "#1d3b53",
-            red: "#ef5350",
-            green: "#22da6e",
-            yellow: "#c5e478",
-            blue: "#82aaff",
-            magenta: "#c792ea",
-            cyan: "#7fdbca",
-            white: "#d6deeb",
-            brightBlack: "#637777",
-            brightRed: "#ef5350",
-            brightGreen: "#22da6e",
-            brightYellow: "#ffeb95",
-            brightBlue: "#82aaff",
-            brightMagenta: "#c792ea",
-            brightCyan: "#7fdbca",
-            brightWhite: "#ffffff",
+            background: "#232136",
+            foreground: "#e0def4",
+            cursor: "#e0def4",
+            cursorAccent: "#232136",
+            selectionBackground: "#433c59",
+            black: "#393552",
+            red: "#eb6f92",
+            green: "#a3be8c",
+            yellow: "#f6c177",
+            blue: "#569fba",
+            magenta: "#c4a7e7",
+            cyan: "#9ccfd8",
+            white: "#e0def4",
+            brightBlack: "#47407d",
+            brightRed: "#f083a2",
+            brightGreen: "#b1d196",
+            brightYellow: "#f9cb8c",
+            brightBlue: "#65b1cd",
+            brightMagenta: "#ccb1ed",
+            brightCyan: "#a6dae3",
+            brightWhite: "#e2e0f7",
           },
         });
         this.fit = new window.FitAddon.FitAddon();
