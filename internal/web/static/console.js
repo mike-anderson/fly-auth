@@ -403,12 +403,25 @@
           });
       },
 
-      // killSession asks the gateway to kill a session, then reconciles the
-      // tab strip. The response normally carries the refreshed `sessions`
-      // list; if the kill succeeded but the sprite couldn't be relisted
-      // (no `sessions` key), drop the tab locally and try a plain refresh.
-      killSession: function (id) {
-        if (!window.confirm("Kill session " + id + "?")) return;
+      // killSession asks first, through the same modal the dashboard uses for
+      // destructive actions (app.js owns it; window.confirm is the fallback
+      // for a page without the layout dialog).
+      killSession: function (id, label) {
+        var self = this;
+        var question =
+          "Kill the " + (label ? "“" + label + "” " : "") + "session? Anything running in it stops.";
+        function run() {
+          self.performKill(id);
+        }
+        if (window.spritesConfirm && window.spritesConfirm(question, run)) return;
+        if (window.confirm(question)) run();
+      },
+
+      // performKill does the kill and reconciles the tab strip. The response
+      // normally carries the refreshed `sessions` list; if the kill succeeded
+      // but the sprite couldn't be relisted (no `sessions` key), drop the tab
+      // locally and try a plain refresh.
+      performKill: function (id) {
         var self = this;
         // Killing the attached session makes the sprite send an exit frame,
         // which clears sessionID before the response lands. Remember here
@@ -500,7 +513,7 @@
           if (killIcon) killBtn.appendChild(killIcon);
           killBtn.addEventListener("click", function (event) {
             event.stopPropagation();
-            self.killSession(session.id);
+            self.killSession(session.id, label);
           });
           tab.appendChild(killBtn);
 

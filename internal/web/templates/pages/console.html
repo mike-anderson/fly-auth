@@ -3,15 +3,38 @@
 {{define "head"}}<link rel="stylesheet" href="/static/xterm.css">{{end}}
 
 {{define "content"}}
-{{if .IsAdmin}}
-<a class="flex w-fit items-center gap-1.5 text-[13px] font-bold text-muted hover:text-base-content" href="/dashboard">{{template "icon-back"}}Sprite apps</a>
-{{end}}
-<div class="flex flex-wrap items-center gap-3">
-  <span class="tile tile-sm hue-primary">{{template "icon-console"}}</span>
-  <h1 class="font-display text-[21px] font-extrabold lg:text-[28px]">{{.App.Name}} console</h1>
+{{/* The terminal is the page, so the chrome above it is one breadcrumb line.
+     The sprite/shell/idle detail that used to sit here is the "Console"
+     crumb's tooltip. "Apps" is only a link for admins — the dashboard is
+     admin-only, and a console user would just get a 403. */}}
+<div class="flex flex-wrap items-center justify-between gap-3">
+  {{/* Each crumb carries the same glyph it has elsewhere: the nav's Apps
+       icon, the dashboard's lettered tile for the app, and the console
+       icon. .icon is 20px by default, which overpowers text-sm here. */}}
+  <div class="breadcrumbs py-0 text-sm [&_.icon]:size-4">
+    <ul>
+      <li>
+        {{if .IsAdmin}}
+        <a class="inline-flex items-center gap-1.5" href="/dashboard">{{template "icon-apps"}}Apps</a>
+        {{else}}
+        <span class="inline-flex items-center gap-1.5 text-muted">{{template "icon-apps"}}Apps</span>
+        {{end}}
+      </li>
+      <li>
+        <span class="inline-flex items-center gap-1.5 font-semibold">
+          <span class="tile tile-xs hue-primary"><span class="glyph uppercase">{{if .App.Name}}{{slice .App.Name 0 1}}{{end}}</span></span>
+          {{.App.Name}}
+        </span>
+      </li>
+      <li>
+        <span class="inline-flex items-center gap-1.5 font-semibold" title="sprite: {{.Sprite}} · shell: {{.Shell}} · detaches after {{.IdleMinutes}} minutes idle">
+          {{template "icon-console"}}Console
+        </span>
+      </li>
+    </ul>
+  </div>
   {{if .IsAdmin}}<span class="badge badge-soft rounded-[8px] text-[11px] font-extrabold uppercase">Admin</span>{{end}}
 </div>
-<p class="text-[13px] text-muted">Sprite <code>{{.Sprite}}</code> · shell <code class="rounded-[7px] bg-code-bg px-2 py-0.5 font-mono text-[12.5px]">{{.Shell}}</code> · detaches after {{.IdleMinutes}} minutes idle</p>
 
 {{if .Disabled}}
 <div role="alert" class="flex w-fit items-center gap-2.5 rounded-2xl border border-warn-border bg-warn-bg px-[18px] py-3 text-[13.5px] font-bold text-warn-text">
@@ -25,25 +48,23 @@
 {{end}}
 
 <div class="flex flex-col gap-4" x-data="consoleTerm" data-ws-path="{{.WSPath}}" data-app="{{.App.Name}}" data-idle-minutes="{{.IdleMinutes}}" data-sessions-path="{{.SessionsPath}}" data-sessions="{{.SessionsJSON}}" data-csrf="{{.CSRF}}">
-  <div class="flex flex-wrap items-center justify-between gap-3 rounded-[18px] border border-base-300 bg-base-100 px-4 py-3">
-    <div class="flex items-center gap-2.5 text-[13px] font-semibold">
-      <span class="inline-block size-2.5 rounded-full" x-bind:class="dotClass"></span>
-      <span x-text="statusLabel">connecting</span>
-    </div>
-    <div class="flex items-center gap-2">
-      <button type="button" class="btn btn-sm" x-on:click="reconnect">Reconnect</button>
-      <button type="button" class="btn btn-sm btn-ghost" x-on:click="clear">Clear</button>
-    </div>
-  </div>
-
   {{/* Tab strip + terminal share one rounded/bordered shell so they read as a
        single widget; console.js builds the tabs (session list is dynamic,
        fetched live — see .SessionsJSON below) and clones the icon <template>s
-       for the × and + glyphs. */}}
+       for the × and + glyphs. The connection state rides on the right of the
+       strip, and doubles as the reconnect control once a session detaches. */}}
   <div class="w-full overflow-hidden rounded-[26px] border border-base-300 bg-base-100 shadow-sm">
-    <div id="console-tabs" class="flex flex-nowrap items-stretch gap-1 overflow-x-auto bg-base-200 px-2 pt-2"></div>
+    <div class="flex items-end gap-2 bg-base-200 px-2 pt-2">
+      <div id="console-tabs" class="flex min-w-0 flex-1 flex-nowrap items-stretch gap-1 overflow-x-auto"></div>
+      <button type="button" title="Reconnect"
+              class="mb-2 flex shrink-0 cursor-pointer items-center gap-2 rounded-[10px] px-2 py-1 text-[12px] font-semibold text-muted hover:bg-base-300/60 hover:text-base-content"
+              x-on:click="reconnect">
+        <span class="inline-block size-2.5 rounded-full" x-bind:class="dotClass"></span>
+        <span x-text="statusLabel">connecting</span>
+      </button>
+    </div>
     <div class="w-full bg-[#232136]">
-      <div id="terminal" class="h-[calc(100dvh-360px)] max-h-[70vh] min-h-[360px] w-full p-3"></div>
+      <div id="terminal" class="h-[calc(100dvh-250px)] max-h-[70vh] min-h-[360px] w-full p-3"></div>
     </div>
   </div>
 

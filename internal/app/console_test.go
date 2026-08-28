@@ -109,8 +109,10 @@ func TestConsolePageAllowsAdmin(t *testing.T) {
 			t.Fatalf("console page missing %q", marker)
 		}
 	}
-	// The sprite name is the upstream label with the org suffix stripped.
-	if !strings.Contains(body, "<code>igor</code>") {
+	// The sprite name is the upstream label with the org suffix stripped. It
+	// lives in the breadcrumb's tooltip now that the page's chrome is one
+	// breadcrumb line, so assert on the resolved name rather than its markup.
+	if !strings.Contains(body, "sprite: igor ") {
 		t.Fatalf("expected the resolved sprite name in the page: %s", body)
 	}
 }
