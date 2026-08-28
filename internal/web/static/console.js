@@ -41,7 +41,6 @@
   var TAB_IDLE =
     "group relative flex shrink-0 cursor-pointer items-center gap-2 rounded-t-[10px] border border-b-0 border-transparent px-3 py-2 text-[12.5px] font-semibold whitespace-nowrap text-faint hover:bg-base-300/40 select-none";
   var TAB_LABEL = "max-w-[10rem] truncate";
-  var TAB_HINT = "font-mono text-[10.5px] opacity-60";
   var TAB_KILL =
     "flex size-4 shrink-0 items-center justify-center rounded-full text-inherit opacity-60 hover:bg-error-bg hover:text-error-text hover:opacity-100";
   var TAB_NEW =
@@ -492,11 +491,6 @@
           labelEl.className = TAB_LABEL;
           labelEl.textContent = label;
           tab.appendChild(labelEl);
-
-          var hintEl = document.createElement("span");
-          hintEl.className = TAB_HINT;
-          hintEl.textContent = "#" + session.id;
-          tab.appendChild(hintEl);
 
           var killBtn = document.createElement("button");
           killBtn.type = "button";
