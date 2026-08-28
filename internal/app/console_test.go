@@ -114,6 +114,42 @@ func TestConsolePageAllowsAdmin(t *testing.T) {
 	}
 }
 
+// xterm.js renders through a generated stylesheet and per-row inline style
+// attributes; under the site-wide style-src the browser drops both silently
+// and the terminal paints in the page's font and colour. The console page
+// therefore relaxes style-src only — script execution stays strict, and no
+// other page is affected.
+func TestConsolePageRelaxesStyleSrcOnly(t *testing.T) {
+	cfg := baseConfig(t)
+	cfg.SpriteOrgID = "blgdk"
+	server := New(cfg, stubVerifier{}, consoleStore(t), newMemKeyStore(), seededConsole())
+	cookie := sessionCookie(t, cfg, "allowed@example.com")
+
+	req := httptest.NewRequest("GET", "https://sprites.example.com/console/igor", nil)
+	req.AddCookie(cookie)
+	rec := httptest.NewRecorder()
+	server.ServeHTTP(rec, req)
+
+	csp := rec.Header().Get("Content-Security-Policy")
+	if !strings.Contains(csp, "style-src 'self' https://fonts.googleapis.com 'unsafe-inline'") {
+		t.Fatalf("console CSP must allow inline styles for xterm: %q", csp)
+	}
+	script := csp[strings.Index(csp, "script-src"):]
+	script = script[:strings.Index(script, ";")]
+	if strings.Contains(script, "unsafe-inline") || strings.Contains(script, "unsafe-eval") {
+		t.Fatalf("console CSP must not relax script execution: %q", script)
+	}
+
+	// The dashboard shares the layout but must keep the strict policy.
+	other := httptest.NewRequest("GET", "https://sprites.example.com/dashboard", nil)
+	other.AddCookie(cookie)
+	otherRec := httptest.NewRecorder()
+	server.ServeHTTP(otherRec, other)
+	if csp := otherRec.Header().Get("Content-Security-Policy"); strings.Contains(csp, "unsafe-inline") {
+		t.Fatalf("only the console page may allow inline styles: %q", csp)
+	}
+}
+
 func TestConsolePageAllowsConsoleUserAndRejectsPlainUser(t *testing.T) {
 	cfg := baseConfig(t)
 	server := New(cfg, stubVerifier{}, consoleStore(t), newMemKeyStore(), seededConsole())

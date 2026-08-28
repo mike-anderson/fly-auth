@@ -79,6 +79,8 @@ Sessions live on the sprite, not in the gateway, which is what makes them surviv
 
 The session list on the page is always fetched live from the Sprites API, so it is the source of truth; the gateway stores nothing. The findings behind these rules are in `docs/CONSOLE_SPIKE.md`, and the wire protocol in `docs/CONSOLE_PROTOCOL.md`.
 
+The console page is the one page that relaxes `style-src` with `'unsafe-inline'`: xterm.js renders the terminal through a stylesheet it generates at runtime plus inline `style` attributes on every row, and a strict `style-src` drops both without raising an error, leaving the terminal painted in the page's own font and text colour. The relaxation is scoped to `/console/<app>` via `Page.StyleSrc`; `script-src` stays strict there and on every other page.
+
 **Two credentials.** `SPRITE_TOKEN` is a Fly macaroon that only the sprites' own `*.sprites.app` URLs accept; `api.sprites.dev` rejects it. The console needs `SPRITES_API_TOKEN`, a Sprites org token, minted from the macaroon with `POST https://api.sprites.dev/v1/organizations/<org>/tokens` (`Authorization: FlyV1 <macaroon>`). Without `SPRITES_API_TOKEN` the console routes answer `503` and everything else works as before.
 
 ## Resources

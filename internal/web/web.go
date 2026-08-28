@@ -53,9 +53,13 @@ type Page struct {
 	Flash   *Flash
 	Nav     []NavItem // computed by Render from Views.Nav
 
-	// ScriptSrc and ConnectSrc add page-specific origins to the CSP.
+	// ScriptSrc, ConnectSrc, and StyleSrc add page-specific sources to the
+	// CSP. StyleSrc exists for the console: xterm.js renders a terminal with
+	// a generated stylesheet and per-row inline style attributes, both of
+	// which a strict style-src drops silently, leaving unreadable text.
 	ScriptSrc  []string
 	ConnectSrc []string
+	StyleSrc   []string
 }
 
 // View is anything the renderer can execute: embedding Page satisfies it.
@@ -106,10 +110,11 @@ func (p *Page) finish(items []NavItem) {
 func (p *Page) csp() string {
 	script := append([]string{"'self'", "https://cdn.jsdelivr.net"}, p.ScriptSrc...)
 	connect := append([]string{"'self'"}, p.ConnectSrc...)
+	style := append([]string{"'self'", "https://fonts.googleapis.com"}, p.StyleSrc...)
 	return strings.Join([]string{
 		"default-src 'self'",
 		"script-src " + strings.Join(script, " "),
-		"style-src 'self' https://fonts.googleapis.com",
+		"style-src " + strings.Join(style, " "),
 		"img-src 'self' data:",
 		"font-src 'self' https://fonts.gstatic.com",
 		"connect-src " + strings.Join(connect, " "),
