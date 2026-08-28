@@ -9,7 +9,7 @@
   <link rel="stylesheet" href="/static/app.css">
   <script src="/static/app.js"></script>
 </head>
-<body class="relative grid min-h-dvh place-items-center overflow-hidden p-4">
+<body class="relative h-dvh overflow-hidden">
   <div class="pointer-events-none absolute inset-0 overflow-hidden max-sm:hidden" aria-hidden="true">
     <svg class="absolute -top-40 -left-36 opacity-55" width="460" height="460" viewBox="0 0 420 420">
       <path class="fill-primary-soft" d="M210 20c80 0 160 60 170 150 8 76-52 150-140 170-90 20-190-30-210-120C10 130 60 40 150 22c20-4 40-2 60-2Z"></path>
@@ -23,103 +23,106 @@
     <svg class="invader absolute right-[230px] bottom-[60px] fill-primary-soft opacity-70 [--r:-5deg] [animation-delay:.3s]" viewBox="0 0 9 8" width="56" height="50" shape-rendering="crispEdges">{{template "invader-rects"}}</svg>
   </div>
 
-  <div class="relative w-full max-w-[440px] rounded-[30px] border border-base-300 bg-base-100 p-[42px_38px] shadow-[0_30px_70px_oklch(30%_0.05_292/0.12)] max-[480px]:p-[30px_22px]">
-    <div class="mb-[26px] flex items-center gap-3 text-primary">
-      <svg class="h-7 w-8 shrink-0" viewBox="0 0 9 8" fill="currentColor" shape-rendering="crispEdges" aria-hidden="true">{{template "invader-rects"}}</svg>
-      <span class="font-display text-[19px] leading-none font-extrabold tracking-[0.01em]">SPRITES</span>
-    </div>
-
-    <h1 class="font-display mb-[26px] text-[24px] font-extrabold">{{.Title}}</h1>
-    {{if .Login}}
-    <div id="main">
-      <div class="mb-6 flex flex-col gap-3">
-        <button id="google" type="button" class="btn btn-outline btn-block h-auto min-h-0 gap-2.5 rounded-2xl border-border-strong bg-base-100 py-[14px] text-[14.5px] font-bold hover:border-border-strong hover:bg-base-200 hover:text-base-content">
-          <svg class="size-[18px] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path stroke-linecap="round" d="M8 12h8M12 8v8"></path></svg>
-          Continue with Google
-        </button>
-        <button id="github" type="button" class="btn btn-outline btn-block h-auto min-h-0 gap-2.5 rounded-2xl border-border-strong bg-base-100 py-[14px] text-[14.5px] font-bold hover:border-border-strong hover:bg-base-200 hover:text-base-content">
-          <svg class="size-[18px] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="5"></rect><path stroke-linecap="round" d="M9 15c-2 .5-2-1-3-1"></path></svg>
-          Continue with GitHub
-        </button>
+  <div class="relative grid w-dvw h-dvh place-items-center overflow-scroll p-4">
+    <div class="relative w-full max-w-[440px] rounded-[30px] border border-base-300 bg-base-100 p-[42px_38px] shadow-[0_30px_70px_oklch(30%_0.05_292/0.12)] max-[480px]:p-[30px_22px]">
+      <div class="mb-[26px] flex items-center gap-3 text-primary">
+        <svg class="h-7 w-8 shrink-0" viewBox="0 0 9 8" fill="currentColor" shape-rendering="crispEdges" aria-hidden="true">{{template "invader-rects"}}</svg>
+        <span class="font-display text-[19px] leading-none font-extrabold tracking-[0.01em]">SPRITES</span>
       </div>
 
-      <div class="mb-6 flex items-center gap-3">
-        <span class="h-px flex-1 bg-base-300"></span>
-        <span class="text-xs font-bold text-muted">or</span>
-        <span class="h-px flex-1 bg-base-300"></span>
-      </div>
+      <h1 class="font-display mb-[26px] text-[24px] font-extrabold">{{.Title}}</h1>
+      {{if .Login}}
+      <div id="main">
+        <div class="mb-6 flex flex-col gap-3">
+          <button id="google" type="button" class="btn btn-outline btn-block h-auto min-h-0 gap-2.5 rounded-2xl border-border-strong bg-base-100 py-[14px] text-[14.5px] font-bold hover:border-border-strong hover:bg-base-200 hover:text-base-content">
+            {{template "icon-google"}}
+            Continue with Google
+          </button>
+          <button id="github" type="button" class="btn btn-outline btn-block h-auto min-h-0 gap-2.5 rounded-2xl border-border-strong bg-base-100 py-[14px] text-[14.5px] font-bold hover:border-border-strong hover:bg-base-200 hover:text-base-content">
+            {{template "icon-github"}}
+            Continue with GitHub
+          </button>
+        </div>
 
-      <div class="tabs tabs-box mb-6 gap-0 rounded-[15px] bg-base-200 p-1">
-        <button id="tab-signin" type="button" class="tab active h-auto flex-1 rounded-xl py-[11px] text-sm font-bold">Sign in</button>
-        <button id="tab-signup" type="button" class="tab h-auto flex-1 rounded-xl py-[11px] text-sm font-bold">Create account</button>
-      </div>
+        <div class="mb-6 flex items-center gap-3">
+          <span class="h-px flex-1 bg-base-300"></span>
+          <span class="text-xs font-bold text-muted">or</span>
+          <span class="h-px flex-1 bg-base-300"></span>
+        </div>
 
-      <form id="signin-form" class="flex flex-col gap-4">
-        <div id="signin-identifier" class="flex flex-col gap-4">
+        <div class="tabs tabs-box mb-6 gap-0 rounded-[15px] bg-base-200 p-1">
+          <button id="tab-signin" type="button" class="tab active h-auto flex-1 rounded-xl py-[11px] text-sm font-bold">Sign in</button>
+          <button id="tab-signup" type="button" class="tab h-auto flex-1 rounded-xl py-[11px] text-sm font-bold">Create account</button>
+        </div>
+
+        <form id="signin-form" class="flex flex-col gap-4">
+          <div id="signin-identifier" class="flex flex-col gap-4">
+            <fieldset class="fieldset gap-[7px]">
+              <legend class="fieldset-legend text-[12.5px] font-bold text-muted">Email</legend>
+              <input id="email" class="input h-[46px] w-full border-border-strong text-[14.5px]" type="email" autocomplete="email">
+            </fieldset>
+            <fieldset class="fieldset gap-[7px]">
+              <legend class="fieldset-legend text-[12.5px] font-bold text-muted">Password</legend>
+              <input id="password" class="input h-[46px] w-full border-border-strong text-[14.5px]" type="password" autocomplete="current-password" minlength="8">
+            </fieldset>
+          </div>
+          <fieldset class="fieldset gap-[7px]" id="phone-row" hidden>
+            <legend class="fieldset-legend text-[12.5px] font-bold text-muted">Phone number</legend>
+            <input id="phone" class="input h-[46px] w-full border-border-strong text-[14.5px]" type="tel" autocomplete="tel" placeholder="+15555550123">
+          </fieldset>
+          <button id="signin-submit" class="btn btn-primary btn-chunky btn-block" type="submit">Sign in</button>
+        </form>
+
+        <div class="mt-[22px] flex flex-col items-center gap-[11px]">
+          <div id="alt-magic"><button id="magic" type="button" class="cursor-pointer text-[13px] font-bold text-primary hover:underline">Email me a sign-in link instead</button></div>
+          <div id="alt-phone"><button id="phone-mode" type="button" class="cursor-pointer text-[13px] font-bold text-primary hover:underline">Use a phone code instead</button></div>
+          <div><button id="forgot" type="button" class="cursor-pointer text-[13px] font-semibold text-muted hover:underline">Forgot password?</button></div>
+        </div>
+
+        <form id="signup-form" class="flex flex-col gap-4" hidden>
+          <fieldset class="fieldset gap-[7px]">
+            <legend class="fieldset-legend text-[12.5px] font-bold text-muted">Name</legend>
+            <input id="signup-name" class="input h-[46px] w-full border-border-strong text-[14.5px]" type="text" autocomplete="name" required>
+          </fieldset>
           <fieldset class="fieldset gap-[7px]">
             <legend class="fieldset-legend text-[12.5px] font-bold text-muted">Email</legend>
-            <input id="email" class="input h-[46px] w-full border-border-strong text-[14.5px]" type="email" autocomplete="email">
+            <input id="signup-email" class="input h-[46px] w-full border-border-strong text-[14.5px]" type="email" autocomplete="email" required>
           </fieldset>
           <fieldset class="fieldset gap-[7px]">
-            <legend class="fieldset-legend text-[12.5px] font-bold text-muted">Password</legend>
-            <input id="password" class="input h-[46px] w-full border-border-strong text-[14.5px]" type="password" autocomplete="current-password" minlength="8">
+            <legend class="fieldset-legend block text-[12.5px] font-bold text-muted">Phone <span class="font-medium text-faint">(optional, enables sign-in by text message code)</span></legend>
+            <input id="signup-phone" class="input h-[46px] w-full border-border-strong text-[14.5px]" type="tel" autocomplete="tel" placeholder="+15555550123">
           </fieldset>
-        </div>
-        <fieldset class="fieldset gap-[7px]" id="phone-row" hidden>
-          <legend class="fieldset-legend text-[12.5px] font-bold text-muted">Phone number</legend>
-          <input id="phone" class="input h-[46px] w-full border-border-strong text-[14.5px]" type="tel" autocomplete="tel" placeholder="+15555550123">
-        </fieldset>
-        <button id="signin-submit" class="btn btn-primary btn-chunky btn-block h-auto min-h-0 py-[15px] text-[15px]" type="submit">Sign in</button>
-      </form>
-
-      <div class="mt-[22px] flex flex-col items-center gap-[11px]">
-        <div id="alt-magic"><button id="magic" type="button" class="cursor-pointer text-[13px] font-bold text-primary hover:underline">Email me a sign-in link instead</button></div>
-        <div id="alt-phone"><button id="phone-mode" type="button" class="cursor-pointer text-[13px] font-bold text-primary hover:underline">Use a phone code instead</button></div>
-        <div><button id="forgot" type="button" class="cursor-pointer text-[13px] font-semibold text-muted hover:underline">Forgot password?</button></div>
+          <fieldset class="fieldset gap-[7px]">
+            <legend class="fieldset-legend block text-[12.5px] font-bold text-muted">Password <span class="font-medium text-faint">(optional - you can always sign in with an email link instead)</span></legend>
+            <input id="signup-password" class="input h-[46px] w-full border-border-strong text-[14.5px]" type="password" autocomplete="new-password" minlength="8">
+          </fieldset>
+          <button id="signup-submit" class="btn btn-primary btn-chunky btn-block" type="submit">Create account</button>
+        </form>
       </div>
 
-      <form id="signup-form" class="flex flex-col gap-4" hidden>
+      <form id="otp-form" class="flex flex-col gap-4" hidden>
+        <p id="otp-prompt" class="text-[13.5px] leading-relaxed text-muted">Enter the verification code sent to you.</p>
         <fieldset class="fieldset gap-[7px]">
-          <legend class="fieldset-legend text-[12.5px] font-bold text-muted">Name</legend>
-          <input id="signup-name" class="input h-[46px] w-full border-border-strong text-[14.5px]" type="text" autocomplete="name" required>
+          <legend class="fieldset-legend text-[12.5px] font-bold text-muted">Code</legend>
+          <input id="otp" class="input h-[46px] w-full border-border-strong text-[14.5px]" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]*" required>
         </fieldset>
-        <fieldset class="fieldset gap-[7px]">
-          <legend class="fieldset-legend text-[12.5px] font-bold text-muted">Email</legend>
-          <input id="signup-email" class="input h-[46px] w-full border-border-strong text-[14.5px]" type="email" autocomplete="email" required>
-        </fieldset>
-        <fieldset class="fieldset gap-[7px]">
-          <legend class="fieldset-legend block text-[12.5px] font-bold text-muted">Phone <span class="font-medium text-faint">(optional, enables sign-in by text message code)</span></legend>
-          <input id="signup-phone" class="input h-[46px] w-full border-border-strong text-[14.5px]" type="tel" autocomplete="tel" placeholder="+15555550123">
-        </fieldset>
-        <fieldset class="fieldset gap-[7px]">
-          <legend class="fieldset-legend block text-[12.5px] font-bold text-muted">Password <span class="font-medium text-faint">(optional - you can always sign in with an email link instead)</span></legend>
-          <input id="signup-password" class="input h-[46px] w-full border-border-strong text-[14.5px]" type="password" autocomplete="new-password" minlength="8">
-        </fieldset>
-        <button id="signup-submit" class="btn btn-primary btn-chunky btn-block h-auto min-h-0 py-[15px] text-[15px]" type="submit">Create account</button>
+        <button id="otp-submit" class="btn btn-primary btn-chunky btn-block" type="submit">Verify</button>
+        <button id="otp-resend" type="button" class="cursor-pointer self-center text-[13px] font-bold text-primary hover:underline">Resend code</button>
       </form>
+
+      <form id="reset-form" class="flex flex-col gap-4" hidden>
+        <p class="text-[13.5px] leading-relaxed text-muted">Choose a new password for your account.</p>
+        <fieldset class="fieldset gap-[7px]">
+          <legend class="fieldset-legend text-[12.5px] font-bold text-muted">New password</legend>
+          <input id="new-password" class="input h-[46px] w-full border-border-strong text-[14.5px]" type="password" autocomplete="new-password" required minlength="8">
+        </fieldset>
+        <button id="reset-submit" class="btn btn-primary btn-chunky btn-block" type="submit">Reset password</button>
+      </form>
+
+      <p id="status" class="form-status mt-5 text-center text-[13.5px] leading-relaxed text-muted"></p>
+      {{else}}<p id="status" class="form-status text-[13.5px] leading-relaxed text-muted">Completing sign-in...</p>{{end}}
+    
     </div>
-
-    <form id="otp-form" class="flex flex-col gap-4" hidden>
-      <p id="otp-prompt" class="text-[13.5px] leading-relaxed text-muted">Enter the verification code sent to you.</p>
-      <fieldset class="fieldset gap-[7px]">
-        <legend class="fieldset-legend text-[12.5px] font-bold text-muted">Code</legend>
-        <input id="otp" class="input h-[46px] w-full border-border-strong text-[14.5px]" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]*" required>
-      </fieldset>
-      <button id="otp-submit" class="btn btn-primary btn-chunky btn-block h-auto min-h-0 py-[15px] text-[15px]" type="submit">Verify</button>
-      <button id="otp-resend" type="button" class="cursor-pointer self-center text-[13px] font-bold text-primary hover:underline">Resend code</button>
-    </form>
-
-    <form id="reset-form" class="flex flex-col gap-4" hidden>
-      <p class="text-[13.5px] leading-relaxed text-muted">Choose a new password for your account.</p>
-      <fieldset class="fieldset gap-[7px]">
-        <legend class="fieldset-legend text-[12.5px] font-bold text-muted">New password</legend>
-        <input id="new-password" class="input h-[46px] w-full border-border-strong text-[14.5px]" type="password" autocomplete="new-password" required minlength="8">
-      </fieldset>
-      <button id="reset-submit" class="btn btn-primary btn-chunky btn-block h-auto min-h-0 py-[15px] text-[15px]" type="submit">Reset password</button>
-    </form>
-
-    <p id="status" class="form-status mt-5 text-center text-[13.5px] leading-relaxed text-muted"></p>
-    {{else}}<p id="status" class="form-status text-[13.5px] leading-relaxed text-muted">Completing sign-in...</p>{{end}}
   </div>
   <script type="module" src="/auth/client.js"></script>
 </body>
