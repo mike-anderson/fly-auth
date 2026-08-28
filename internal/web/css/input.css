@@ -366,6 +366,31 @@
     );
   }
 
+  /* xterm owns the console's scroll container. Two things it does not give
+     us: a visible scrollbar (macOS overlay scrollbars stay hidden, so there
+     is no hint that there is scrollback at all) and contained scrolling —
+     without it, hitting either end hands the momentum to the page, which
+     scrolls and springs back. Colours are duskfox, matching the panel. */
+  .xterm .xterm-viewport {
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    scrollbar-color: #47407d #232136;
+  }
+  .xterm .xterm-viewport::-webkit-scrollbar {
+    width: 10px;
+  }
+  .xterm .xterm-viewport::-webkit-scrollbar-track {
+    background: #232136;
+  }
+  .xterm .xterm-viewport::-webkit-scrollbar-thumb {
+    background: #47407d;
+    border: 2px solid #232136;
+    border-radius: 6px;
+  }
+  .xterm .xterm-viewport::-webkit-scrollbar-thumb:hover {
+    background: #6e6a86;
+  }
+
   /* account.js / auth client.js toggle .error on the status line. */
   .form-status.error {
     @apply text-error-text;

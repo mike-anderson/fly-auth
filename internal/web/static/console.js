@@ -193,16 +193,27 @@
         });
 
         var resizeTimer = null;
-        window.addEventListener("resize", function () {
+        function refit() {
           clearTimeout(resizeTimer);
           resizeTimer = setTimeout(function () {
-            try {
-              self.fit.fit();
-            } catch (e) {
-              /* ignore */
-            }
-          }, 150);
-        });
+            self.fitNow();
+          }, 100);
+        }
+        window.addEventListener("resize", refit);
+        // The window is not the only thing that resizes the terminal: the
+        // panel is sized in dvh and by its siblings, so watch the element
+        // itself. Without this a terminal fitted before layout settled keeps
+        // its wrong row count, and a full-screen program (vim) draws into it.
+        if (window.ResizeObserver) {
+          new window.ResizeObserver(refit).observe(this.termEl);
+        }
+        // Cell height depends on the font, so the first fit can be measured
+        // against a fallback face and be wrong once the real one lands.
+        if (document.fonts && document.fonts.ready) {
+          document.fonts.ready.then(function () {
+            self.fitNow();
+          });
+        }
 
         var stored = "";
         try {
@@ -305,6 +316,13 @@
           if (self.ws !== ws) return;
           // session_info (or an error) arrives as the first text frame; the
           // status stays "connecting"/"waking" until then.
+          //
+          // The URL carried whatever the size was when the socket was dialled,
+          // and attaching inherits the session's own dimensions, so state the
+          // real size now. Otherwise a full-screen program draws into a
+          // viewport of the wrong height.
+          self.fitNow();
+          self.sendResize();
         });
 
         ws.addEventListener("message", function (event) {
@@ -403,8 +421,30 @@
       },
 
       onResize: function (size) {
-        if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return;
-        this.ws.send(JSON.stringify({ type: "resize", cols: size.cols, rows: size.rows }));
+        this.sendResize(size.cols, size.rows);
+      },
+
+      // fitNow re-measures and, when the size actually changed, onResize
+      // forwards it. Safe to call at any time: before the terminal is open it
+      // simply throws and is ignored.
+      fitNow: function () {
+        if (!this.fit) return;
+        try {
+          this.fit.fit();
+        } catch (e) {
+          /* not laid out yet; a later observation will retry */
+        }
+      },
+
+      sendResize: function (cols, rows) {
+        if (!this.ws || this.ws.readyState !== WebSocket.OPEN || !this.term) return;
+        this.ws.send(
+          JSON.stringify({
+            type: "resize",
+            cols: cols || this.term.cols,
+            rows: rows || this.term.rows,
+          })
+        );
       },
 
       closeSocket: function () {

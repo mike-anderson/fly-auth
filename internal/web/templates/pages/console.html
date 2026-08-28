@@ -48,8 +48,12 @@
         <span x-text="statusLabel">connecting</span>
       </button>
     </div>
-    <div class="w-full bg-[#232136]">
-      <div id="terminal" class="h-[calc(100dvh-250px)] max-h-[70vh] min-h-[360px] w-full p-3"></div>
+    {{/* The padding sits on the wrapper, never on #terminal: the fit addon
+         sizes the terminal from its parent's computed height, which under
+         border-box includes padding, so padding here would buy rows that do
+         not fit and clip the last one. */}}
+    <div class="w-full bg-[#232136] p-3">
+      <div id="terminal" class="h-[calc(100dvh-274px)] max-h-[70vh] min-h-[360px] w-full"></div>
     </div>
   </div>
 
