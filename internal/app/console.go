@@ -2,12 +2,10 @@ package app
 
 import (
 	"encoding/json"
-	"errors"
 	"net/http"
 	"net/url"
 	"regexp"
 	"strconv"
-	"strings"
 
 	"fly-auth/internal/auth"
 	"fly-auth/internal/console"
@@ -25,51 +23,6 @@ const (
 	defaultCols = 80
 	maxTTYDim   = 500
 )
-
-// consoleAccess gates the console routes: the caller must hold TTY access on
-// the app.
-func (a *App) consoleAccess(w http.ResponseWriter, r *http.Request, page bool) (*auth.Session, *registry.App, bool) {
-	return a.appAccess(w, r, page, a.canConsole, "Console access is required for this app.")
-}
-
-// appAccess runs the checks every app-scoped route shares: a session, the
-// {app} path value, and one permission predicate. On failure it has written
-// the response and returns ok=false: an HTML page or login redirect when page
-// is true, a bare status otherwise, since the JSON and websocket routes are
-// opened by JavaScript that cannot follow a redirect to a login page.
-func (a *App) appAccess(w http.ResponseWriter, r *http.Request, page bool, allow func(*registry.App, string) bool, denial string) (*auth.Session, *registry.App, bool) {
-	reject := func(status int, message string) {
-		switch {
-		case !page:
-			http.Error(w, strings.ToLower(message), status)
-		case status == http.StatusUnauthorized:
-			a.redirectToLogin(w, r)
-		default:
-			a.writeHTMLError(w, r, status, message)
-		}
-	}
-	session, err := a.requireSession(r)
-	if err != nil {
-		reject(http.StatusUnauthorized, "Unauthorized.")
-		return nil, nil, false
-	}
-	name := r.PathValue("app")
-	entry, err := a.registry.Get(r.Context(), name)
-	if err != nil {
-		if errors.Is(err, registry.ErrNotFound) {
-			reject(http.StatusNotFound, "App not found.")
-		} else {
-			a.logger.Error("registry get failed", "app", name, "err", err)
-			reject(http.StatusBadGateway, "Unable to load app.")
-		}
-		return nil, nil, false
-	}
-	if !allow(entry, session.Email) {
-		reject(http.StatusForbidden, denial)
-		return nil, nil, false
-	}
-	return session, entry, true
-}
 
 // spriteName resolves the API name of the app's sprite from its upstream URL,
 // falling back to the app's own name.
