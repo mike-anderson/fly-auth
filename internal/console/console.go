@@ -4,7 +4,7 @@
 // session_info handshake and keepalive pings, and Bridge, which relays frames
 // between a browser socket and an upstream session.
 //
-// Protocol reference: docs/CONSOLE_PROTOCOL.md and docs/CONSOLE_SPIKE.md.
+// Protocol reference: docs/CONSOLE_PROTOCOL.md.
 // Two facts from the spike drive the design:
 //
 //  1. Console sessions must allocate a TTY. Non-TTY sessions die with their

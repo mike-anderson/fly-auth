@@ -77,7 +77,7 @@ Sessions live on the sprite, not in the gateway, which is what makes them surviv
 | Sprite cold-pauses | Processes restart fresh, so the session is gone; it simply stops appearing in the list |
 | `exit` in the shell, or **Kill** on the page | Session ends (kill sends `TERM`, then `KILL` after 2s) |
 
-The session list on the page is always fetched live from the Sprites API, so it is the source of truth; the gateway stores nothing. The findings behind these rules are in `docs/CONSOLE_SPIKE.md`, and the wire protocol in `docs/CONSOLE_PROTOCOL.md`.
+The session list on the page is always fetched live from the Sprites API, so it is the source of truth; the gateway stores nothing. The wire protocol is in `docs/CONSOLE_PROTOCOL.md`.
 
 The terminal renders to a **canvas** ([`@xterm/addon-canvas`](https://www.npmjs.com/package/@xterm/addon-canvas)) rather than to per-cell DOM. That is a CSP decision, not a performance one: xterm's default DOM renderer takes its colours and font from a stylesheet it generates at runtime, which the site-wide `style-src` drops without raising an error — the terminal then paints in the page's own font and text colour, unreadable on the dark panel. Buying that back with `'unsafe-inline'` would weaken every style on the page, so the console keeps the same strict CSP as everywhere else and lets the canvas renderer take its colours from the theme in JavaScript instead.
 
