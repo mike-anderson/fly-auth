@@ -161,9 +161,9 @@ btn-soft btn-sm btn-block btn-square btn-ghost`, `badge badge-soft badge-error`,
 ## Shared partials
 
 `{{template "combobox" (dict "id" ... "model" ... "placeholder" ... "options" ...)}}`
-(`partials/forms.html`) draws a suggestion combobox: a daisyUI dropdown for the
+(`partials/combobox.html`) draws a suggestion combobox: a daisyUI dropdown for the
 popup, the WAI-ARIA combobox roles, arrow/Enter/Escape keys, and click-to-pick.
-Behaviour is `Alpine.data("emailCombobox")` in `static/app.js`, which is why its
+Behaviour is `Alpine.data("combobox")` in `static/app.js`, which is why its
 option classes are spelled out there — `static/` is a Tailwind `@source`, so a
 class only assembled at runtime would be tree-shaken.
 
