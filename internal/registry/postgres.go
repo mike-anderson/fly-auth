@@ -9,6 +9,9 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
+// The table is still named apps: a Sprite here is what the UI and routes call
+// a sprite, but renaming the table would need a migration this repo has no
+// tooling for, so the storage name stays as it was.
 const schema = `
 CREATE TABLE IF NOT EXISTS apps (
   name           text PRIMARY KEY,
@@ -41,47 +44,47 @@ func NewPGStore(ctx context.Context, pool *pgxpool.Pool) (*PGStore, error) {
 	return &PGStore{pool: pool}, nil
 }
 
-func (s *PGStore) Get(ctx context.Context, name string) (*App, error) {
-	var app App
+func (s *PGStore) Get(ctx context.Context, name string) (*Sprite, error) {
+	var sprite Sprite
 	err := s.pool.QueryRow(ctx,
 		`SELECT name, upstream_url, allowed_emails, console_emails, created_at, updated_at FROM apps WHERE name = $1`,
 		name,
-	).Scan(&app.Name, &app.UpstreamURL, &app.AllowedEmails, &app.ConsoleEmails, &app.CreatedAt, &app.UpdatedAt)
+	).Scan(&sprite.Name, &sprite.UpstreamURL, &sprite.AllowedEmails, &sprite.ConsoleEmails, &sprite.CreatedAt, &sprite.UpdatedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrNotFound
 	}
 	if err != nil {
-		return nil, fmt.Errorf("get app %q: %w", name, err)
+		return nil, fmt.Errorf("get sprite %q: %w", name, err)
 	}
-	return &app, nil
+	return &sprite, nil
 }
 
-func (s *PGStore) List(ctx context.Context) ([]App, error) {
+func (s *PGStore) List(ctx context.Context) ([]Sprite, error) {
 	rows, err := s.pool.Query(ctx,
 		`SELECT name, upstream_url, allowed_emails, console_emails, created_at, updated_at FROM apps ORDER BY name`)
 	if err != nil {
-		return nil, fmt.Errorf("list apps: %w", err)
+		return nil, fmt.Errorf("list sprites: %w", err)
 	}
 	defer rows.Close()
 
-	apps := []App{}
+	sprites := []Sprite{}
 	for rows.Next() {
-		var app App
-		if err := rows.Scan(&app.Name, &app.UpstreamURL, &app.AllowedEmails, &app.ConsoleEmails, &app.CreatedAt, &app.UpdatedAt); err != nil {
-			return nil, fmt.Errorf("scan app: %w", err)
+		var sprite Sprite
+		if err := rows.Scan(&sprite.Name, &sprite.UpstreamURL, &sprite.AllowedEmails, &sprite.ConsoleEmails, &sprite.CreatedAt, &sprite.UpdatedAt); err != nil {
+			return nil, fmt.Errorf("scan sprite: %w", err)
 		}
-		apps = append(apps, app)
+		sprites = append(sprites, sprite)
 	}
-	return apps, rows.Err()
+	return sprites, rows.Err()
 }
 
-func (s *PGStore) Upsert(ctx context.Context, app *App) error {
+func (s *PGStore) Upsert(ctx context.Context, sprite *Sprite) error {
 	// The columns are NOT NULL, and a nil slice encodes as SQL NULL.
-	consoleEmails := app.ConsoleEmails
+	consoleEmails := sprite.ConsoleEmails
 	if consoleEmails == nil {
 		consoleEmails = []string{}
 	}
-	allowedEmails := app.AllowedEmails
+	allowedEmails := sprite.AllowedEmails
 	if allowedEmails == nil {
 		allowedEmails = []string{}
 	}
@@ -93,10 +96,10 @@ SET upstream_url = EXCLUDED.upstream_url,
     allowed_emails = EXCLUDED.allowed_emails,
     console_emails = EXCLUDED.console_emails,
     updated_at = now()`,
-		app.Name, app.UpstreamURL, allowedEmails, consoleEmails,
+		sprite.Name, sprite.UpstreamURL, allowedEmails, consoleEmails,
 	)
 	if err != nil {
-		return fmt.Errorf("upsert app %q: %w", app.Name, err)
+		return fmt.Errorf("upsert sprite %q: %w", sprite.Name, err)
 	}
 	return nil
 }
@@ -104,7 +107,7 @@ SET upstream_url = EXCLUDED.upstream_url,
 func (s *PGStore) Delete(ctx context.Context, name string) error {
 	tag, err := s.pool.Exec(ctx, `DELETE FROM apps WHERE name = $1`, name)
 	if err != nil {
-		return fmt.Errorf("delete app %q: %w", name, err)
+		return fmt.Errorf("delete sprite %q: %w", name, err)
 	}
 	if tag.RowsAffected() == 0 {
 		return ErrNotFound

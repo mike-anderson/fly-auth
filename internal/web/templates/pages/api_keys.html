@@ -1,11 +1,11 @@
-{{define "title"}}{{.App.Name}} API keys{{end}}
+{{define "title"}}{{.Sprite.Name}} API keys{{end}}
 {{define "content"}}
 <div class="flex flex-col gap-2.5">
   {{template "breadcrumbs" .}}
   <h1 class="font-display text-[21px] font-extrabold lg:text-[28px]">API keys</h1>
   <p class="max-w-[660px] text-[14.5px] leading-relaxed text-muted">Send a key as the
     <code class="rounded-[7px] bg-code-bg px-2 py-0.5 font-mono text-[12.5px]">X-API-Key</code> header to reach
-    <span class="font-bold">{{.App.Name}}</span> without a browser sign-in. These keys work for this app only, and stop
+    <span class="font-bold">{{.Sprite.Name}}</span> without a browser sign-in. These keys work for this sprite only, and stop
     working if you lose access to it.</p>
 </div>
 {{if .Error}}
@@ -41,7 +41,7 @@
       <td class="px-6 py-[18px] text-[13px] text-muted" data-label="Created">{{$key.CreatedAt.Format "Jan 2, 2006"}}</td>
       <td class="px-6 py-[18px] text-[13px] text-muted" data-label="Expires">{{if $key.ExpiresAt}}{{$key.ExpiresAt.Format "Jan 2, 2006"}}{{else}}<span class="text-faint">never</span>{{end}}</td>
       <td class="px-6 py-[18px] text-right whitespace-nowrap" data-label="">
-        <form class="flex justify-end" method="post" action="/keys/{{$.App.Name}}/{{$key.ID}}/revoke"
+        <form class="flex justify-end" method="post" action="/keys/{{$.Sprite.Name}}/{{$key.ID}}/revoke"
               data-confirm="Revoke this key? Clients using it will stop working.">
           <input type="hidden" name="csrf" value="{{$.CSRF}}">
           <button class="btn btn-sm btn-outline btn-error max-md:w-full" type="submit">Revoke</button>
@@ -54,10 +54,10 @@
 </div>
 {{else}}
 <div class="flex flex-col items-center gap-3 rounded-[18px] border-2 border-dashed border-border-strong p-9 text-center text-[13.5px] text-muted">
-  <span class="text-faint">{{template "icon-mascot"}}</span>No API keys for {{.App.Name}} yet.</div>
+  <span class="text-faint">{{template "icon-mascot"}}</span>No API keys for {{.Sprite.Name}} yet.</div>
 {{end}}
 </div>
-<form class="flex max-w-[540px] flex-col gap-[18px] rounded-3xl border border-base-300 bg-base-100 p-[26px]" method="post" action="/keys/{{.App.Name}}">
+<form class="flex max-w-[540px] flex-col gap-[18px] rounded-3xl border border-base-300 bg-base-100 p-[26px]" method="post" action="/keys/{{.Sprite.Name}}">
   <h2 class="font-display text-base font-extrabold">Create a key</h2>
   <input type="hidden" name="csrf" value="{{.CSRF}}">
   <fieldset class="fieldset gap-[7px]">

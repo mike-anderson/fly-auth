@@ -22,7 +22,7 @@ func TestAppLabelFromHost(t *testing.T) {
 		{"igor.sprites.example.com:443", "igor", true},
 	}
 	for _, tc := range cases {
-		label, ok := AppLabelFromHost("sprites.example.com", tc.host)
+		label, ok := SpriteLabelFromHost("sprites.example.com", tc.host)
 		if label != tc.wantLabel || ok != tc.wantOK {
 			t.Errorf("AppLabelFromHost(%q) = (%q, %v), want (%q, %v)", tc.host, label, ok, tc.wantLabel, tc.wantOK)
 		}

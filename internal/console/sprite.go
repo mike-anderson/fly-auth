@@ -7,7 +7,7 @@ import (
 
 const spriteHostSuffix = ".sprites.app"
 
-// SpriteName derives the Sprites API name of an app from its registered
+// SpriteName derives the Sprites API name of a sprite from its registered
 // upstream URL: sprite hosts are <name>-<org>.sprites.app, so a known org
 // suffix is stripped. It returns ok=false for any other host.
 func SpriteName(upstream string, orgID string) (string, bool) {

@@ -1,14 +1,13 @@
-{{define "title"}}Sprite apps{{end}}
+{{define "title"}}Sprites{{end}}
 {{define "content"}}
-<div class="flex flex-wrap items-start justify-between gap-4">
+<div class="flex flex-wrap items-center justify-between gap-4">
   <div>
-    <h1 class="font-display text-[21px] font-extrabold lg:text-[28px]">Sprite apps</h1>
-    <p class="mt-2 text-[14.5px] text-muted">{{if .IsAdmin}}Sprites the gateway knows about, and who can reach them.{{else}}Sprites you can reach through the gateway.{{end}}</p>
+    <p class="text-[14.5px] text-muted">{{if .IsAdmin}}Sprites the gateway knows about, and who can reach them.{{else}}Sprites you can reach through the gateway.{{end}}</p>
   </div>
-  {{if .IsAdmin}}<a class="btn btn-primary btn-chunky" href="/dashboard/new">{{template "icon-plus"}}Add app</a>{{end}}
+  {{if .IsAdmin}}<a class="btn btn-primary btn-chunky" href="/dashboard/sprites/new">{{template "icon-plus"}}Add sprite</a>{{end}}
 </div>
-<div id="apps">
-{{if .Apps}}
+<div id="sprites">
+{{if .Sprites}}
 <div class="stack-table overflow-hidden rounded-[26px] border border-base-300 bg-base-100 shadow-sm">
   <table class="w-full border-collapse text-[13px]">
     <thead>
@@ -19,23 +18,23 @@
       </tr>
     </thead>
     <tbody>
-    {{range $i, $app := .Apps}}
+    {{range $i, $sprite := .Sprites}}
       <tr class="border-t border-base-300 even:bg-surface-3">
         <td class="px-6 py-[18px]" data-label="">
           <span class="flex items-center gap-3">
-            <span class="tile tile-sm {{template "tile-hue" $i}}"><span class="glyph uppercase">{{if $app.Name}}{{slice $app.Name 0 1}}{{end}}</span></span>
-            <a class="inline-flex items-center gap-1.5 text-[14px] font-bold text-primary hover:underline" href="https://{{$app.Name}}.{{$.Domain}}">{{$app.Name}}<span class="text-muted">{{template "icon-external"}}</span></a>
+            <span class="tile tile-sm {{template "tile-hue" $i}}"><span class="glyph uppercase">{{if $sprite.Name}}{{slice $sprite.Name 0 1}}{{end}}</span></span>
+            <a class="inline-flex items-center gap-1.5 text-[14px] font-bold text-primary hover:underline" href="https://{{$sprite.Name}}.{{$.Domain}}">{{$sprite.Name}}<span class="text-muted">{{template "icon-external"}}</span></a>
           </span>
         </td>
-        {{if $.IsAdmin}}<td class="px-6 py-[18px] text-[13px] text-muted" data-label="Allowed emails">{{join $app.AllowedEmails ", "}}</td>{{end}}
+        {{if $.IsAdmin}}<td class="px-6 py-[18px] text-[13px] text-muted" data-label="Allowed emails">{{join $sprite.AllowedEmails ", "}}</td>{{end}}
         <td class="px-6 py-[18px] text-right whitespace-nowrap">
           <span class="flex justify-end gap-2 max-md:mt-1.5 max-md:justify-stretch [&>*]:max-md:flex-1">
-            {{if $.IsAdmin}}<a class="btn btn-sm btn-outline" href="/dashboard/apps/{{$app.Name}}/edit">Edit</a>{{end}}
-            {{if $app.CanConsole}}<a class="btn btn-sm btn-outline" href="/console/{{$app.Name}}">{{template "icon-console"}}Console</a>{{end}}
-            <a class="btn btn-sm btn-outline" href="/keys/{{$app.Name}}">{{template "icon-key"}}API keys</a>
+            {{if $.IsAdmin}}<a class="btn btn-sm btn-outline" href="/dashboard/sprites/{{$sprite.Name}}/edit">Edit</a>{{end}}
+            {{if $sprite.CanConsole}}<a class="btn btn-sm btn-outline" href="/console/{{$sprite.Name}}">{{template "icon-console"}}Console</a>{{end}}
+            <a class="btn btn-sm btn-outline" href="/keys/{{$sprite.Name}}">{{template "icon-key"}}API keys</a>
             {{if $.IsAdmin}}
-            <form method="post" action="/dashboard/apps/{{$app.Name}}/delete"
-                  data-confirm="Delete app {{$app.Name}}? The sprite itself is not destroyed.">
+            <form method="post" action="/dashboard/sprites/{{$sprite.Name}}/delete"
+                  data-confirm="Delete sprite {{$sprite.Name}}? The sprite itself is not destroyed.">
               <input type="hidden" name="csrf" value="{{$.CSRF}}">
               <button class="btn btn-sm btn-outline btn-error max-md:w-full" type="submit">Delete</button>
             </form>
@@ -49,7 +48,7 @@
 </div>
 {{else}}
 <div class="flex flex-col items-center gap-3 rounded-[18px] border-2 border-dashed border-border-strong p-9 text-center text-[13.5px] text-muted">
-  <span class="text-faint">{{template "icon-mascot"}}</span>{{if .IsAdmin}}No apps registered yet.{{else}}You do not have access to any apps yet.{{end}}
+  <span class="text-faint">{{template "icon-mascot"}}</span>{{if .IsAdmin}}No sprites registered yet.{{else}}You do not have access to any sprites yet.{{end}}
 </div>
 {{end}}
 </div>

@@ -24,7 +24,7 @@ var Assets embed.FS
 var Static fs.FS = mustSub(Assets, "static")
 
 // Crumb is one step in a page's breadcrumb trail. Tile, when set, draws a
-// lettered app tile instead of Icon's glyph ("apps", "console", "key",
+// lettered sprite tile instead of Icon's glyph ("sprites", "console", "key",
 // "user"), and an empty Href renders the crumb as plain text.
 type Crumb struct {
 	Label string

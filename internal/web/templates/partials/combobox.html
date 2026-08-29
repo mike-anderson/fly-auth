@@ -11,7 +11,7 @@
 
 {{/* The glyphs the combobox accepts. Go templates cannot select a template by
      a runtime name, so the mapping is spelled out. */}}
-{{define "combobox-glyph"}}{{if eq . "mail"}}{{template "icon-mail"}}{{else if eq . "user"}}{{template "icon-user"}}{{else if eq . "key"}}{{template "icon-key"}}{{else if eq . "lock"}}{{template "icon-lock"}}{{else if eq . "phone"}}{{template "icon-phone"}}{{else if eq . "apps"}}{{template "icon-apps"}}{{else if eq . "console"}}{{template "icon-console"}}{{end}}{{end}}
+{{define "combobox-glyph"}}{{if eq . "mail"}}{{template "icon-mail"}}{{else if eq . "user"}}{{template "icon-user"}}{{else if eq . "key"}}{{template "icon-key"}}{{else if eq . "lock"}}{{template "icon-lock"}}{{else if eq . "phone"}}{{template "icon-phone"}}{{else if eq . "sprites"}}{{template "icon-sprites"}}{{else if eq . "console"}}{{template "icon-console"}}{{end}}{{end}}
 
 {{/* Hues written out in full: the tree-shaken CSS forbids building class names
      from parts. */}}

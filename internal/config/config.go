@@ -121,10 +121,10 @@ func LoadFromEnv() (*Config, error) {
 	return cfg, nil
 }
 
-// AppLabelFromHost extracts the app subdomain label from a request host. It
+// SpriteLabelFromHost extracts the sprite subdomain label from a request host. It
 // returns ok=false for the base domain itself, foreign hosts, and multi-label
 // subdomains.
-func AppLabelFromHost(spriteDomain, host string) (string, bool) {
+func SpriteLabelFromHost(spriteDomain, host string) (string, bool) {
 	host = normalizeHost(host)
 	suffix := "." + spriteDomain
 	if !strings.HasSuffix(host, suffix) {

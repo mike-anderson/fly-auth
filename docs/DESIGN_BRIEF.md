@@ -6,8 +6,8 @@ fly-auth is a small authentication gateway that sits in front of private Fly "Sp
 
 Two kinds of people use it:
 
-- **Admin** (currently one person). Registers sprites as "apps", sets which emails may reach each one, and can do everything a user can.
-- **User**. Someone granted access to one or more apps. Can sign in, manage their own account, and mint API keys for machine access to the apps they're allowed into.
+- **Admin** (currently one person). Registers sprites as "sprites", sets which emails may reach each one, and can do everything a user can.
+- **User**. Someone granted access to one or more sprites. Can sign in, manage their own account, and mint API keys for machine access to the sprites they're allowed into.
 
 Brand: name is **fly-auth**. Tone: quiet, technical, trustworthy. Primary colour is **purple** (light theme ≈ `#7c3aed`, dark theme ≈ `#a78bfa`). Both a light and a dark theme are required; the app follows the OS setting and has a manual toggle in the top bar.
 
@@ -22,10 +22,10 @@ Brand: name is **fly-auth**. Tone: quiet, technical, trustworthy. Primary colour
 
 ## Global layout (all signed-in pages)
 
-- **Top bar**: brand "SPRITES" (links to the apps list) · right side: theme toggle (system/sun/moon cycle) · user menu showing the signed-in email, dropdown with *Account* and *Log out*.
-- **No site menu.** Every page is reached from the brand link, the account dropdown, or the apps list; app-scoped pages (console, API keys) carry breadcrumbs *Apps › \<app\> › \<page\>* instead.
+- **Top bar**: brand "SPRITES" (links to the sprites list) · right side: theme toggle (system/sun/moon cycle) · user menu showing the signed-in email, dropdown with *Account* and *Log out*.
+- **No site menu.** Every page is reached from the brand link, the account dropdown, or the sprites list; sprite-scoped pages (console, API keys) carry breadcrumbs *Sprites › \<sprite\> › \<page\>* instead.
 - **Content area**: max-width ~64 rem, ~1.25 rem vertical rhythm between blocks.
-- **Flash banner** (optional, top of content): one-line success message after a redirect ("App saved.", "App deleted.", "API key revoked.").
+- **Flash banner** (optional, top of content): one-line success message after a redirect ("Sprite saved.", "Sprite deleted.", "API key revoked.").
 - **Confirm modal** (shared): title-less dialog with the question text and *Cancel* / *OK*; used before destructive actions.
 - Page `<h1>` is 1.5 rem semibold; sections use 1.125 rem `<h2>`.
 
@@ -52,40 +52,40 @@ Structure, top to bottom:
 
 There is also `/auth/complete` — same card, heading **Completing sign-in**, body is just "Completing sign-in…" while the session is established. Think of it as a loading state.
 
-### 2. Apps (dashboard) — `/dashboard`, any signed-in user
+### 2. Sprites (dashboard) — `/dashboard`, any signed-in user
 
-Purpose: the sprites the viewer can reach, and for an admin the registry of every sprite. It is the landing page and the jumping-off point to each app's console and keys.
+Purpose: the sprites the viewer can reach, and for an admin the registry of every sprite. It is the landing page and the jumping-off point to each sprite's console and keys.
 
-- Header row: **Sprite apps** · primary button *Add app* (right-aligned, admin only)
+- Header row: **Sprites** · primary button *Add sprite* (right-aligned, admin only)
 - Table (zebra): **Name** (link to `https://<name>.sprites.andersonapps.ca`) · **Allowed emails** (comma-separated, admin only) · actions: *Console* (only where the viewer holds TTY access), *API keys*, and admin-only *Edit* and red *Delete*. The upstream URL is deliberately not shown.
-- Empty state: muted "No apps registered yet." for an admin, "You do not have access to any apps yet." otherwise.
-- *Delete* opens the confirm modal ("Delete app X? The sprite itself is not destroyed."); on confirm the form posts and the page reloads with a flash.
+- Empty state: muted "No sprites registered yet." for an admin, "You do not have access to any sprites yet." otherwise.
+- *Delete* opens the confirm modal ("Delete sprite X? The sprite itself is not destroyed."); on confirm the form posts and the page reloads with a flash.
 
-### 3. Add / Edit app — `/dashboard/new`, `/dashboard/apps/<name>/edit`, admin only
+### 3. Add / Edit sprite — `/dashboard/sprites/new`, `/dashboard/sprites/<name>/edit`, admin only
 
-Purpose: a single form to register or update an app.
+Purpose: a single form to register or update a sprite.
 
-- Heading: **Add app** or **Edit app <name>**
+- Heading: **Add sprite** or **Edit sprite <name>**
 - Validation error (if any): red alert above the form.
 - First card, two fields, each with a legend and a muted helper line:
   - **Name** — "Subdomain label; lowercase letters, digits, hyphens." (read-only when editing)
   - **Upstream URL** — "Leave blank to derive https://<name>-<org>.sprites.app"
 - Second card, **Allowed emails**: a suggestion combobox plus *Add*, then a table with one row per person. The combobox filters every address already known to the gateway as you type, is drivable by keyboard (arrows highlight, Enter takes the highlight or the typed text, Escape closes), and accepts an address nobody has used before. The table has an `EMAIL | CONSOLE` header row; each row carries the address, a **Console** checkbox, and a red remove button. Console is a checkbox rather than a second list because it can only ever be a subset of this one; removing a person takes their console grant with them. Empty state: "No one added yet — start typing an email above."
 - Without JavaScript the same section degrades to two labelled comma-separated inputs (*Allowed*, *Console*), which are the fields actually submitted.
-- Primary *Save*. Success redirects to Apps with the "App saved." flash.
+- Primary *Save*. Success redirects to Sprites with the "Sprite saved." flash.
 
-### 4. API keys — `/keys/<app>`, anyone with access to that app
+### 4. API keys — `/keys/<sprite>`, anyone with access to that sprite
 
-Purpose: mint and revoke long-lived keys so scripts/CI can reach one app without a browser login. The page is app-scoped, like the console, and lists only the viewer's own keys for that app.
+Purpose: mint and revoke long-lived keys so scripts/CI can reach one sprite without a browser login. The page is sprite-scoped, like the console, and lists only the viewer's own keys for that sprite.
 
-- Breadcrumbs: *Apps › \<app\> › API keys*
+- Breadcrumbs: *Sprites › \<sprite\> › API keys*
 - Heading: **API keys**
-- Explanatory paragraph: "Send a key as the `X-API-Key` header to reach **<app>** without a browser sign-in. These keys work for this app only, and stop working if you lose access to it."
+- Explanatory paragraph: "Send a key as the `X-API-Key` header to reach **<sprite>** without a browser sign-in. These keys work for this sprite only, and stop working if you lose access to it."
 - Error alert (red) if creation failed.
 - **New-key banner** (warning/amber, shown once right after creating a key): "Copy this key now — it will not be shown again." followed by the key in monospace. This is the most important moment on the page; make it unmissable.
 - Table (zebra): **Label** (or "—") · **ID** (muted monospace) · **Created** · **Expires** (date or "never") · small red *Revoke* (confirm modal, table re-renders in place).
-- Empty state: "No API keys for \<app\> yet."
-- **Create a key** card-form: Label (optional, "helps you tell keys apart") · Expires (30 days / 90 days [default] / 365 days / Never) · primary *Create key*. The app is the route, so there is no app picker.
+- Empty state: "No API keys for \<sprite\> yet."
+- **Create a key** card-form: Label (optional, "helps you tell keys apart") · Expires (30 days / 90 days [default] / 365 days / Never) · primary *Create key*. The sprite is the route, so there is no sprite picker.
 
 ### 5. Account — `/account`, any signed-in user
 
@@ -100,12 +100,12 @@ Purpose: self-service credentials. Talks to the auth service directly from the b
 
 Inside the normal layout so the user isn't stranded: heading with a red status badge (e.g. **403** Forbidden), a red alert with a plain-language sentence ("Admin access is required for this page."), and a primary *Back home* button.
 
-### 7. Planned: Console — `/console/<app>` (not built yet; design for it)
+### 7. Planned: Console — `/console/<sprite>` (not built yet; design for it)
 
-A permission-gated browser terminal (xterm.js) attached to a sprite. Expect: heading **<app> console** with an *admin* badge, a full-width dark terminal panel filling the remaining viewport height, and a thin toolbar (connection status dot, reconnect, clear). Reuses the shared layout and is linked per-row from the Apps table.
+A permission-gated browser terminal (xterm.js) attached to a sprite. Expect: heading **<sprite> console** with an *admin* badge, a full-width dark terminal panel filling the remaining viewport height, and a thin toolbar (connection status dot, reconnect, clear). Reuses the shared layout and is linked per-row from the Sprites table.
 
 ## Things to keep
 
 - Element IDs on the sign-in and account pages are wired to JavaScript and tests; visual redesign is fine, restructuring the DOM is not.
-- Heading text "Sprite apps", "Update password", "Update phone number", "Log out" are asserted by tests.
+- Heading text "Sprites", "Update password", "Update phone number", "Log out" are asserted by tests.
 - Destructive buttons are red (`btn-error`); the single primary action per page is purple.

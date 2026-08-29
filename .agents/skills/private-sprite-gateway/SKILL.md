@@ -26,7 +26,7 @@ Record and reuse the exact resource identifiers:
 
 1. Create and provision the Sprite with the `sprite` CLI via `private-sprite-service` (Sprites are created out-of-band, never by the gateway).
 2. Confirm `sprite info <name>` reports `Auth: sprite` and note its URL.
-3. Register the app in the gateway dashboard (`https://sprites.andersonapps.ca/dashboard/new`): the subdomain label is the Sprite name; the upstream defaults to the derived `<name>-<org-id>.sprites.app` URL; set the per-app allowed emails.
+3. Register the sprite in the gateway dashboard (`https://sprites.andersonapps.ca/dashboard/sprites/new`): the subdomain label is the Sprite name; the upstream defaults to the derived `<name>-<org-id>.sprites.app` URL; set the per-sprite allowed emails.
 4. Verify with `verify-private-sprite-gateway`.
 
 ## Idempotence

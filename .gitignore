@@ -15,5 +15,9 @@ bin/
 
 # Claude Design working files (kept locally, not in the repo)
 design/
+
+# Claude Code scratch worktrees. Each is its own git repo, so committing one
+# would embed a repo rather than its contents. .claude/skills/ stays tracked.
+.claude/worktrees/
 /preview
 /proxy

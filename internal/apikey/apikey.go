@@ -1,7 +1,7 @@
 // Package apikey issues and verifies long-lived credentials that let
 // non-browser clients reach a registered sprite through the gateway. A key is
-// scoped to one (user, app) pair and is never more powerful than the user who
-// minted it: the proxy re-checks the app's allowed_emails on every request.
+// scoped to one (user, sprite) pair and is never more powerful than the user who
+// minted it: the proxy re-checks the sprite's allowed_emails on every request.
 package apikey
 
 import (
@@ -29,24 +29,24 @@ const (
 
 // Key is an issued credential. Only the secret's SHA-256 digest is stored.
 // UserID and UserName are snapshots taken at issuance; UserEmail is the field
-// re-authorized against the app registry on every request.
+// re-authorized against the sprite registry on every request.
 type Key struct {
-	ID        string
-	AppName   string
-	UserEmail string
-	UserID    string
-	UserName  string
-	Label     string
-	TokenHash []byte
-	CreatedAt time.Time
-	ExpiresAt *time.Time
+	ID         string
+	SpriteName string
+	UserEmail  string
+	UserID     string
+	UserName   string
+	Label      string
+	TokenHash  []byte
+	CreatedAt  time.Time
+	ExpiresAt  *time.Time
 }
 
 var ErrNotFound = errors.New("api key not found")
 
-// Generate mints a key for the given (user, app) pair. The returned plaintext
+// Generate mints a key for the given (user, sprite) pair. The returned plaintext
 // is the only copy of the secret and is not recoverable afterwards.
-func Generate(appName, userEmail, userID, userName, label string, expiresAt *time.Time) (*Key, string, error) {
+func Generate(spriteName, userEmail, userID, userName, label string, expiresAt *time.Time) (*Key, string, error) {
 	id, err := randomHex(idBytes)
 	if err != nil {
 		return nil, "", fmt.Errorf("generate key id: %w", err)
@@ -57,15 +57,15 @@ func Generate(appName, userEmail, userID, userName, label string, expiresAt *tim
 	}
 	sum := sha256.Sum256([]byte(secret))
 	key := &Key{
-		ID:        id,
-		AppName:   appName,
-		UserEmail: strings.ToLower(strings.TrimSpace(userEmail)),
-		UserID:    userID,
-		UserName:  userName,
-		Label:     label,
-		TokenHash: sum[:],
-		CreatedAt: time.Now(),
-		ExpiresAt: expiresAt,
+		ID:         id,
+		SpriteName: spriteName,
+		UserEmail:  strings.ToLower(strings.TrimSpace(userEmail)),
+		UserID:     userID,
+		UserName:   userName,
+		Label:      label,
+		TokenHash:  sum[:],
+		CreatedAt:  time.Now(),
+		ExpiresAt:  expiresAt,
 	}
 	return key, Prefix + "_" + id + "_" + secret, nil
 }

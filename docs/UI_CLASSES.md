@@ -66,7 +66,7 @@ drop-shadow duo.
 
 ## Icon templates
 
-`{{template "icon-X"}}` for X in `mascot apps key user console edit external
+`{{template "icon-X"}}` for X in `mascot sprites key user console edit external
 plus check warn chevron back copy lock phone mail x monitor sun moon
 github google`.
 
@@ -76,13 +76,13 @@ github google`.
 <!-- page head -->
 <div class="flex flex-wrap items-start justify-between gap-4">
   <div>
-    <h1 class="font-display text-[21px] font-extrabold lg:text-[28px]">Sprite apps</h1>
+    <h1 class="font-display text-[21px] font-extrabold lg:text-[28px]">Sprites</h1>
     <p class="mt-2 text-[14.5px] text-muted">Sprites the gateway knows about.</p>
   </div>
-  <a class="btn btn-primary btn-chunky" href="/dashboard/new">{{template "icon-plus"}}Add app</a>
+  <a class="btn btn-primary btn-chunky" href="/dashboard/sprites/new">{{template "icon-plus"}}Add sprite</a>
 </div>
 <a class="flex w-fit items-center gap-1.5 text-[13px] font-bold text-muted" href="/dashboard">
-  {{template "icon-back"}}Sprite apps</a>
+  {{template "icon-back"}}Sprites</a>
 
 <!-- table card (add `stack-table` to card into rows on mobile) -->
 <div class="stack-table overflow-hidden rounded-[26px] border border-base-300 bg-base-100 shadow-sm">
@@ -127,7 +127,7 @@ Read-only inputs: `read-only:bg-base-200 read-only:text-muted read-only:cursor-n
 ```html
 <!-- alert pill (success | error | warn) -->
 <div role="alert" class="flex w-fit items-center gap-2.5 rounded-2xl bg-success-bg px-[18px] py-3 text-[13.5px] font-bold text-success-text">
-  {{template "icon-check"}}<span>App saved.</span></div>
+  {{template "icon-check"}}<span>Sprite saved.</span></div>
 
 <!-- one-time key banner -->
 <div class="flex flex-col gap-3.5 rounded-[22px] border border-warn-border bg-warn-bg p-6">
@@ -139,7 +139,7 @@ Read-only inputs: `read-only:bg-base-200 read-only:text-muted read-only:cursor-n
 
 <!-- empty state -->
 <div class="flex flex-col items-center gap-3 rounded-[18px] border-2 border-dashed border-border-strong p-9 text-center text-[13.5px] text-muted">
-  <span class="text-faint">{{template "icon-mascot"}}</span>No apps registered yet.</div>
+  <span class="text-faint">{{template "icon-mascot"}}</span>No sprites registered yet.</div>
 
 <!-- chip row -->
 <div class="flex items-center gap-3 rounded-[14px] bg-surface-2 px-4 py-3 text-sm font-semibold">
@@ -161,9 +161,9 @@ btn-soft btn-sm btn-block btn-square btn-ghost`, `badge badge-soft badge-error`,
 ## Shared partials
 
 `{{template "combobox" (dict "id" ... "model" ... "placeholder" ... "options" ...)}}`
-(`partials/forms.html`) draws a suggestion combobox: a daisyUI dropdown for the
+(`partials/combobox.html`) draws a suggestion combobox: a daisyUI dropdown for the
 popup, the WAI-ARIA combobox roles, arrow/Enter/Escape keys, and click-to-pick.
-Behaviour is `Alpine.data("emailCombobox")` in `static/app.js`, which is why its
+Behaviour is `Alpine.data("combobox")` in `static/app.js`, which is why its
 option classes are spelled out there — `static/` is a Tailwind `@source`, so a
 class only assembled at runtime would be tree-shaken.
 

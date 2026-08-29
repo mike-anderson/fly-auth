@@ -1,0 +1,200 @@
+package app
+
+import (
+	"errors"
+	"fmt"
+	"net/http"
+	"sort"
+	"strings"
+
+	"fly-auth/internal/auth"
+	"fly-auth/internal/config"
+	"fly-auth/internal/registry"
+	"fly-auth/internal/web"
+)
+
+func (a *App) handleDashboard(w http.ResponseWriter, r *http.Request) {
+	session, err := a.requireSession(r)
+	if err != nil {
+		a.redirectToLogin(w, r)
+		return
+	}
+	sprites, err := a.permittedSprites(r, session.Email)
+	if err != nil {
+		a.logger.Error("registry list failed", "err", err)
+		a.writeHTMLError(w, r, http.StatusBadGateway, "Unable to load sprites.")
+		return
+	}
+	a.render(w, r, "dashboard", http.StatusOK, a.dashboard(r, session, sprites))
+}
+
+func (a *App) dashboard(r *http.Request, session *auth.Session, sprites []registry.Sprite) *dashboardView {
+	rows := make([]spriteRow, 0, len(sprites))
+	for _, entry := range sprites {
+		rows = append(rows, spriteRow{Sprite: entry, CanConsole: a.canConsole(&entry, session.Email)})
+	}
+	return &dashboardView{
+		Page:    a.page(r, session, "Sprites"),
+		Sprites: rows,
+		Domain:  a.cfg.SpriteDomain,
+	}
+}
+
+func (a *App) handleAccount(w http.ResponseWriter, r *http.Request) {
+	session, err := a.requireSession(r)
+	if err != nil {
+		a.redirectToLogin(w, r)
+		return
+	}
+	page := a.page(r, session, "Account")
+	// The Neon auth SDK is fetched from esm.sh and talks to the auth service.
+	page.ScriptSrc = []string{"https://esm.sh"}
+	page.ConnectSrc = []string{a.cfg.AuthBaseURL.Scheme + "://" + a.cfg.AuthBaseURL.Host}
+	a.render(w, r, "account", http.StatusOK, &accountView{Page: page, Name: session.UserName})
+}
+
+func (a *App) handleSpriteNew(w http.ResponseWriter, r *http.Request) {
+	session, ok := a.requireAdmin(w, r)
+	if !ok {
+		return
+	}
+	a.renderSpriteForm(w, r, session, &registry.Sprite{}, false, "")
+}
+
+func (a *App) handleSpriteEdit(w http.ResponseWriter, r *http.Request) {
+	session, ok := a.requireAdmin(w, r)
+	if !ok {
+		return
+	}
+	name := r.PathValue("name")
+	entry, err := a.registry.Get(r.Context(), name)
+	if err != nil {
+		if errors.Is(err, registry.ErrNotFound) {
+			a.writeHTMLError(w, r, http.StatusNotFound, "Sprite not found.")
+			return
+		}
+		a.logger.Error("registry get failed", "sprite", name, "err", err)
+		a.writeHTMLError(w, r, http.StatusBadGateway, "Unable to load sprite.")
+		return
+	}
+	a.renderSpriteForm(w, r, session, entry, true, "")
+}
+
+func (a *App) handleSpriteCreate(w http.ResponseWriter, r *http.Request) {
+	a.handleSpriteSave(w, r, false)
+}
+func (a *App) handleSpriteUpdate(w http.ResponseWriter, r *http.Request) {
+	a.handleSpriteSave(w, r, true)
+}
+
+func (a *App) handleSpriteSave(w http.ResponseWriter, r *http.Request, editing bool) {
+	session, ok := a.requireAdminPost(w, r)
+	if !ok {
+		return
+	}
+	if err := r.ParseForm(); err != nil {
+		a.writeHTMLError(w, r, http.StatusBadRequest, "Unable to parse form.")
+		return
+	}
+	name := strings.ToLower(strings.TrimSpace(r.PostFormValue("name")))
+	if editing {
+		name = r.PathValue("name")
+	}
+	entry := &registry.Sprite{
+		Name:          name,
+		UpstreamURL:   strings.TrimSpace(r.PostFormValue("upstream_url")),
+		AllowedEmails: registry.NormalizeEmails(strings.Split(r.PostFormValue("allowed_emails"), ",")),
+		ConsoleEmails: registry.NormalizeEmails(strings.Split(r.PostFormValue("console_emails"), ",")),
+	}
+	if (entry.UpstreamURL == "" || strings.Contains(entry.UpstreamURL, "<name>")) && a.cfg.SpriteOrgID != "" {
+		entry.UpstreamURL = fmt.Sprintf("https://%s-%s.sprites.app", entry.Name, a.cfg.SpriteOrgID)
+	}
+	if err := validateSprite(entry); err != nil {
+		a.renderSpriteForm(w, r, session, entry, editing, err.Error())
+		return
+	}
+	if err := a.registry.Upsert(r.Context(), entry); err != nil {
+		a.logger.Error("registry upsert failed", "sprite", entry.Name, "err", err)
+		a.renderSpriteForm(w, r, session, entry, editing, "unable to save sprite")
+		return
+	}
+	http.Redirect(w, r, "/dashboard?ok=saved", http.StatusSeeOther)
+}
+
+func validateSprite(entry *registry.Sprite) error {
+	if err := registry.ValidateName(entry.Name); err != nil {
+		return err
+	}
+	if err := registry.ValidateUpstream(entry.UpstreamURL, config.IsSpriteUpstream); err != nil {
+		return err
+	}
+	if len(entry.AllowedEmails) == 0 {
+		return errors.New("at least one allowed email is required")
+	}
+	return registry.ValidateConsoleEmails(entry.ConsoleEmails, entry.AllowedEmails)
+}
+
+// renderSpriteForm draws the add/edit form. A validation message re-renders the
+// submitted values with a 400.
+func (a *App) renderSpriteForm(w http.ResponseWriter, r *http.Request, session *auth.Session, entry *registry.Sprite, editing bool, errMsg string) {
+	status := http.StatusOK
+	if errMsg != "" {
+		status = http.StatusBadRequest
+	}
+	title := "Add sprite"
+	last := web.Crumb{Label: "Add sprite", Icon: "plus"}
+	crumbs := []web.Crumb{{Label: "Sprites", Href: "/dashboard", Icon: "sprites"}}
+	if editing && entry.Name != "" {
+		title = "Edit sprite " + entry.Name
+		// Unlinked here: appCrumb points at this very page.
+		crumbs = append(crumbs, web.Crumb{Label: entry.Name, Tile: initial(entry.Name)})
+		last = web.Crumb{Label: "Edit", Icon: "edit"}
+	}
+	page := a.page(r, session, title)
+	page.Crumbs = append(crumbs, last)
+	a.render(w, r, "sprite_form", status, &spriteFormView{
+		Page:        page,
+		Sprite:      entry,
+		Editing:     editing,
+		OrgID:       a.cfg.SpriteOrgID,
+		Error:       errMsg,
+		Suggestions: a.knownEmails(r),
+	})
+}
+
+// knownEmails is the sorted union of every sprite's allowlist. It is best effort:
+// a registry failure costs the form's suggestions, never the page.
+func (a *App) knownEmails(r *http.Request) []string {
+	sprites, err := a.registry.List(r.Context())
+	if err != nil {
+		a.logger.Error("registry list failed", "err", err)
+		return nil
+	}
+	seen := map[string]struct{}{}
+	emails := []string{}
+	for _, entry := range sprites {
+		for _, email := range entry.AllowedEmails {
+			if _, ok := seen[email]; ok {
+				continue
+			}
+			seen[email] = struct{}{}
+			emails = append(emails, email)
+		}
+	}
+	sort.Strings(emails)
+	return emails
+}
+
+func (a *App) handleSpriteDelete(w http.ResponseWriter, r *http.Request) {
+	_, ok := a.requireAdminPost(w, r)
+	if !ok {
+		return
+	}
+	name := r.PathValue("name")
+	if err := a.registry.Delete(r.Context(), name); err != nil && !errors.Is(err, registry.ErrNotFound) {
+		a.logger.Error("registry delete failed", "sprite", name, "err", err)
+		a.writeHTMLError(w, r, http.StatusBadGateway, "Unable to delete sprite.")
+		return
+	}
+	http.Redirect(w, r, "/dashboard?ok=deleted", http.StatusSeeOther)
+}

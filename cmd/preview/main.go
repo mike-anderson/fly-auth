@@ -107,14 +107,14 @@ func printRoutes(cfg *config.Config) {
 	base := "http://localhost:" + cfg.Port
 	log.Printf("preview server on %s — fake data, auto-signed-in as %s", base, previewEmail)
 	for _, line := range []struct{ path, note string }{
-		{"/dashboard", "app list"},
-		{"/dashboard/new", "register an app"},
-		{"/dashboard/apps/sandbox/edit", "edit an app"},
+		{"/dashboard", "sprite list"},
+		{"/dashboard/sprites/new", "register a sprite"},
+		{"/dashboard/sprites/sandbox/edit", "edit a sprite"},
 		{"/console/sandbox", "browser console"},
-		{"/keys/sandbox", "API keys for one app"},
+		{"/keys/sandbox", "API keys for one sprite"},
 		{"/account", "account settings"},
 		{"/auth/login", "real login page (not auto-signed-in)"},
-		{"/dashboard/apps/does-not-exist/edit", "404 example"},
+		{"/dashboard/sprites/does-not-exist/edit", "404 example"},
 	} {
 		log.Printf("  %-46s %s", base+line.path, line.note)
 	}
@@ -192,7 +192,7 @@ func displayName(email string) string {
 func seedRegistry() *registry.MemStore {
 	store := registry.NewMemStore()
 	now := time.Now()
-	for _, entry := range []registry.App{
+	for _, entry := range []registry.Sprite{
 		{
 			Name:          "sandbox",
 			UpstreamURL:   "https://sandbox-4kd91.sprites.app",
@@ -228,15 +228,15 @@ func seedKeys() *apikey.MemStore {
 	store := apikey.NewMemStore()
 	expires := time.Now().Add(90 * 24 * time.Hour)
 	for _, seed := range []struct {
-		appName   string
-		label     string
-		expiresAt *time.Time
-		age       time.Duration
+		spriteName string
+		label      string
+		expiresAt  *time.Time
+		age        time.Duration
 	}{
 		{"sandbox", "CI runner", &expires, 20 * 24 * time.Hour},
 		{"notebook", "", nil, 3 * 24 * time.Hour},
 	} {
-		key, _, err := apikey.Generate(seed.appName, previewEmail, previewUserID, previewName, seed.label, seed.expiresAt)
+		key, _, err := apikey.Generate(seed.spriteName, previewEmail, previewUserID, previewName, seed.label, seed.expiresAt)
 		if err != nil {
 			log.Fatalf("seed api key: %v", err)
 		}
