@@ -14,18 +14,15 @@ import (
 // panic rather than a request-time surprise.
 var views = must(web.Load(web.Assets))
 
-func init() { views.Nav = navItems }
-
-// navItems is the sidebar registry.
-var navItems = []web.NavItem{
-	{Label: "Apps", Path: "/dashboard", Icon: "apps", AdminOnly: true},
-	{Label: "API keys", Path: "/account/keys", Icon: "key"},
-	{Label: "Account", Path: "/account", Icon: "user"},
+// appRow is one dashboard row: the app plus what this viewer may do with it.
+type appRow struct {
+	registry.App
+	CanConsole bool
 }
 
 type dashboardView struct {
 	web.Page
-	Apps   []registry.App
+	Apps   []appRow
 	Domain string
 }
 
@@ -47,7 +44,7 @@ type accountView struct {
 
 type apiKeysView struct {
 	web.Page
-	Apps   []registry.App
+	App    *registry.App
 	Keys   []apikey.Key
 	NewKey string
 	Error  string
@@ -79,6 +76,17 @@ var flashCodes = map[string]web.Flash{
 	"revoked": {Kind: "success", Text: "API key revoked."},
 }
 
+// appCrumb is the lettered tile step in an app-scoped trail. Only an admin
+// can act on an app, so only an admin gets it as a link to the edit form; for
+// everyone else it is plain text.
+func (a *App) appCrumb(session *auth.Session, entry *registry.App) web.Crumb {
+	crumb := web.Crumb{Label: entry.Name, Tile: initial(entry.Name)}
+	if session != nil && a.isAdmin(session.Email) {
+		crumb.Href = "/dashboard/apps/" + entry.Name + "/edit"
+	}
+	return crumb
+}
+
 // initial is the single character an app tile shows.
 func initial(name string) string {
 	for _, r := range name {
@@ -95,10 +103,10 @@ func flashFrom(r *http.Request) *web.Flash {
 	return &flash
 }
 
-// page fills in everything the layout needs: identity, CSRF token, nav key,
-// and any flash carried by the redirect that landed here.
-func (a *App) page(r *http.Request, session *auth.Session, title, current string) web.Page {
-	p := web.Page{Title: title, Current: current, Flash: flashFrom(r)}
+// page fills in everything the layout needs: identity, CSRF token, and any
+// flash carried by the redirect that landed here.
+func (a *App) page(r *http.Request, session *auth.Session, title string) web.Page {
+	p := web.Page{Title: title, Flash: flashFrom(r)}
 	if session != nil {
 		p.Email = session.Email
 		p.IsAdmin = a.isAdmin(session.Email)
@@ -119,11 +127,11 @@ func (a *App) render(w http.ResponseWriter, r *http.Request, page string, status
 // writeHTMLError is the browser-facing counterpart of writeError: dashboard
 // and account routes are reached by people, so their failures are pages.
 func (a *App) writeHTMLError(w http.ResponseWriter, r *http.Request, status int, message string) {
-	// Best effort: an error page still shows the right nav when the caller is
-	// signed in, and a bare page when they are not.
+	// Best effort: an error page still shows the signed-in header when there
+	// is a session, and a bare page when there is not.
 	session, _ := a.requireSession(r)
 	view := &errorView{
-		Page:    a.page(r, session, http.StatusText(status), ""),
+		Page:    a.page(r, session, http.StatusText(status)),
 		Status:  status,
 		Message: message,
 	}

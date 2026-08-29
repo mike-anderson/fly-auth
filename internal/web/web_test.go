@@ -14,9 +14,9 @@ func testFS() fstest.MapFS {
 	return fstest.MapFS{
 		"templates/layout.html": &fstest.MapFile{Data: []byte(
 			`{{define "layout"}}<!doctype html><html><head><title>{{.Title}}</title></head>` +
-				`<body>{{template "nav" .}}<main id="content">{{block "content" .}}{{end}}</main></body></html>{{end}}`)},
-		"templates/partials/nav.html": &fstest.MapFile{Data: []byte(
-			`{{define "nav"}}<ul>{{range .Nav}}<li class="{{if .Active}}menu-active{{end}}">{{.Label}}</li>{{end}}</ul>{{end}}`)},
+				`<body>{{template "flash" .}}<main id="content">{{block "content" .}}{{end}}</main></body></html>{{end}}`)},
+		"templates/partials/flash.html": &fstest.MapFile{Data: []byte(
+			`{{define "flash"}}{{with .Flash}}<p class="{{.Kind}}">{{.Text}}</p>{{end}}{{end}}`)},
 		"templates/pages/demo.html": &fstest.MapFile{Data: []byte(
 			`{{define "content"}}<div id="demo">{{join .ScriptSrc ","}}</div>{{end}}`)},
 		"templates/auth.html": &fstest.MapFile{Data: []byte(`<h1>{{.Title}}</h1>`)},
@@ -172,38 +172,5 @@ func TestPageInitial(t *testing.T) {
 		if got := (&Page{Email: email}).Initial(); got != want {
 			t.Errorf("Initial(%q) = %q, want %q", email, got, want)
 		}
-	}
-}
-
-func TestNavFiltersAdminOnlyAndMarksActive(t *testing.T) {
-	views := loadTest(t)
-	views.Nav = []NavItem{
-		{Label: "Apps", Path: "/dashboard", AdminOnly: true},
-		{Label: "API keys", Path: "/account/keys"},
-		{Label: "Account", Path: "/account"},
-	}
-
-	member := &Page{Current: "/account/keys"}
-	rec := httptest.NewRecorder()
-	if err := views.Render(rec, httptest.NewRequest("GET", "/account/keys", nil), "demo", http.StatusOK, member); err != nil {
-		t.Fatalf("Render() error = %v", err)
-	}
-	if len(member.Nav) != 2 {
-		t.Fatalf("expected admin-only entry filtered out, got %+v", member.Nav)
-	}
-	if !member.Nav[0].Active || member.Nav[1].Active {
-		t.Fatalf("expected only API keys active, got %+v", member.Nav)
-	}
-
-	admin := &Page{IsAdmin: true, Current: "/dashboard/apps/igor/edit"}
-	rec = httptest.NewRecorder()
-	if err := views.Render(rec, httptest.NewRequest("GET", "/dashboard/apps/igor/edit", nil), "demo", http.StatusOK, admin); err != nil {
-		t.Fatalf("Render() error = %v", err)
-	}
-	if len(admin.Nav) != 3 || !admin.Nav[0].Active {
-		t.Fatalf("expected Apps active by path prefix, got %+v", admin.Nav)
-	}
-	if admin.Nav[2].Active {
-		t.Fatalf("/account must not match /dashboard/... , got %+v", admin.Nav)
 	}
 }

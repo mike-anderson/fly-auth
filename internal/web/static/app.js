@@ -9,7 +9,132 @@
   }
 })();
 
+/** @param {string|undefined} value comma-separated list @returns {string[]} trimmed, lowercased, non-empty */
+const split = (value) => (value || "").split(",").map((s) => s.trim().toLowerCase()).filter(Boolean);
+
 document.addEventListener("alpine:init", () => {
+  // Option row classes live here in full: Tailwind scans static/ as source, and
+  // a class assembled from parts would be tree-shaken away.
+  const OPTION = "flex w-full cursor-pointer justify-start rounded-[10px] px-3 py-2 text-left text-[13.5px] font-semibold break-all";
+  const OPTION_ACTIVE = "flex w-full cursor-pointer justify-start rounded-[10px] bg-primary-soft px-3 py-2 text-left text-[13.5px] font-semibold break-all text-primary-soft-text";
+
+  /**
+   * Suggestion combobox over a text input (x-data="emailCombobox", drawn by
+   * the "combobox" partial). The popup is a daisyUI dropdown, opened by focus
+   * and suppressed when nothing matches; the roles follow the WAI-ARIA
+   * combobox pattern. It owns no field of its own: `value` is exposed with
+   * x-modelable, so the host binds x-model to its own property, and picking or
+   * pressing Enter dispatches "combobox-submit" for the host to act on.
+   */
+  Alpine.data("emailCombobox", function () {
+    return {
+      value: "",
+      options: [],
+      focused: false,
+      // Escape hides the list without moving focus; typing brings it back.
+      dismissed: false,
+      active: -1,
+
+      init() {
+        this.options = split(this.$el.dataset.options);
+        // A half-typed address would otherwise be lost: this input is not a
+        // form field, so nothing else carries it. Hold the submit until the
+        // host has folded the value into the fields that are.
+        this.$el.closest("form")?.addEventListener("submit", (event) => {
+          if (!this.value.trim()) return;
+          event.preventDefault();
+          if (!this.valid()) return;
+          this.$dispatch("combobox-submit");
+          this.$nextTick(() => event.target.submit());
+        });
+      },
+
+      get matches() {
+        const query = this.value.trim().toLowerCase();
+        const found = this.options.filter((option) => option.includes(query)).slice(0, 8);
+        return found.map((option, index) => ({
+          value: option,
+          id: `${this.$refs.entry.id}-option-${index}`,
+          // Precomputed rather than derived in the template: the CSP build
+          // allows a property path in an attribute, not an expression.
+          selected: index === this.active ? "true" : "false",
+          class: index === this.active ? OPTION_ACTIVE : OPTION,
+        }));
+      },
+      get open() {
+        return this.focused && !this.dismissed && this.matches.length > 0;
+      },
+      get expanded() {
+        return this.open ? "true" : "false";
+      },
+      // daisyUI otherwise reveals .dropdown-content on :focus-within alone, which
+      // can disagree with `open`; "dropdown-open" ties its state to this one.
+      get openClass() {
+        return this.open ? "dropdown-open" : "";
+      },
+      get activeID() {
+        return this.open && this.active >= 0 ? this.matches[this.active].id : null;
+      },
+
+      onFocus() {
+        this.focused = true;
+      },
+      onInput() {
+        this.dismissed = false;
+        this.active = -1;
+      },
+      onBlur() {
+        this.focused = false;
+        this.active = -1;
+      },
+      close() {
+        this.dismissed = true;
+        this.active = -1;
+      },
+      next() {
+        this.step(1);
+      },
+      prev() {
+        this.step(-1);
+      },
+      step(delta) {
+        this.dismissed = false;
+        const count = this.matches.length;
+        if (!count) return;
+        // count + 1 states, the extra one being -1 (nothing highlighted), so
+        // arrowing off either end returns to whatever was typed.
+        const states = count + 1;
+        this.active = ((this.active + 1 + delta + states) % states) - 1;
+      },
+      /** Enter takes the highlighted option, or the typed text when there is none. */
+      commit() {
+        if (this.active >= 0) {
+          this.pick(this.matches[this.active]);
+          return;
+        }
+        this.submit();
+      },
+      pick(option) {
+        this.value = option.value;
+        this.close();
+        this.submit();
+      },
+      valid() {
+        if (this.$refs.entry.checkValidity()) return true;
+        this.$refs.entry.reportValidity();
+        return false;
+      },
+      // $nextTick first: picking an option assigns `value`, and both the input's
+      // own validity and the host's copy only catch up when x-model's effect
+      // runs. Validating before that reads the half-typed text instead.
+      submit() {
+        this.$nextTick(() => {
+          if (this.valid()) this.$dispatch("combobox-submit");
+        });
+      },
+    };
+  });
+
   /** Theme button (x-data="theme") cycling system → light → dark. */
   Alpine.data("theme", function () {
     return {

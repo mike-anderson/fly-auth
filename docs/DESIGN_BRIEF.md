@@ -15,16 +15,16 @@ Brand: name is **fly-auth**. Tone: quiet, technical, trustworthy. Primary colour
 
 - Server-rendered HTML styled with **Tailwind CSS 4 + daisyUI 5**, compiled ahead of time by the standalone Tailwind CLI (no Node) from `internal/web/css/input.css`. Tailwind utilities and daisyUI components are both available; the custom theme, tokens and the few bespoke component classes are documented in `docs/UI_CLASSES.md`. The compiled CSS is tree-shaken, so class names must appear literally in templates.
 - No JavaScript framework. Forms post and redirect; local UI state uses **Alpine.js** (CSP build: no inline expressions). Anything that needs rich client state is out of scope.
-- No icon font. Icons are inline SVG (currently: hamburger, sun, moon).
+- No icon font. Icons are inline SVG (currently: sun, moon, monitor, and the section/crumb glyphs).
 - Strict CSP: no inline `<script>` or `style=""` attributes.
-- Must work on mobile. Sidebar collapses to a hamburger under 1024 px; tables scroll horizontally inside their container.
+- Must work on mobile. There is no sidebar at any width; tables scroll horizontally inside their container.
 - Every form must work without JavaScript (plain POST + redirect); JS only enhances.
 
 ## Global layout (all signed-in pages)
 
-- **Top bar**: hamburger (mobile only) · brand "fly-auth" (links home) · right side: theme toggle (sun/moon swap) · user menu showing the signed-in email, dropdown with *Account* and *Log out*.
-- **Left sidebar** (persistent ≥1024 px, drawer on mobile): menu with *Apps* (admin only), *API keys*, *Account*. Current page highlighted.
-- **Content area**: max-width ~64 rem, centred, ~1.25 rem vertical rhythm between blocks.
+- **Top bar**: brand "SPRITES" (links to the apps list) · right side: theme toggle (system/sun/moon cycle) · user menu showing the signed-in email, dropdown with *Account* and *Log out*.
+- **No site menu.** Every page is reached from the brand link, the account dropdown, or the apps list; app-scoped pages (console, API keys) carry breadcrumbs *Apps › \<app\> › \<page\>* instead.
+- **Content area**: max-width ~64 rem, ~1.25 rem vertical rhythm between blocks.
 - **Flash banner** (optional, top of content): one-line success message after a redirect ("App saved.", "App deleted.", "API key revoked.").
 - **Confirm modal** (shared): title-less dialog with the question text and *Cancel* / *OK*; used before destructive actions.
 - Page `<h1>` is 1.5 rem semibold; sections use 1.125 rem `<h2>`.
@@ -52,13 +52,13 @@ Structure, top to bottom:
 
 There is also `/auth/complete` — same card, heading **Completing sign-in**, body is just "Completing sign-in…" while the session is established. Think of it as a loading state.
 
-### 2. Apps (dashboard) — `/dashboard`, admin only
+### 2. Apps (dashboard) — `/dashboard`, any signed-in user
 
-Purpose: the registry of sprites the gateway knows about.
+Purpose: the sprites the viewer can reach, and for an admin the registry of every sprite. It is the landing page and the jumping-off point to each app's console and keys.
 
-- Header row: **Sprite apps** · primary button *Add app* (right-aligned)
-- Table (zebra): **Name** (link to `https://<name>.sprites.andersonapps.ca`) · **Upstream** (monospace URL) · **Allowed emails** (comma-separated) · actions: small *Edit* button, small red *Delete* button.
-- Empty state: muted "No apps registered yet."
+- Header row: **Sprite apps** · primary button *Add app* (right-aligned, admin only)
+- Table (zebra): **Name** (link to `https://<name>.sprites.andersonapps.ca`) · **Allowed emails** (comma-separated, admin only) · actions: *Console* (only where the viewer holds TTY access), *API keys*, and admin-only *Edit* and red *Delete*. The upstream URL is deliberately not shown.
+- Empty state: muted "No apps registered yet." for an admin, "You do not have access to any apps yet." otherwise.
 - *Delete* opens the confirm modal ("Delete app X? The sprite itself is not destroyed."); on confirm the form posts and the page reloads with a flash.
 
 ### 3. Add / Edit app — `/dashboard/new`, `/dashboard/apps/<name>/edit`, admin only
@@ -67,24 +67,25 @@ Purpose: a single form to register or update an app.
 
 - Heading: **Add app** or **Edit app <name>**
 - Validation error (if any): red alert above the form.
-- Card-style form with three fields, each with a legend and a muted helper line:
+- First card, two fields, each with a legend and a muted helper line:
   - **Name** — "Subdomain label; lowercase letters, digits, hyphens." (read-only when editing)
   - **Upstream URL** — "Leave blank to derive https://<name>-<org>.sprites.app"
-  - **Allowed emails** — "Comma-separated."
+- Second card, **Allowed emails**: a suggestion combobox plus *Add*, then a table with one row per person. The combobox filters every address already known to the gateway as you type, is drivable by keyboard (arrows highlight, Enter takes the highlight or the typed text, Escape closes), and accepts an address nobody has used before. The table has an `EMAIL | CONSOLE` header row; each row carries the address, a **Console** checkbox, and a red remove button. Console is a checkbox rather than a second list because it can only ever be a subset of this one; removing a person takes their console grant with them. Empty state: "No one added yet — start typing an email above."
+- Without JavaScript the same section degrades to two labelled comma-separated inputs (*Allowed*, *Console*), which are the fields actually submitted.
 - Primary *Save*. Success redirects to Apps with the "App saved." flash.
 
-### 4. API keys — `/account/keys`, any signed-in user
+### 4. API keys — `/keys/<app>`, anyone with access to that app
 
-Purpose: mint and revoke long-lived keys so scripts/CI can reach an app without a browser login. A key is scoped to exactly one app.
+Purpose: mint and revoke long-lived keys so scripts/CI can reach one app without a browser login. The page is app-scoped, like the console, and lists only the viewer's own keys for that app.
 
+- Breadcrumbs: *Apps › \<app\> › API keys*
 - Heading: **API keys**
-- Explanatory paragraph: "Send a key as the `X-API-Key` header to reach an app without a browser sign-in. Each key works for one app only, and stops working if you lose access to that app."
+- Explanatory paragraph: "Send a key as the `X-API-Key` header to reach **<app>** without a browser sign-in. These keys work for this app only, and stop working if you lose access to it."
 - Error alert (red) if creation failed.
 - **New-key banner** (warning/amber, shown once right after creating a key): "Copy this key now — it will not be shown again." followed by the key in monospace. This is the most important moment on the page; make it unmissable.
-- Table (zebra): **App** · **Label** (or "—") · **ID** (muted monospace) · **Created** · **Expires** (date or "never") · small red *Revoke* (confirm modal, table re-renders in place).
-- Empty state: "No API keys yet."
-- **Create a key** card-form: App (select of the apps this user may access) · Label (optional, "helps you tell keys apart") · Expires (30 days / 90 days [default] / 365 days / Never) · primary *Create key*.
-- If the user has no apps: muted "You do not have access to any apps yet, so there is nothing to create a key for." instead of the form.
+- Table (zebra): **Label** (or "—") · **ID** (muted monospace) · **Created** · **Expires** (date or "never") · small red *Revoke* (confirm modal, table re-renders in place).
+- Empty state: "No API keys for \<app\> yet."
+- **Create a key** card-form: Label (optional, "helps you tell keys apart") · Expires (30 days / 90 days [default] / 365 days / Never) · primary *Create key*. The app is the route, so there is no app picker.
 
 ### 5. Account — `/account`, any signed-in user
 
@@ -101,7 +102,7 @@ Inside the normal layout so the user isn't stranded: heading with a red status b
 
 ### 7. Planned: Console — `/console/<app>` (not built yet; design for it)
 
-A permission-gated browser terminal (xterm.js) attached to a sprite. Expect: heading **<app> console** with an *admin* badge, a full-width dark terminal panel filling the remaining viewport height, and a thin toolbar (connection status dot, reconnect, clear). Should reuse the same layout/sidebar; it may be linked per-row from the Apps table rather than from the sidebar.
+A permission-gated browser terminal (xterm.js) attached to a sprite. Expect: heading **<app> console** with an *admin* badge, a full-width dark terminal panel filling the remaining viewport height, and a thin toolbar (connection status dot, reconnect, clear). Reuses the shared layout and is linked per-row from the Apps table.
 
 ## Things to keep
 

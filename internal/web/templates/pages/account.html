@@ -60,7 +60,7 @@ document.addEventListener("alpine:init", () => {
   /** Profile, password and phone forms (x-data="account"), backed by the Neon auth SDK. */
   Alpine.data("account", () => ({
     auth: null,
-    name: {{.Name}},
+    name: "{{.Name}}",
     phone: "",
     currentPassword: "",
     newPassword: "",

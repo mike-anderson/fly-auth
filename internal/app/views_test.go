@@ -20,7 +20,7 @@ var pageViews = map[string]func() web.View{
 	"dashboard": func() web.View { return &dashboardView{} },
 	"app_form":  func() web.View { return &appFormView{App: &registry.App{}} },
 	"account":   func() web.View { return &accountView{} },
-	"api_keys":  func() web.View { return &apiKeysView{} },
+	"api_keys":  func() web.View { return &apiKeysView{App: &registry.App{}} },
 	"console":   func() web.View { return &consoleView{App: &registry.App{}, SessionsJSON: "[]"} },
 	"error":     func() web.View { return &errorView{} },
 }
@@ -82,7 +82,7 @@ func TestDashboardErrorsAreHTML(t *testing.T) {
 	cfg := baseConfig(t)
 	server := newServer(cfg, registry.NewMemStore(), apikey.NewMemStore())
 
-	req := httptest.NewRequest("GET", "https://sprites.example.com/dashboard", nil)
+	req := httptest.NewRequest("GET", "https://sprites.example.com/dashboard/new", nil)
 	req.AddCookie(sessionCookie(t, cfg, "blocked@example.com"))
 	rec := httptest.NewRecorder()
 	server.ServeHTTP(rec, req)
@@ -130,9 +130,10 @@ func TestDeleteAndRevokeRedirectWithAFlash(t *testing.T) {
 	id, _ := issueKey(t, keys, "igor", "owner@example.com")
 	server := newServer(cfg, store, keys)
 
+	// Revoke first: the key routes resolve the app, which the delete removes.
 	cases := []struct{ name, email, path, location string }{
+		{"key revoke", "owner@example.com", "/keys/igor/" + id + "/revoke", "/keys/igor?ok=revoked"},
 		{"app delete", "allowed@example.com", "/dashboard/apps/igor/delete", "/dashboard?ok=deleted"},
-		{"key revoke", "owner@example.com", "/account/keys/" + id + "/revoke", "/account/keys?ok=revoked"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -153,6 +154,50 @@ func TestDeleteAndRevokeRedirectWithAFlash(t *testing.T) {
 	}
 	if _, err := keys.Get(context.Background(), id); err == nil {
 		t.Fatal("key was not revoked")
+	}
+}
+
+func TestAppCrumbLinksToEditForAdminsOnly(t *testing.T) {
+	cfg := baseConfig(t)
+	store := registry.NewMemStore()
+	registerApp(t, store, "igor", "https://igor-org.sprites.app", "member@example.com")
+	server := newServer(cfg, store, apikey.NewMemStore())
+
+	const editLink = `href="/dashboard/apps/igor/edit"`
+	cases := []struct {
+		name, email string
+		wantLink    bool
+	}{
+		{"admin", "allowed@example.com", true},
+		{"member", "member@example.com", false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			req := httptest.NewRequest("GET", "https://sprites.example.com/keys/igor", nil)
+			req.AddCookie(sessionCookie(t, cfg, tc.email))
+			rec := httptest.NewRecorder()
+			server.ServeHTTP(rec, req)
+			if rec.Code != http.StatusOK {
+				t.Fatalf("got %d, want 200", rec.Code)
+			}
+			body := rec.Body.String()
+			if got := strings.Contains(body, editLink); got != tc.wantLink {
+				t.Fatalf("app crumb linked = %v, want %v", got, tc.wantLink)
+			}
+			// The page you are on is never a link.
+			if strings.Contains(body, `href="/keys/igor"`) {
+				t.Fatalf("the last crumb must not link to the current page: %q", body)
+			}
+		})
+	}
+
+	// The edit form is where that link goes, so it must not link to itself.
+	req := httptest.NewRequest("GET", "https://sprites.example.com/dashboard/apps/igor/edit", nil)
+	req.AddCookie(sessionCookie(t, cfg, "allowed@example.com"))
+	rec := httptest.NewRecorder()
+	server.ServeHTTP(rec, req)
+	if strings.Contains(rec.Body.String(), editLink) {
+		t.Fatal("the edit form must not link its own crumb back to itself")
 	}
 }
 

@@ -269,32 +269,6 @@
   .icon-xs { @apply size-3.5; }
   .mascot { @apply h-[27px] w-[30px] shrink-0; }
 
-  /* Rows become cards under md. */
-  @media (width < 48rem) {
-    .stack-table {
-      @apply overflow-visible rounded-none border-0 bg-transparent shadow-none;
-    }
-    .stack-table table,
-    .stack-table tbody,
-    .stack-table tr,
-    .stack-table td {
-      @apply block w-full;
-    }
-    .stack-table thead {
-      @apply hidden;
-    }
-    .stack-table tr {
-      @apply mb-3.5 rounded-[22px] border border-base-300 bg-base-100 p-[18px];
-    }
-    .stack-table td {
-      @apply border-0 px-0 py-1.5;
-    }
-    .stack-table td[data-label]:not([data-label=""])::before {
-      content: attr(data-label);
-      @apply mb-1 block text-[10.5px] font-extrabold tracking-[0.06em] text-faint uppercase;
-    }
-  }
-
   /* Outward fillets where the selected tab meets the terminal panel: a
      radial gradient per corner, transparent inside the arc, a hairline of
      border on it, panel fill beyond. */
@@ -374,6 +348,9 @@
 .btn { @apply rounded-[17px]; }
 .btn-sm { @apply rounded-[13px]; }
 
+/* At --radius-selector a 20px box is a circle, so a checkbox reads as a radio. */
+.checkbox { @apply rounded-[7px]; }
+
 .btn-outline:not(.btn-error, .btn-primary) {
   --btn-border: var(--border-strong);
 }
@@ -393,6 +370,35 @@
 }
 .btn-chunky:active {
   @apply translate-y-0.5 shadow-[0_2px_0_var(--primary-hover)];
+}
+
+/* Rows become cards under md. Unlayered like the block above: the card chrome
+ * this undoes (the wrapper's border/background/radius, each cell's padding,
+ * the zebra stripe) is spelled out as utilities on the same elements, and
+ * @layer components loses to every one of them. */
+@media (width < 48rem) {
+  .stack-table {
+    @apply overflow-visible rounded-none border-0 bg-transparent shadow-none;
+  }
+  .stack-table table,
+  .stack-table tbody,
+  .stack-table tr,
+  .stack-table td {
+    @apply block w-full;
+  }
+  .stack-table thead {
+    @apply hidden;
+  }
+  .stack-table tr {
+    @apply mb-3.5 rounded-[22px] border border-base-300 bg-base-100 p-[18px];
+  }
+  .stack-table td {
+    @apply border-0 px-0 py-1.5;
+  }
+  .stack-table td[data-label]:not([data-label=""])::before {
+    content: attr(data-label);
+    @apply mb-1 block text-[10.5px] font-extrabold tracking-[0.06em] text-faint uppercase;
+  }
 }
 
 /* The login page toggles "active", not daisyUI's tab-active. */

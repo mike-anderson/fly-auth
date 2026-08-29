@@ -31,17 +31,8 @@ func (a *App) requireAdmin(w http.ResponseWriter, r *http.Request) (*auth.Sessio
 	return session, true
 }
 
-// requirePost authenticates a form submission: a session plus a valid CSRF
-// token. requireAdminPost additionally requires the admin allowlist.
-func (a *App) requirePost(w http.ResponseWriter, r *http.Request) (*auth.Session, bool) {
-	session, err := a.requireSession(r)
-	if err != nil {
-		a.redirectToLogin(w, r)
-		return nil, false
-	}
-	return session, a.checkCSRF(w, r)
-}
-
+// requireAdminPost authenticates a form submission that changes the registry:
+// an admin session plus a valid CSRF token.
 func (a *App) requireAdminPost(w http.ResponseWriter, r *http.Request) (*auth.Session, bool) {
 	session, ok := a.requireAdmin(w, r)
 	return session, ok && a.checkCSRF(w, r)
@@ -56,11 +47,12 @@ func (a *App) checkCSRF(w http.ResponseWriter, r *http.Request) bool {
 }
 
 func (a *App) handleDashboard(w http.ResponseWriter, r *http.Request) {
-	session, ok := a.requireAdmin(w, r)
-	if !ok {
+	session, err := a.requireSession(r)
+	if err != nil {
+		a.redirectToLogin(w, r)
 		return
 	}
-	apps, err := a.registry.List(r.Context())
+	apps, err := a.permittedApps(r, session.Email)
 	if err != nil {
 		a.logger.Error("registry list failed", "err", err)
 		a.writeHTMLError(w, r, http.StatusBadGateway, "Unable to load apps.")
@@ -70,9 +62,13 @@ func (a *App) handleDashboard(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *App) dashboard(r *http.Request, session *auth.Session, apps []registry.App) *dashboardView {
+	rows := make([]appRow, 0, len(apps))
+	for _, entry := range apps {
+		rows = append(rows, appRow{App: entry, CanConsole: a.canConsole(&entry, session.Email)})
+	}
 	return &dashboardView{
-		Page:   a.page(r, session, "Sprite apps", "/dashboard"),
-		Apps:   apps,
+		Page:   a.page(r, session, "Sprite apps"),
+		Apps:   rows,
 		Domain: a.cfg.SpriteDomain,
 	}
 }
@@ -83,7 +79,7 @@ func (a *App) handleAccount(w http.ResponseWriter, r *http.Request) {
 		a.redirectToLogin(w, r)
 		return
 	}
-	page := a.page(r, session, "Account", "/account")
+	page := a.page(r, session, "Account")
 	// The Neon auth SDK is fetched from esm.sh and talks to the auth service.
 	page.ScriptSrc = []string{"https://esm.sh"}
 	page.ConnectSrc = []string{a.cfg.AuthBaseURL.Scheme + "://" + a.cfg.AuthBaseURL.Host}
@@ -179,10 +175,11 @@ func (a *App) renderAppForm(w http.ResponseWriter, r *http.Request, session *aut
 	crumbs := []web.Crumb{{Label: "Apps", Href: "/dashboard", Icon: "apps"}}
 	if editing && entry.Name != "" {
 		title = "Edit app " + entry.Name
+		// Unlinked here: appCrumb points at this very page.
 		crumbs = append(crumbs, web.Crumb{Label: entry.Name, Tile: initial(entry.Name)})
 		last = web.Crumb{Label: "Edit", Icon: "edit"}
 	}
-	page := a.page(r, session, title, "/dashboard")
+	page := a.page(r, session, title)
 	page.Crumbs = append(crumbs, last)
 	a.render(w, r, "app_form", status, &appFormView{
 		Page:        page,
@@ -231,8 +228,8 @@ func (a *App) handleAppDelete(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, "/dashboard?ok=deleted", http.StatusSeeOther)
 }
 
-// permittedApps returns the apps the caller may mint keys for: everything for
-// an admin, otherwise the apps whose allowlist contains their email.
+// permittedApps returns the apps the caller may see: everything for an admin,
+// otherwise the apps whose allowlist contains their email.
 func (a *App) permittedApps(r *http.Request, email string) ([]registry.App, error) {
 	apps, err := a.registry.List(r.Context())
 	if err != nil {
@@ -243,11 +240,20 @@ func (a *App) permittedApps(r *http.Request, email string) ([]registry.App, erro
 	}
 	permitted := []registry.App{}
 	for _, entry := range apps {
-		if entry.Allows(email) {
+		if a.canAccessApp(&entry, email) {
 			permitted = append(permitted, entry)
 		}
 	}
 	return permitted, nil
+}
+
+// canAccessApp reports whether the email may reach one app over HTTP, and so
+// may see it listed and mint keys for it.
+func (a *App) canAccessApp(entry *registry.App, email string) bool {
+	if a.isAdmin(email) {
+		return true
+	}
+	return entry != nil && entry.Allows(email)
 }
 
 // canConsole reports whether the email may open a terminal on one app. It is
@@ -265,36 +271,54 @@ func (a *App) canConsole(entry *registry.App, email string) bool {
 }
 
 func (a *App) handleAPIKeys(w http.ResponseWriter, r *http.Request) {
-	session, err := a.requireSession(r)
-	if err != nil {
-		a.redirectToLogin(w, r)
+	session, entry, ok := a.keysAccess(w, r)
+	if !ok {
 		return
 	}
-	a.renderAPIKeys(w, r, session, "", "")
+	a.renderAPIKeys(w, r, session, entry, "", "")
 }
 
-// apiKeys assembles the page's view. newKey is the one-time plaintext shown
-// right after creation; it is never persisted or re-derivable.
-func (a *App) apiKeys(r *http.Request, session *auth.Session, newKey, errMsg string) (*apiKeysView, error) {
-	apps, err := a.permittedApps(r, session.Email)
-	if err != nil {
-		return nil, fmt.Errorf("list apps: %w", err)
-	}
-	keys, err := a.keys.ListForUser(r.Context(), strings.ToLower(session.Email))
+// keysAccess gates the per-app API key routes: a signed-in caller who may
+// reach the app may manage their own keys for it.
+func (a *App) keysAccess(w http.ResponseWriter, r *http.Request) (*auth.Session, *registry.App, bool) {
+	return a.appAccess(w, r, true, a.canAccessApp, "You do not have access to this app.")
+}
+
+// apiKeys assembles the page's view: the caller's own keys for this one app.
+// newKey is the one-time plaintext shown right after creation; it is never
+// persisted or re-derivable.
+func (a *App) apiKeys(r *http.Request, session *auth.Session, entry *registry.App, newKey, errMsg string) (*apiKeysView, error) {
+	all, err := a.keys.ListForUser(r.Context(), strings.ToLower(session.Email))
 	if err != nil {
 		return nil, fmt.Errorf("list api keys: %w", err)
 	}
+	keys := []apikey.Key{}
+	for _, key := range all {
+		if key.AppName == entry.Name {
+			keys = append(keys, key)
+		}
+	}
 	return &apiKeysView{
-		Page:   a.page(r, session, "API keys", "/account/keys"),
-		Apps:   apps,
+		Page:   a.keysPage(r, session, entry),
+		App:    entry,
 		Keys:   keys,
 		NewKey: newKey,
 		Error:  errMsg,
 	}, nil
 }
 
-func (a *App) renderAPIKeys(w http.ResponseWriter, r *http.Request, session *auth.Session, newKey, errMsg string) {
-	view, err := a.apiKeys(r, session, newKey, errMsg)
+func (a *App) keysPage(r *http.Request, session *auth.Session, entry *registry.App) web.Page {
+	page := a.page(r, session, "API keys — "+entry.Name)
+	page.Crumbs = []web.Crumb{
+		{Label: "Apps", Href: "/dashboard", Icon: "apps"},
+		a.appCrumb(session, entry),
+		{Label: "API keys", Icon: "key"},
+	}
+	return page
+}
+
+func (a *App) renderAPIKeys(w http.ResponseWriter, r *http.Request, session *auth.Session, entry *registry.App, newKey, errMsg string) {
+	view, err := a.apiKeys(r, session, entry, newKey, errMsg)
 	if err != nil {
 		a.logger.Error("load api keys page", "err", err)
 		a.writeHTMLError(w, r, http.StatusBadGateway, "Unable to load API keys.")
@@ -308,8 +332,8 @@ func (a *App) renderAPIKeys(w http.ResponseWriter, r *http.Request, session *aut
 }
 
 func (a *App) handleAPIKeyCreate(w http.ResponseWriter, r *http.Request) {
-	session, ok := a.requirePost(w, r)
-	if !ok {
+	session, entry, ok := a.keysAccess(w, r)
+	if !ok || !a.checkCSRF(w, r) {
 		return
 	}
 	if err := r.ParseForm(); err != nil {
@@ -317,49 +341,29 @@ func (a *App) handleAPIKeyCreate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	appName := strings.ToLower(strings.TrimSpace(r.PostFormValue("app")))
-	// Never trust the submitted app name: re-check the grant server-side.
-	permitted, err := a.permittedApps(r, session.Email)
-	if err != nil {
-		a.logger.Error("registry list failed", "err", err)
-		a.writeHTMLError(w, r, http.StatusBadGateway, "Unable to load apps.")
-		return
-	}
-	allowed := false
-	for _, entry := range permitted {
-		if entry.Name == appName {
-			allowed = true
-			break
-		}
-	}
-	if !allowed {
-		a.renderAPIKeys(w, r, session, "", "you do not have access to that app")
-		return
-	}
-
 	expiresAt, err := parseExpiry(r.PostFormValue("expires_in_days"))
 	if err != nil {
-		a.renderAPIKeys(w, r, session, "", err.Error())
+		a.renderAPIKeys(w, r, session, entry, "", err.Error())
 		return
 	}
 	label := strings.TrimSpace(r.PostFormValue("label"))
 	if len(label) > 100 {
 		label = label[:100]
 	}
-	key, plaintext, err := apikey.Generate(appName, session.Email, session.UserID, session.UserName, label, expiresAt)
+	key, plaintext, err := apikey.Generate(entry.Name, session.Email, session.UserID, session.UserName, label, expiresAt)
 	if err != nil {
 		a.logger.Error("api key generation failed", "err", err)
-		a.renderAPIKeys(w, r, session, "", "unable to create key")
+		a.renderAPIKeys(w, r, session, entry, "", "unable to create key")
 		return
 	}
 	if err := a.keys.Create(r.Context(), key); err != nil {
 		a.logger.Error("api key create failed", "key_id", key.ID, "err", err)
-		a.renderAPIKeys(w, r, session, "", "unable to create key")
+		a.renderAPIKeys(w, r, session, entry, "", "unable to create key")
 		return
 	}
-	a.logger.Info("api key created", "key_id", key.ID, "app", appName, "user", session.Email)
+	a.logger.Info("api key created", "key_id", key.ID, "app", entry.Name, "user", session.Email)
 	// Not a redirect: this render is the only moment the secret exists.
-	a.renderAPIKeys(w, r, session, plaintext, "")
+	a.renderAPIKeys(w, r, session, entry, plaintext, "")
 }
 
 func parseExpiry(value string) (*time.Time, error) {
@@ -375,8 +379,8 @@ func parseExpiry(value string) (*time.Time, error) {
 }
 
 func (a *App) handleAPIKeyRevoke(w http.ResponseWriter, r *http.Request) {
-	session, ok := a.requirePost(w, r)
-	if !ok {
+	session, entry, ok := a.keysAccess(w, r)
+	if !ok || !a.checkCSRF(w, r) {
 		return
 	}
 	id := r.PathValue("id")
@@ -401,5 +405,5 @@ func (a *App) handleAPIKeyRevoke(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	a.logger.Info("api key revoked", "key_id", id, "by", session.Email)
-	http.Redirect(w, r, "/account/keys?ok=revoked", http.StatusSeeOther)
+	http.Redirect(w, r, "/keys/"+entry.Name+"?ok=revoked", http.StatusSeeOther)
 }

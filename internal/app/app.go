@@ -77,9 +77,9 @@ func New(cfg *config.Config, verifier auth.Verifier, store registry.Store, keys 
 	mux.HandleFunc("POST /dashboard/apps/{name}/edit", app.handleAppUpdate)
 	mux.HandleFunc("POST /dashboard/apps/{name}/delete", app.handleAppDelete)
 	mux.HandleFunc("GET /account", app.handleAccount)
-	mux.HandleFunc("GET /account/keys", app.handleAPIKeys)
-	mux.HandleFunc("POST /account/keys", app.handleAPIKeyCreate)
-	mux.HandleFunc("POST /account/keys/{id}/revoke", app.handleAPIKeyRevoke)
+	mux.HandleFunc("GET /keys/{app}", app.handleAPIKeys)
+	mux.HandleFunc("POST /keys/{app}", app.handleAPIKeyCreate)
+	mux.HandleFunc("POST /keys/{app}/{id}/revoke", app.handleAPIKeyRevoke)
 	mux.HandleFunc("GET /console/{app}", app.handleConsole)
 	mux.HandleFunc("GET /console/{app}/ws", app.handleConsoleWS)
 	mux.HandleFunc("GET /console/{app}/sessions", app.handleConsoleSessions)
@@ -279,19 +279,15 @@ func (a *App) handleCallback(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]string{"redirect_to": a.safeRedirectTarget(request.ReturnTo)})
 }
 
-// handleRoot serves the dashboard to admins and the account page to everyone
-// else who is signed in.
+// handleRoot serves the apps list, which is the landing page for everyone
+// signed in. It is also the mux's catch-all, so an unknown path must 404 here
+// rather than quietly render the dashboard.
 func (a *App) handleRoot(w http.ResponseWriter, r *http.Request) {
-	session, err := a.requireSession(r)
-	if err != nil {
-		a.redirectToLogin(w, r)
+	if r.URL.Path != "/" {
+		a.writeHTMLError(w, r, http.StatusNotFound, "Page not found.")
 		return
 	}
-	if a.isAdmin(session.Email) {
-		a.handleDashboard(w, r)
-		return
-	}
-	a.handleAccount(w, r)
+	a.handleDashboard(w, r)
 }
 
 func (a *App) handleProxy(w http.ResponseWriter, r *http.Request) {

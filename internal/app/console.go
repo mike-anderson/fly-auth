@@ -26,12 +26,18 @@ const (
 	maxTTYDim   = 500
 )
 
-// consoleAccess runs the checks every console route shares. On failure it has
-// written the response and returns ok=false: an HTML page or login redirect
-// when page is true, a bare status otherwise, since the JSON and websocket
-// routes are opened by JavaScript that cannot follow a redirect to a login
-// page.
+// consoleAccess gates the console routes: the caller must hold TTY access on
+// the app.
 func (a *App) consoleAccess(w http.ResponseWriter, r *http.Request, page bool) (*auth.Session, *registry.App, bool) {
+	return a.appAccess(w, r, page, a.canConsole, "Console access is required for this app.")
+}
+
+// appAccess runs the checks every app-scoped route shares: a session, the
+// {app} path value, and one permission predicate. On failure it has written
+// the response and returns ok=false: an HTML page or login redirect when page
+// is true, a bare status otherwise, since the JSON and websocket routes are
+// opened by JavaScript that cannot follow a redirect to a login page.
+func (a *App) appAccess(w http.ResponseWriter, r *http.Request, page bool, allow func(*registry.App, string) bool, denial string) (*auth.Session, *registry.App, bool) {
 	reject := func(status int, message string) {
 		switch {
 		case !page:
@@ -58,8 +64,8 @@ func (a *App) consoleAccess(w http.ResponseWriter, r *http.Request, page bool) (
 		}
 		return nil, nil, false
 	}
-	if !a.canConsole(entry, session.Email) {
-		reject(http.StatusForbidden, "Console access is required for this app.")
+	if !allow(entry, session.Email) {
+		reject(http.StatusForbidden, denial)
 		return nil, nil, false
 	}
 	return session, entry, true
@@ -102,16 +108,10 @@ func (a *App) handleConsole(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *App) consolePage(r *http.Request, session *auth.Session, entry *registry.App) web.Page {
-	// The dashboard is admin-only, so a non-admin gets an unlinked crumb rather
-	// than a 403.
-	apps := ""
-	if a.isAdmin(session.Email) {
-		apps = "/dashboard"
-	}
-	page := a.page(r, session, "Console — "+entry.Name, apps)
+	page := a.page(r, session, "Console — "+entry.Name)
 	page.Crumbs = []web.Crumb{
-		{Label: "Apps", Href: apps, Icon: "apps"},
-		{Label: entry.Name, Tile: initial(entry.Name)},
+		{Label: "Apps", Href: "/dashboard", Icon: "apps"},
+		a.appCrumb(session, entry),
 		{Label: "Console", Icon: "console"},
 	}
 	return page
