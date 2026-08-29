@@ -25,8 +25,7 @@ Deploy the public gateway while keeping every Sprite and all credentials private
 - `NEON_AUTH_BASE_URL`
 - `NEON_AUTH_JWKS_URL`
 - `ALLOWED_EMAILS`
-- `SPRITE_TOKEN`
-- `SPRITES_API_TOKEN` — optional; a Sprites org token for `api.sprites.dev` that enables the browser console (see README "Console"). Without it the console routes return 503.
+- `SPRITE_TOKEN` — a scoped Sprites org token; it authenticates the `*.sprites.app` upstreams and the Sprites API behind the browser console.
 
 Import secrets through stdin with `flyctl secrets import`; do not put them in `fly.toml`, command arguments, logs, or tracked files. Use an org-scoped Sprites token. Never extract a browser cookie or expose the token to the user.
 
@@ -51,5 +50,5 @@ The registry schema (`apps` table) is created automatically at startup against `
 
 - Do not deploy with a public Sprite.
 - Do not deploy with a missing/empty admin allowlist.
-- Do not send `SPRITE_TOKEN` to any host other than HTTPS `sprites.app` or its subdomains, and do not send `SPRITES_API_TOKEN` anywhere but `https://api.sprites.dev`.
+- Do not send `SPRITE_TOKEN` to any host other than HTTPS `sprites.app` or its subdomains, or `https://api.sprites.dev`.
 - If secret import fails, stop; never fall back to a value in source control.

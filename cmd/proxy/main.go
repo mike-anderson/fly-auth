@@ -49,14 +49,9 @@ func main() {
 		log.Fatalf("api key store error: %v", err)
 	}
 
-	// The browser console is optional: without a Sprites API token the client
-	// stays nil and every /console route reports 503.
-	var consoleClient console.Client
-	if cfg.SpritesAPIToken != "" {
-		consoleClient = console.NewHTTPClient(cfg.SpritesAPIURL, cfg.SpritesAPIToken, slog.Default())
-	} else {
-		log.Printf("console disabled: SPRITES_API_TOKEN is not set")
-	}
+	// SpriteToken authenticates against the Sprites API as well as the
+	// upstreams, so the browser console needs no credential of its own.
+	consoleClient := console.NewHTTPClient(cfg.SpritesAPIURL, cfg.SpriteToken, slog.Default())
 
 	handler := app.New(cfg, verifier,
 		registry.NewCachedStore(store, 30*time.Second),

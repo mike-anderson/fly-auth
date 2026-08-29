@@ -17,7 +17,7 @@ Sessions are keyed by small integer ids (`178`, `180`, `186`) and the id space i
 
 ## Part B — Go client (`cmd/ttyspike`, `github.com/coder/websocket`), verified live
 
-Needs a **Sprites API token** (`SPRITES_API_TOKEN`): `api.sprites.dev` returns 401 for the `FlyV1` macaroon in `SPRITE_TOKEN` in every header form. The token is minted from the macaroon with `POST /v1/organizations/<org>/tokens` (`Authorization: FlyV1 <macaroon>`, HTTP 201, body `{"token":"org-slug/org-id/token-id/value"}`).
+Needs a **scoped Sprites org token** (`org-slug/org-id/token-id/value`) in `SPRITE_TOKEN`. That one token authenticates both `api.sprites.dev` and the `*.sprites.app` upstreams — verified 200 from each. A raw Fly `FlyV1` macaroon is *not* interchangeable: `api.sprites.dev` returns 401 for one in every header form, which is what briefly made this look like it needed a second credential. One can be minted from a macaroon with `POST /v1/organizations/<org>/tokens` (`Authorization: FlyV1 <macaroon>`, HTTP 201, body `{"token":"…"}`), though `sprite org auth` issues one too.
 
 | # | Scenario | Result | Evidence |
 |---|---|---|---|
@@ -39,5 +39,5 @@ Needs a **Sprites API token** (`SPRITES_API_TOKEN`): `api.sprites.dev` returns 4
 4. **Gateway keeps no session state.** `GET …/exec` on page load is the list; dead sessions (cold pause, exit, kill) simply stop appearing. Sprite wake on attach can take 100 ms–2 s, so the UI shows "waking sprite…" until `session_info` arrives.
 5. **Idle:** an open websocket holds the sprite awake, so the gateway must detach idle browsers (default 30 min without keystrokes) to let both the sprite and the gateway machine pause.
 6. **Attach uses the path form only**; the legacy `?id=` form hangs on unknown ids.
-7. **Second credential**: `SPRITES_API_TOKEN` for `api.sprites.dev`; `SPRITE_TOKEN` stays for `*.sprites.app` proxying.
+7. **One credential**: `SPRITE_TOKEN` covers both `api.sprites.dev` and `*.sprites.app`, provided it is a Sprites org token rather than a Fly macaroon.
 8. `SPRITE_ORG_ID` is the short URL suffix (`blgdk`), so the sprite name = upstream host with `-<SPRITE_ORG_ID>.sprites.app` stripped; fall back to the app name.

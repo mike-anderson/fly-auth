@@ -86,7 +86,6 @@ func previewConfig() *config.Config {
 		SpriteDomain:        "sprites.local",
 		SpriteOrgID:         "4kd91",
 		SpritesAPIURL:       mustURL("https://api.sprites.dev"),
-		SpritesAPIToken:     "preview-sprites-api-token",
 		ConsoleIdleTimeout:  30 * time.Minute,
 		ConsoleShell:        "bash",
 		DatabaseURL:         "",

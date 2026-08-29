@@ -81,7 +81,7 @@ The session list on the page is always fetched live from the Sprites API, so it 
 
 The console page is the one page that relaxes `style-src` with `'unsafe-inline'`: xterm.js renders the terminal through a stylesheet it generates at runtime plus inline `style` attributes on every row, and a strict `style-src` drops both without raising an error, leaving the terminal painted in the page's own font and text colour. The relaxation is scoped to `/console/<app>` via `Page.StyleSrc`; `script-src` stays strict there and on every other page.
 
-**Two credentials.** `SPRITE_TOKEN` is a Fly macaroon that only the sprites' own `*.sprites.app` URLs accept; `api.sprites.dev` rejects it. The console needs `SPRITES_API_TOKEN`, a Sprites org token, minted from the macaroon with `POST https://api.sprites.dev/v1/organizations/<org>/tokens` (`Authorization: FlyV1 <macaroon>`). Without `SPRITES_API_TOKEN` the console routes answer `503` and everything else works as before.
+**Credential.** The console reuses `SPRITE_TOKEN`: a scoped Sprites organization token authenticates both the private `*.sprites.app` upstreams and the Sprites API. It is only ever sent server-side, to those two hosts, and never reaches a browser.
 
 ## Resources
 
@@ -248,8 +248,7 @@ air builds into `tmp/`, which is gitignored.
 - `NEON_AUTH_BASE_URL`
 - `NEON_AUTH_JWKS_URL`
 - `ALLOWED_EMAILS` - admin allowlist; must be `mike@andersonapps.ca` for this deployment
-- `SPRITE_TOKEN` - Fly macaroon accepted by `*.sprites.app` upstreams, stored only as a Fly secret
-- `SPRITES_API_TOKEN` - optional Sprites org token for `api.sprites.dev`; enables the console (see "Console")
+- `SPRITE_TOKEN` - Sprites org token for the `*.sprites.app` upstreams and the Sprites API, stored only as a Fly secret
 - `SPRITES_API_URL` - optional, default `https://api.sprites.dev`
 - `CONSOLE_IDLE_TIMEOUT` - optional, default `30m`; `CONSOLE_SHELL` - optional, default `bash`
 
@@ -286,7 +285,7 @@ The current Google provider uses Neon's shared development credentials, and tran
 - Never forward browser-supplied authorization or identity headers.
 - Never parse JWT claims without signature and claim validation.
 - Never deploy with an empty admin allowlist.
-- Never send `SPRITE_TOKEN` to a non-`sprites.app` host, and never send `SPRITES_API_TOKEN` to any host but `SPRITES_API_URL`; neither token ever reaches a browser.
+- Never send `SPRITE_TOKEN` anywhere but a `sprites.app` host or `SPRITES_API_URL`; it never reaches a browser.
 - Console access is a subset of app access and is checked on every console route; websocket upgrades require a matching `Origin`.
 - Never put access tokens in URLs.
 - Registry upstreams must be HTTPS `*.sprites.app` URLs; validation happens at registration.

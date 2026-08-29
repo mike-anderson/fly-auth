@@ -201,7 +201,7 @@ func TestConsolePageRedirectsAnonymousUser(t *testing.T) {
 	}
 }
 
-// A gateway without SPRITES_API_TOKEN has no console client at all.
+// A gateway built without a console client answers every console route.
 func TestConsoleDisabledWithoutAnAPIToken(t *testing.T) {
 	cfg := baseConfig(t)
 	server := New(cfg, stubVerifier{}, consoleStore(t), newMemKeyStore(), nil)

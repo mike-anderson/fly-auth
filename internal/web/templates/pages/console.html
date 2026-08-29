@@ -14,7 +14,7 @@
 
 {{if .Disabled}}
 <div role="alert" class="flex w-fit items-center gap-2.5 rounded-2xl border border-warn-border bg-warn-bg px-[18px] py-3 text-[13.5px] font-bold text-warn-text">
-  {{template "icon-warn"}}<span>{{if .Error}}{{.Error}}{{else}}Console access requires SPRITES_API_TOKEN to be set on the gateway; no terminal is available.{{end}}</span>
+  {{template "icon-warn"}}<span>{{if .Error}}{{.Error}}{{else}}The console is not configured on this gateway; no terminal is available.{{end}}</span>
 </div>
 {{else}}
 {{if .Error}}

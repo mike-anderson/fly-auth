@@ -78,8 +78,9 @@ const (
 	maxTTYDim   = 500
 )
 
-// consoleEnabled reports whether a Sprites API client was configured. Without
-// SPRITES_API_TOKEN the feature is off and every route says so.
+// consoleEnabled reports whether a Sprites API client was configured. It is
+// nil only where one is deliberately absent (the preview server, tests), and
+// every console route reports that rather than panicking.
 func (a *App) consoleEnabled() bool { return a.console != nil }
 
 // consoleAccess runs the checks every console route shares. On failure it has

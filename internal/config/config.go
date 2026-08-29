@@ -21,14 +21,10 @@ type Config struct {
 	SpriteToken         string
 	SpriteDomain        string
 	SpriteOrgID         string
-	// SpritesAPIURL and SpritesAPIToken address the Sprites control API
-	// (session list, exec/TTY websockets, kill). This is a *different*
-	// credential from SpriteToken: SpriteToken is a FlyV1 macaroon that only
-	// *.sprites.app upstreams accept, and api.sprites.dev rejects it. The API
-	// token is optional — with it empty the browser console is disabled and
-	// its routes answer 503.
-	SpritesAPIURL   *url.URL
-	SpritesAPIToken string
+	// SpritesAPIURL is the Sprites control API (session list, exec/TTY
+	// websockets, kill) behind the browser console. SpriteToken authenticates
+	// there as well as on the *.sprites.app upstreams.
+	SpritesAPIURL *url.URL
 	// ConsoleIdleTimeout detaches a browser terminal that has sent nothing
 	// for this long, so the sprite and the gateway can both go idle.
 	ConsoleIdleTimeout time.Duration
@@ -53,7 +49,6 @@ func LoadFromEnv() (*Config, error) {
 		SessionSecret:       os.Getenv("SESSION_SECRET"),
 		SpriteToken:         os.Getenv("SPRITE_TOKEN"),
 		SpriteOrgID:         os.Getenv("SPRITE_ORG_ID"),
-		SpritesAPIToken:     os.Getenv("SPRITES_API_TOKEN"),
 		ConsoleShell:        getenv("CONSOLE_SHELL", "bash"),
 		DatabaseURL:         os.Getenv("DATABASE_URL"),
 		HeaderUserEmail:     getenv("IDENTITY_HEADER_EMAIL", "x-auth-user-email"),

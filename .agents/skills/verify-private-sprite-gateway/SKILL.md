@@ -39,7 +39,7 @@ The script requires:
 5. Reload after the Sprite has idled to verify cold wake.
 6. Sign out and require the next app request to return to sign-in.
 
-## Console check (when `SPRITES_API_TOKEN` is set)
+## Console check
 
 1. As the admin, open `https://sprites.andersonapps.ca/console/<name>`; require the terminal to connect (status "connected · session N") and `echo ok` to print.
 2. Close the tab, reopen the page, and require the session to be listed and **Attach** to resume it with its scrollback.

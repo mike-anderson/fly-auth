@@ -104,12 +104,6 @@ func (a *App) writeAuthPage(w http.ResponseWriter, title string, login bool) {
 
 // handleStatic serves the embedded CSS/JS. App subdomains keep their own
 // /static/ paths: only the gateway's base host answers from the binary.
-//
-// Assets are embedded, so their modtime is zero and an unconditional cache
-// would serve a stale file for its whole lifetime after every rebuild/deploy.
-// Instead each response carries a content-hash ETag and "no-cache", so the
-// browser revalidates on every load and a changed file is picked up at once,
-// while an unchanged one still costs only a tiny 304.
 func (a *App) handleStatic(w http.ResponseWriter, r *http.Request) {
 	if !a.cfg.IsBaseHost(r.Host) {
 		a.handleProxy(w, r)

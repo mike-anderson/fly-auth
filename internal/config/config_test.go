@@ -68,7 +68,6 @@ func setConsoleEnv(t *testing.T, overrides map[string]string) {
 		"SPRITE_TOKEN":         "macaroon",
 		"ALLOWED_EMAILS":       "admin@example.com",
 		"SPRITES_API_URL":      "",
-		"SPRITES_API_TOKEN":    "",
 		"CONSOLE_IDLE_TIMEOUT": "",
 		"CONSOLE_SHELL":        "",
 	}
@@ -89,10 +88,6 @@ func TestConsoleConfigDefaults(t *testing.T) {
 	if got := cfg.SpritesAPIURL.String(); got != "https://api.sprites.dev" {
 		t.Errorf("SpritesAPIURL = %q", got)
 	}
-	// An empty API token is valid: it disables the console feature.
-	if cfg.SpritesAPIToken != "" {
-		t.Errorf("SpritesAPIToken = %q, want empty", cfg.SpritesAPIToken)
-	}
 	if cfg.ConsoleIdleTimeout != 30*time.Minute {
 		t.Errorf("ConsoleIdleTimeout = %v, want 30m", cfg.ConsoleIdleTimeout)
 	}
@@ -104,7 +99,6 @@ func TestConsoleConfigDefaults(t *testing.T) {
 func TestConsoleConfigOverrides(t *testing.T) {
 	setConsoleEnv(t, map[string]string{
 		"SPRITES_API_URL":      "https://api.staging.sprites.dev",
-		"SPRITES_API_TOKEN":    "sk-test",
 		"CONSOLE_IDLE_TIMEOUT": "5m",
 		"CONSOLE_SHELL":        "zsh",
 	})
@@ -114,9 +108,6 @@ func TestConsoleConfigOverrides(t *testing.T) {
 	}
 	if cfg.SpritesAPIURL.Host != "api.staging.sprites.dev" {
 		t.Errorf("SpritesAPIURL = %q", cfg.SpritesAPIURL)
-	}
-	if cfg.SpritesAPIToken != "sk-test" {
-		t.Error("SPRITES_API_TOKEN was not read")
 	}
 	if cfg.ConsoleIdleTimeout != 5*time.Minute || cfg.ConsoleShell != "zsh" {
 		t.Errorf("console overrides not applied: %v %q", cfg.ConsoleIdleTimeout, cfg.ConsoleShell)
