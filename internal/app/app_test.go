@@ -1007,53 +1007,39 @@ func TestDashboardConsoleEmailsMustBeAllowedEmails(t *testing.T) {
 	}
 }
 
-func TestConsoleAppsAndCanConsole(t *testing.T) {
+func TestCanConsole(t *testing.T) {
 	cfg := baseConfig(t)
-	store := newMemStore()
-	store.apps["igor"] = &registry.App{
+	a := &App{cfg: cfg}
+	entry := &registry.App{
 		Name:          "igor",
 		UpstreamURL:   "https://igor-org.sprites.app",
 		AllowedEmails: []string{"friend@example.com", "ops@example.com"},
 		ConsoleEmails: []string{"ops@example.com"},
 	}
-	a := &App{cfg: cfg, registry: store}
-	req := httptest.NewRequest("GET", "https://sprites.example.com/dashboard", nil)
-	entry := store.apps["igor"]
 
-	// Admin: every app, always.
-	apps, err := a.consoleApps(req, "allowed@example.com")
-	if err != nil {
-		t.Fatalf("consoleApps: %v", err)
-	}
-	if len(apps) != 1 {
-		t.Fatalf("expected admin to see all apps, got %d", len(apps))
-	}
 	if !a.canConsole(entry, "allowed@example.com") {
 		t.Fatal("expected admin console access")
-	}
-
-	// Allowed but not on the console list: app access without a terminal.
-	apps, err = a.consoleApps(req, "friend@example.com")
-	if err != nil {
-		t.Fatalf("consoleApps: %v", err)
-	}
-	if len(apps) != 0 {
-		t.Fatalf("expected no console apps for an allowed-only user, got %d", len(apps))
 	}
 	if a.canConsole(entry, "friend@example.com") {
 		t.Fatal("app access must not grant console access")
 	}
-
-	// On the console list.
-	apps, err = a.consoleApps(req, "OPS@Example.com")
-	if err != nil {
-		t.Fatalf("consoleApps: %v", err)
-	}
-	if len(apps) != 1 || apps[0].Name != "igor" {
-		t.Fatalf("expected the console user to see igor, got %+v", apps)
-	}
 	if !a.canConsole(entry, "OPS@Example.com") {
 		t.Fatal("expected console access for a listed user")
+	}
+	if a.canConsole(nil, "ops@example.com") {
+		t.Fatal("a missing app grants nothing")
+	}
+
+	// The form keeps the console list a subset of the allowlist, but a row can
+	// arrive from a back-fill or an import. A terminal must never outrank the
+	// allowlist that governs plain HTTP access.
+	stale := &registry.App{
+		Name:          "igor",
+		AllowedEmails: []string{"friend@example.com"},
+		ConsoleEmails: []string{"ghost@example.com"},
+	}
+	if a.canConsole(stale, "ghost@example.com") {
+		t.Fatal("console access must still require app access")
 	}
 }
 

@@ -134,8 +134,10 @@ func AppLabelFromHost(spriteDomain, host string) (string, bool) {
 	return label, true
 }
 
-// IsSpritesAPI reports whether u addresses the configured Sprites API. It is
-// the guard on the API token: nothing else may ever receive it.
+// IsSpritesAPI reports whether u addresses the configured Sprites API. The
+// token guard itself lives with the client that holds the token
+// (console.HTTPClient.isAPIEndpoint); this is the same test for callers that
+// only have a Config.
 func (c *Config) IsSpritesAPI(u *url.URL) bool {
 	if u == nil || c.SpritesAPIURL == nil {
 		return false

@@ -511,6 +511,31 @@ func TestConsoleKillRedirectsWithoutJSON(t *testing.T) {
 	}
 }
 
+// fetch follows redirects, so answering an expired session with a 302 to the
+// login page would hand the tab strip a 200 full of HTML — which it would read
+// as a successful kill, dropping a tab whose session is still running.
+func TestConsoleKillAnsweringJSONNeverRedirects(t *testing.T) {
+	cfg := baseConfig(t)
+	client := seededConsole()
+	server := New(cfg, stubVerifier{}, consoleStore(t), newMemKeyStore(), client)
+
+	req := httptest.NewRequest("POST", "https://sprites.example.com/console/igor/sessions/186/kill", strings.NewReader("csrf=whatever"))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.Header.Set("Accept", "application/json")
+	// No session cookie: the caller is signed out.
+	rec := httptest.NewRecorder()
+	server.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("got %d, want 401 — a JSON caller must not be redirected", rec.Code)
+	}
+	client.mu.Lock()
+	defer client.mu.Unlock()
+	if len(client.killed) != 0 {
+		t.Fatalf("nothing should have been killed, got %v", client.killed)
+	}
+}
+
 // A cold sprite can fail the list call that follows a successful kill. The
 // response must not carry an empty "sessions" array: that would claim the
 // sprite has no sessions left and empty the tab strip.

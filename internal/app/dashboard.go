@@ -241,32 +241,20 @@ func (a *App) permittedApps(r *http.Request, email string) ([]registry.App, erro
 	return permitted, nil
 }
 
-// consoleApps returns the apps on which the caller may open a terminal:
-// everything for an admin, otherwise the apps whose console list names them.
-func (a *App) consoleApps(r *http.Request, email string) ([]registry.App, error) {
-	apps, err := a.registry.List(r.Context())
-	if err != nil {
-		return nil, err
-	}
-	if a.isAdmin(email) {
-		return apps, nil
-	}
-	permitted := []registry.App{}
-	for _, entry := range apps {
-		if entry.AllowsConsole(email) {
-			permitted = append(permitted, entry)
-		}
-	}
-	return permitted, nil
-}
-
 // canConsole reports whether the email may open a terminal on one app. It is
 // deliberately separate from HTTP access: proxying never consults it.
 func (a *App) canConsole(entry *registry.App, email string) bool {
 	if a.isAdmin(email) {
 		return true
 	}
-	return entry != nil && entry.AllowsConsole(email)
+	if entry == nil {
+		return false
+	}
+	// A terminal is strictly more than a browser session, so console access
+	// requires app access too. The form enforces that when saving, but a row
+	// can reach here another way — the back-filled column, an import, a manual
+	// UPDATE — and a terminal must never outrank the allowlist.
+	return entry.Allows(email) && entry.AllowsConsole(email)
 }
 
 func (a *App) handleAPIKeys(w http.ResponseWriter, r *http.Request) {

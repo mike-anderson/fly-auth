@@ -6,7 +6,6 @@ import (
 
 	"fly-auth/internal/apikey"
 	"fly-auth/internal/auth"
-	"fly-auth/internal/console"
 	"fly-auth/internal/registry"
 	"fly-auth/internal/web"
 )
@@ -58,14 +57,13 @@ type apiKeysView struct {
 	Error  string
 }
 
-// consoleView drives the terminal page. Disabled marks a gateway with no
-// Sprites API token: the page renders an explanation instead of a terminal.
+// consoleView drives the terminal page. Disabled marks a gateway built without
+// a console client: the page renders an explanation instead of a terminal.
 type consoleView struct {
 	web.Page
-	App      *registry.App
-	Sprite   string
-	Sessions []console.Session
-	// SessionsJSON is the same list as a JSON array, embedded in the page so
+	App    *registry.App
+	Sprite string
+	// SessionsJSON is the session list as a JSON array, embedded in the page so
 	// the tab strip renders without a first round trip. It lands in an HTML
 	// attribute, so html/template escapes it: a plain string is correct here.
 	SessionsJSON string

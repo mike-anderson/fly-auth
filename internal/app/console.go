@@ -158,7 +158,6 @@ func (a *App) handleConsole(w http.ResponseWriter, r *http.Request) {
 		a.logger.Warn("console session list failed", "app", entry.Name, "sprite", view.Sprite, "err", err)
 		view.Error = "Unable to list sessions on this sprite. It may be waking up — reload to try again."
 	}
-	view.Sessions = sessions
 	view.SessionsJSON = encodeSessions(sessions)
 	a.render(w, r, "console", http.StatusOK, view)
 }
@@ -328,21 +327,37 @@ func (a *App) handleConsoleKill(w http.ResponseWriter, r *http.Request) {
 		a.handleProxy(w, r)
 		return
 	}
-	session, entry, ok := a.consoleAccess(w, r, true)
+	// The tab strip calls this with fetch, which follows a redirect: sending
+	// an expired session to the login page would answer 200 with HTML, and the
+	// browser would read that as a successful kill. JSON callers get a status.
+	page := !wantsJSON(r)
+	session, entry, ok := a.consoleAccess(w, r, page)
 	if !ok {
 		return
 	}
 	if !a.csrfValid(r) {
-		a.writeHTMLError(w, r, http.StatusForbidden, "Form token is invalid. Reload the page and try again.")
+		if page {
+			a.writeHTMLError(w, r, http.StatusForbidden, "Form token is invalid. Reload the page and try again.")
+		} else {
+			writeJSON(w, http.StatusForbidden, map[string]string{"error": "invalid form token"})
+		}
 		return
 	}
 	if !a.consoleEnabled() {
-		a.writeHTMLError(w, r, http.StatusServiceUnavailable, "The console is not configured on this gateway.")
+		if page {
+			a.writeHTMLError(w, r, http.StatusServiceUnavailable, "The console is not configured on this gateway.")
+		} else {
+			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "console is not configured"})
+		}
 		return
 	}
 	id := r.PathValue("id")
 	if !sessionIDPattern.MatchString(id) {
-		a.writeHTMLError(w, r, http.StatusBadRequest, "Invalid session id.")
+		if page {
+			a.writeHTMLError(w, r, http.StatusBadRequest, "Invalid session id.")
+		} else {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid session id"})
+		}
 		return
 	}
 
@@ -351,7 +366,11 @@ func (a *App) handleConsoleKill(w http.ResponseWriter, r *http.Request) {
 	// grace period keeps the UI responsive.
 	if err := a.console.Kill(r.Context(), sprite, id, "TERM", 2*time.Second); err != nil {
 		a.logger.Error("console kill failed", "app", entry.Name, "sprite", sprite, "session", id, "err", err)
-		a.writeHTMLError(w, r, http.StatusBadGateway, "Unable to kill that session.")
+		if page {
+			a.writeHTMLError(w, r, http.StatusBadGateway, "Unable to kill that session.")
+		} else {
+			writeJSON(w, http.StatusBadGateway, map[string]string{"error": "unable to kill that session"})
+		}
 		return
 	}
 	a.logger.Info("console session killed", "app", entry.Name, "sprite", sprite, "user", session.Email, "session", id)

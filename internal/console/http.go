@@ -264,8 +264,8 @@ func (c *HTTPClient) dial(ctx context.Context, target *url.URL) (*websocket.Conn
 	return conn, nil
 }
 
-// dialError carries the handshake status so the attach fallback can tell a
-// 404 from any other failure.
+// dialError carries the handshake status into the error message, so a failed
+// attach says what the server answered.
 type dialError struct {
 	status int
 	err    error

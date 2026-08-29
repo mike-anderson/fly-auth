@@ -67,7 +67,10 @@ func Bridge(ctx context.Context, browser *websocket.Conn, upstream *Conn, opts B
 	if maxFrame <= 0 {
 		maxFrame = defaultMaxFrame
 	}
-	// An abusive client is disconnected rather than silently truncated.
+	// An oversized frame fails the read outright rather than being truncated
+	// or counted: terminal input is keystrokes and pastes, so anything past
+	// the limit is not a terminal and the session is better ended than
+	// half-delivered.
 	browser.SetReadLimit(int64(maxFrame))
 
 	ctx, cancel := context.WithCancel(ctx)
@@ -131,19 +134,18 @@ func Bridge(ctx context.Context, browser *websocket.Conn, upstream *Conn, opts B
 	go func() {
 		defer wg.Done()
 		defer func() {
-			setReason(ReasonBrowser)
 			_ = upstream.Close(websocket.StatusNormalClosure, "browser detached")
 		}()
 		for {
 			typ, data, err := browser.Read(ctx)
 			if err != nil {
+				// Only claim the browser ended the session if it did: closing
+				// the upstream first makes this read fail too, and the reason
+				// the caller logs should name whichever side really went.
+				setReason(ReasonBrowser)
 				return
 			}
 			touch()
-			if len(data) > maxFrame {
-				dropped.Add(1)
-				continue
-			}
 			if typ == websocket.MessageBinary {
 				if err := upstream.Write(ctx, Frame{Binary: true, Data: data}); err != nil {
 					return
@@ -166,12 +168,14 @@ func Bridge(ctx context.Context, browser *websocket.Conn, upstream *Conn, opts B
 	go func() {
 		defer wg.Done()
 		defer func() {
-			setReason(ReasonUpstream)
 			_ = browser.Close(websocket.StatusNormalClosure, "upstream closed")
 		}()
 		for {
 			frame, err := upstream.Read(ctx)
 			if err != nil {
+				// Same as the browser pump: name this side only when its own
+				// read failed, not when it was torn down by the other one.
+				setReason(ReasonUpstream)
 				return
 			}
 			if frame.Binary {

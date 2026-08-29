@@ -323,7 +323,10 @@
         this.pending = !sessionID;
         this.endRunning();
         this.liveTitle = "";
-        if (sessionID) this.sessionID = sessionID;
+        // Attaching highlights its tab at once; starting fresh belongs to no
+        // tab yet, and leaving the old id set would render two selected tabs
+        // beside the placeholder.
+        this.sessionID = sessionID || "";
         this.renderTabs();
 
         var proto = window.location.protocol === "https:" ? "wss:" : "ws:";
@@ -761,25 +764,4 @@
     window.Alpine.data("consoleTerm", consoleTerm);
   });
 
-  // Relative "started X ago" labels for the <time> elements in the sessions
-  // fragment (which htmx also swaps back in after a kill).
-  function relativize(root) {
-    (root || document).querySelectorAll("time[data-relative]").forEach(function (node) {
-      var then = new Date(node.getAttribute("data-relative")).getTime();
-      if (isNaN(then)) return;
-      var seconds = Math.max(0, Math.round((Date.now() - then) / 1000));
-      var text;
-      if (seconds < 60) text = seconds + "s ago";
-      else if (seconds < 3600) text = Math.round(seconds / 60) + "m ago";
-      else if (seconds < 86400) text = Math.round(seconds / 3600) + "h ago";
-      else text = Math.round(seconds / 86400) + "d ago";
-      node.textContent = text;
-    });
-  }
-  // This script tag sits at the end of <body>, so the DOM is already parsed
-  // by the time it runs — no need to wait for DOMContentLoaded.
-  relativize(document);
-  document.body.addEventListener("htmx:afterSwap", function (event) {
-    relativize(event.target);
-  });
 })();
