@@ -34,7 +34,7 @@ func main() {
 	cfg := previewConfig()
 	handler := autoSignIn(cfg, app.New(cfg, allowAnyToken, seedRegistry(), seedKeys(), console.NewFakeClient()))
 	server := &http.Server{
-		Addr:              ":" + cfg.Port,
+		Addr:              cfg.Addr(),
 		Handler:           handler,
 		ReadHeaderTimeout: 10 * time.Second,
 	}
@@ -69,7 +69,11 @@ func previewConfig() *config.Config {
 		port = defaultPort
 	}
 	return &config.Config{
-		Port:               port,
+		Port: port,
+		// Loopback-only by default: it keeps macOS from asking to allow
+		// incoming connections on every rebuild. BIND_HOST="" opts back
+		// into every interface.
+		Host:               bindHost(),
 		BaseURL:            mustURL("http://localhost:" + port),
 		HealthPath:         "/healthz",
 		SessionCookieName:  "fly_neon_auth",
@@ -88,6 +92,15 @@ func previewConfig() *config.Config {
 		HeaderUserID:       "x-auth-user-id",
 		HeaderUserName:     "x-auth-user-name",
 	}
+}
+
+// bindHost honours an explicitly empty BIND_HOST, which asks for every
+// interface, so it checks presence rather than emptiness.
+func bindHost() string {
+	if value, ok := os.LookupEnv("BIND_HOST"); ok {
+		return value
+	}
+	return "127.0.0.1"
 }
 
 func printRoutes(cfg *config.Config) {

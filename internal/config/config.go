@@ -10,7 +10,13 @@ import (
 )
 
 type Config struct {
-	Port                string
+	Port string
+	// Host is the interface the server binds to. Empty means every
+	// interface, which is what Fly needs. Local dev sets BIND_HOST to
+	// 127.0.0.1: a loopback-only listener does not trip the macOS
+	// "accept incoming connections" prompt, which otherwise fires on every
+	// rebuild because each `go build` writes a differently-signed binary.
+	Host                string
 	BaseURL             *url.URL
 	HealthPath          string
 	SessionCookieName   string
@@ -40,6 +46,7 @@ type Config struct {
 func LoadFromEnv() (*Config, error) {
 	cfg := &Config{
 		Port:                getenv("PORT", "3000"),
+		Host:                os.Getenv("BIND_HOST"),
 		HealthPath:          getenv("HEALTH_PATH", "/healthz"),
 		SessionCookieName:   getenv("SESSION_COOKIE_NAME", "fly_neon_auth"),
 		SessionCookieSecure: strings.EqualFold(getenv("SESSION_COOKIE_SECURE", "false"), "true"),
@@ -206,4 +213,9 @@ func getenv(key, fallback string) string {
 		return value
 	}
 	return fallback
+}
+
+// Addr is the listen address for net/http, "<Host>:<Port>".
+func (c *Config) Addr() string {
+	return c.Host + ":" + c.Port
 }

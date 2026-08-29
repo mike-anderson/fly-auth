@@ -56,13 +56,13 @@ func main() {
 		console.NewHTTPClient(cfg.SpritesAPIURL, cfg.SpriteToken),
 	)
 	server := &http.Server{
-		Addr:              ":" + cfg.Port,
+		Addr:              cfg.Addr(),
 		Handler:           handler,
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 
 	go func() {
-		log.Printf("listening on :%s", cfg.Port)
+		log.Printf("listening on %s", cfg.Addr())
 		if err := server.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			log.Fatalf("server failed: %v", err)
 		}

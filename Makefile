@@ -17,6 +17,13 @@ TAILWIND_ARCH := $(shell uname -m | sed -e 's/^aarch64$$/arm64/' -e 's/^x86_64$$
 TAILWIND_ASSET := tailwindcss-$(TAILWIND_OS)-$(TAILWIND_ARCH)
 TAILWIND_URL := https://github.com/tailwindlabs/tailwindcss/releases/download/$(TAILWIND_VERSION)/$(TAILWIND_ASSET)
 
+# Bind the dev servers to loopback. Every rebuild writes a fresh unsigned
+# binary, so a 0.0.0.0 listener makes macOS re-ask "accept incoming
+# connections?" on each restart; 127.0.0.1 never prompts. Override with
+# `make dev BIND_HOST=` to reach the server from another device.
+BIND_HOST ?= 127.0.0.1
+export BIND_HOST
+
 CSS_IN := internal/web/css/input.css
 CSS_OUT := internal/web/static/app.css
 
