@@ -9,8 +9,8 @@
   }
 })();
 
-/** @param {string|undefined} value comma-separated list @returns {string[]} trimmed, lowercased, non-empty */
-const split = (value) => (value || "").split(",").map((s) => s.trim().toLowerCase()).filter(Boolean);
+/** @param {string|undefined} value comma-separated list @returns {string[]} trimmed, non-empty */
+const split = (value) => (value || "").split(",").map((s) => s.trim()).filter(Boolean);
 
 document.addEventListener("alpine:init", () => {
   // Option row classes live here in full: Tailwind scans static/ as source, and
@@ -19,14 +19,14 @@ document.addEventListener("alpine:init", () => {
   const OPTION_ACTIVE = "flex w-full cursor-pointer justify-start rounded-[10px] bg-primary-soft px-3 py-2 text-left text-[13.5px] font-semibold break-all text-primary-soft-text";
 
   /**
-   * Suggestion combobox over a text input (x-data="emailCombobox", drawn by
-   * the "combobox" partial). The popup is a daisyUI dropdown, opened by focus
+   * Suggestion combobox over any text input (x-data="combobox", drawn by the
+   * "combobox" partial). The popup is a daisyUI dropdown, opened by focus
    * and suppressed when nothing matches; the roles follow the WAI-ARIA
    * combobox pattern. It owns no field of its own: `value` is exposed with
    * x-modelable, so the host binds x-model to its own property, and picking or
    * pressing Enter dispatches "combobox-submit" for the host to act on.
    */
-  Alpine.data("emailCombobox", function () {
+  Alpine.data("combobox", function () {
     return {
       value: "",
       options: [],
@@ -37,7 +37,7 @@ document.addEventListener("alpine:init", () => {
 
       init() {
         this.options = split(this.$el.dataset.options);
-        // A half-typed address would otherwise be lost: this input is not a
+        // A half-typed entry would otherwise be lost: this input is not a
         // form field, so nothing else carries it. Hold the submit until the
         // host has folded the value into the fields that are.
         this.$el.closest("form")?.addEventListener("submit", (event) => {
@@ -51,7 +51,7 @@ document.addEventListener("alpine:init", () => {
 
       get matches() {
         const query = this.value.trim().toLowerCase();
-        const found = this.options.filter((option) => option.includes(query)).slice(0, 8);
+        const found = this.options.filter((option) => option.toLowerCase().includes(query)).slice(0, 8);
         return found.map((option, index) => ({
           value: option,
           id: `${this.$refs.entry.id}-option-${index}`,
