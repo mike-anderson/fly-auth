@@ -59,7 +59,6 @@ func TestAllowsConsoleIsCaseInsensitive(t *testing.T) {
 	if entry.AllowsConsole("other@example.com") {
 		t.Fatal("unexpected console access for unlisted email")
 	}
-	// Console access is independent of HTTP access, in both directions.
 	if entry.Allows("ops@example.com") {
 		t.Fatal("console list must not grant app access")
 	}
@@ -83,7 +82,6 @@ func TestValidateConsoleEmailsRequiresAppAccess(t *testing.T) {
 	if err.Error() != "console access requires app access: c@example.com" {
 		t.Fatalf("unexpected message %q", err.Error())
 	}
-	// Case and surrounding space must not smuggle an entry past the check.
 	if err := ValidateConsoleEmails([]string{" A@Example.com "}, allowed); err != nil {
 		t.Fatalf("normalized comparison expected: %v", err)
 	}

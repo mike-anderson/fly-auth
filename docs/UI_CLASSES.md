@@ -52,10 +52,10 @@ drop-shadow duo.
 ## Components defined in input.css
 
 - `.tile` — embossed icon container, 36px/r13. Sizes `.tile-xs` `.tile-sm`
-  `.tile-lg` `.tile-xl`. Hues `.hue-primary .hue-pink .hue-teal .hue-amber
-  .hue-error`, plus `.hue-1 … .hue-5` to cycle per row. Light = filled hue with
-  an embossed glyph, dark = hue outline. Content: an icon template or
-  `<span class="glyph">S</span>`.
+  `.tile-lg`. Hues `.hue-primary .hue-pink .hue-teal .hue-error`, plus
+  `.hue-1 … .hue-5` to cycle per row (the `tile-hue` partial picks one from an
+  int index). Light = filled hue with an embossed glyph, dark = hue outline.
+  Content: an icon template or `<span class="glyph">S</span>`.
 - `.icon` (1.25rem) `.icon-sm` `.icon-xs` `.mascot` — carried by the icon templates.
 - `.btn-chunky` — the pressable shadow on primary/filled-error buttons.
 - `.stack-table` — table rows become cards under `md`; add `data-label` per `<td>`.
@@ -64,8 +64,9 @@ drop-shadow duo.
 
 ## Icon templates
 
-`{{template "icon-X"}}` for X in `mascot apps key user console external plus
-check warn chevron back copy lock phone mail x menu sun moon`.
+`{{template "icon-X"}}` for X in `mascot apps key user console edit external
+plus check warn chevron back copy lock phone mail x menu monitor sun moon
+github google`.
 
 ## Recipes
 

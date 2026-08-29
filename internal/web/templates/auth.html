@@ -8,6 +8,7 @@
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Sora:wght@600;700;800&family=Manrope:wght@400;500;600;700;800&display=swap">
   <link rel="stylesheet" href="/static/app.css">
   <script src="/static/app.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/@alpinejs/csp@3.16.3/dist/cdn.min.js"></script>
 </head>
 <body class="relative h-dvh overflow-hidden">
   <div class="pointer-events-none absolute inset-0 overflow-hidden max-sm:hidden" aria-hidden="true">
@@ -24,7 +25,7 @@
   </div>
 
   <div class="relative grid w-dvw h-dvh place-items-center overflow-scroll p-4">
-    <div class="relative w-full max-w-[440px] rounded-[30px] border border-base-300 bg-base-100 p-[42px_38px] shadow-[0_30px_70px_oklch(30%_0.05_292/0.12)] max-[480px]:p-[30px_22px]">
+    <div class="relative w-full max-w-[440px] rounded-[30px] border border-base-300 bg-base-100 p-[42px_38px] shadow-[0_30px_70px_oklch(30%_0.05_292/0.12)] max-[480px]:p-[30px_22px]" x-data="{{if .Login}}login{{else}}complete{{end}}">
       <div class="mb-[26px] flex items-center gap-3 text-primary">
         <svg class="h-7 w-8 shrink-0" viewBox="0 0 9 8" fill="currentColor" shape-rendering="crispEdges" aria-hidden="true">{{template "invader-rects"}}</svg>
         <span class="font-display text-[19px] leading-none font-extrabold tracking-[0.01em]">SPRITES</span>
@@ -32,13 +33,15 @@
 
       <h1 class="font-display mb-[26px] text-[24px] text-center font-extrabold">{{.Title}}</h1>
       {{if .Login}}
-      <div id="main">
+      <div x-show="isMain">
         <div class="mb-6 flex flex-col gap-3">
-          <button id="google" type="button" class="btn btn-outline btn-block h-auto min-h-0 gap-2.5 rounded-2xl border-border-strong bg-base-100 py-[14px] text-[14.5px] font-bold hover:border-border-strong hover:bg-base-200 hover:text-base-content">
+          <button type="button" class="btn btn-outline btn-block h-auto min-h-0 gap-2.5 rounded-2xl border-border-strong bg-base-100 py-[14px] text-[14.5px] font-bold hover:border-border-strong hover:bg-base-200 hover:text-base-content"
+                  x-bind:disabled="busy" x-on:click="social('google')">
             {{template "icon-google"}}
             Continue with Google
           </button>
-          <button id="github" type="button" class="btn btn-outline btn-block h-auto min-h-0 gap-2.5 rounded-2xl border-border-strong bg-base-100 py-[14px] text-[14.5px] font-bold hover:border-border-strong hover:bg-base-200 hover:text-base-content">
+          <button type="button" class="btn btn-outline btn-block h-auto min-h-0 gap-2.5 rounded-2xl border-border-strong bg-base-100 py-[14px] text-[14.5px] font-bold hover:border-border-strong hover:bg-base-200 hover:text-base-content"
+                  x-bind:disabled="busy" x-on:click="social('github')">
             {{template "icon-github"}}
             Continue with GitHub
           </button>
@@ -51,79 +54,337 @@
         </div>
 
         <div class="tabs tabs-box mb-6 gap-0 rounded-[15px] bg-base-200 p-1">
-          <button id="tab-signin" type="button" class="tab active h-auto flex-1 rounded-xl py-[11px] text-sm font-bold">Sign in</button>
-          <button id="tab-signup" type="button" class="tab h-auto flex-1 rounded-xl py-[11px] text-sm font-bold">Create account</button>
+          <button type="button" class="tab active h-auto flex-1 rounded-xl py-[11px] text-sm font-bold" x-bind:class="signinTabClass" x-on:click="selectTab('signin')">Sign in</button>
+          <button type="button" class="tab h-auto flex-1 rounded-xl py-[11px] text-sm font-bold" x-bind:class="signupTabClass" x-on:click="selectTab('signup')">Create account</button>
         </div>
 
-        <form id="signin-form" class="flex flex-col gap-4">
-          <div id="signin-identifier" class="flex flex-col gap-4">
+        <form class="flex flex-col gap-4" x-show="isSignin" x-on:submit.prevent="submitSignin">
+          <div class="flex flex-col gap-4" x-show="!phoneMode">
             <fieldset class="fieldset gap-[7px]">
               <legend class="fieldset-legend text-[12.5px] font-bold text-muted">Email</legend>
-              <input id="email" class="input h-[46px] w-full border-border-strong text-[14.5px]" type="email" autocomplete="email">
+              <input class="input h-[46px] w-full border-border-strong text-[14.5px]" type="email" autocomplete="email" x-ref="email" x-model="email">
             </fieldset>
             <fieldset class="fieldset gap-[7px]">
               <legend class="fieldset-legend text-[12.5px] font-bold text-muted">Password</legend>
-              <input id="password" class="input h-[46px] w-full border-border-strong text-[14.5px]" type="password" autocomplete="current-password" minlength="8">
+              <input class="input h-[46px] w-full border-border-strong text-[14.5px]" type="password" autocomplete="current-password" minlength="8" x-model="password">
             </fieldset>
           </div>
-          <fieldset class="fieldset gap-[7px]" id="phone-row" hidden>
+          <fieldset class="fieldset gap-[7px]" x-show="phoneMode" x-cloak>
             <legend class="fieldset-legend text-[12.5px] font-bold text-muted">Phone number</legend>
-            <input id="phone" class="input h-[46px] w-full border-border-strong text-[14.5px]" type="tel" autocomplete="tel" placeholder="+15555550123">
+            <input class="input h-[46px] w-full border-border-strong text-[14.5px]" type="tel" autocomplete="tel" placeholder="+15555550123" x-model="phone" x-bind:required="phoneMode">
           </fieldset>
-          <button id="signin-submit" class="btn btn-primary btn-chunky btn-block" type="submit">Sign in</button>
+          <button class="btn btn-primary btn-chunky btn-block" type="submit" x-bind:disabled="busy" x-text="signinLabel">Sign in</button>
         </form>
 
         <div class="mt-[22px] flex flex-col items-center gap-[11px]">
-          <div id="alt-magic"><button id="magic" type="button" class="cursor-pointer text-[13px] font-bold text-primary hover:underline">Email me a sign-in link instead</button></div>
-          <div id="alt-phone"><button id="phone-mode" type="button" class="cursor-pointer text-[13px] font-bold text-primary hover:underline">Use a phone code instead</button></div>
-          <div><button id="forgot" type="button" class="cursor-pointer text-[13px] font-semibold text-muted hover:underline">Forgot password?</button></div>
+          <div x-show="showMagicLink"><button type="button" class="cursor-pointer text-[13px] font-bold text-primary hover:underline" x-bind:disabled="busy" x-on:click="magicLink">Email me a sign-in link instead</button></div>
+          <div x-show="isSignin"><button type="button" class="cursor-pointer text-[13px] font-bold text-primary hover:underline" x-on:click="togglePhoneMode" x-text="phoneModeLabel">Use a phone code instead</button></div>
+          <div><button type="button" class="cursor-pointer text-[13px] font-semibold text-muted hover:underline" x-bind:disabled="busy" x-on:click="forgotPassword">Forgot password?</button></div>
         </div>
 
-        <form id="signup-form" class="flex flex-col gap-4" hidden>
+        <form class="flex flex-col gap-4" x-show="isSignup" x-cloak x-on:submit.prevent="submitSignup">
           <fieldset class="fieldset gap-[7px]">
             <legend class="fieldset-legend text-[12.5px] font-bold text-muted">Name</legend>
-            <input id="signup-name" class="input h-[46px] w-full border-border-strong text-[14.5px]" type="text" autocomplete="name" required>
+            <input class="input h-[46px] w-full border-border-strong text-[14.5px]" type="text" autocomplete="name" required x-model="signupName">
           </fieldset>
           <fieldset class="fieldset gap-[7px]">
             <legend class="fieldset-legend text-[12.5px] font-bold text-muted">Email</legend>
-            <input id="signup-email" class="input h-[46px] w-full border-border-strong text-[14.5px]" type="email" autocomplete="email" required>
+            <input class="input h-[46px] w-full border-border-strong text-[14.5px]" type="email" autocomplete="email" required x-model="signupEmail">
           </fieldset>
           <fieldset class="fieldset gap-[7px]">
             <legend class="fieldset-legend block text-[12.5px] font-bold text-muted">Phone <span class="font-medium text-faint">(optional, enables sign-in by text message code)</span></legend>
-            <input id="signup-phone" class="input h-[46px] w-full border-border-strong text-[14.5px]" type="tel" autocomplete="tel" placeholder="+15555550123">
+            <input class="input h-[46px] w-full border-border-strong text-[14.5px]" type="tel" autocomplete="tel" placeholder="+15555550123" x-model="signupPhone">
           </fieldset>
           <fieldset class="fieldset gap-[7px]">
             <legend class="fieldset-legend block text-[12.5px] font-bold text-muted">Password <span class="font-medium text-faint">(optional - you can always sign in with an email link instead)</span></legend>
-            <input id="signup-password" class="input h-[46px] w-full border-border-strong text-[14.5px]" type="password" autocomplete="new-password" minlength="8">
+            <input class="input h-[46px] w-full border-border-strong text-[14.5px]" type="password" autocomplete="new-password" minlength="8" x-model="signupPassword">
           </fieldset>
-          <button id="signup-submit" class="btn btn-primary btn-chunky btn-block" type="submit">Create account</button>
+          <button class="btn btn-primary btn-chunky btn-block" type="submit" x-bind:disabled="busy">Create account</button>
         </form>
       </div>
 
-      <form id="otp-form" class="flex flex-col gap-4" hidden>
-        <p id="otp-prompt" class="text-[13.5px] leading-relaxed text-muted">Enter the verification code sent to you.</p>
+      <form class="flex flex-col gap-4" x-show="isOtp" x-cloak x-on:submit.prevent="submitOtp">
+        <p class="text-[13.5px] leading-relaxed text-muted" x-text="otpPrompt">Enter the verification code sent to you.</p>
         <fieldset class="fieldset gap-[7px]">
           <legend class="fieldset-legend text-[12.5px] font-bold text-muted">Code</legend>
-          <input id="otp" class="input h-[46px] w-full border-border-strong text-[14.5px]" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]*" required>
+          <input class="input h-[46px] w-full border-border-strong text-[14.5px]" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]*" required x-ref="otp" x-model="otp">
         </fieldset>
-        <button id="otp-submit" class="btn btn-primary btn-chunky btn-block" type="submit">Verify</button>
-        <button id="otp-resend" type="button" class="cursor-pointer self-center text-[13px] font-bold text-primary hover:underline">Resend code</button>
+        <button class="btn btn-primary btn-chunky btn-block" type="submit" x-bind:disabled="busy" x-text="otpLabel">Verify</button>
+        <button type="button" class="cursor-pointer self-center text-[13px] font-bold text-primary hover:underline" x-bind:disabled="busy" x-on:click="resendOtp">Resend code</button>
       </form>
 
-      <form id="reset-form" class="flex flex-col gap-4" hidden>
+      <form class="flex flex-col gap-4" x-show="isReset" x-cloak x-on:submit.prevent="submitReset">
         <p class="text-[13.5px] leading-relaxed text-muted">Choose a new password for your account.</p>
         <fieldset class="fieldset gap-[7px]">
           <legend class="fieldset-legend text-[12.5px] font-bold text-muted">New password</legend>
-          <input id="new-password" class="input h-[46px] w-full border-border-strong text-[14.5px]" type="password" autocomplete="new-password" required minlength="8">
+          <input class="input h-[46px] w-full border-border-strong text-[14.5px]" type="password" autocomplete="new-password" required minlength="8" x-model="newPassword">
         </fieldset>
-        <button id="reset-submit" class="btn btn-primary btn-chunky btn-block" type="submit">Reset password</button>
+        <button class="btn btn-primary btn-chunky btn-block" type="submit" x-bind:disabled="busy">Reset password</button>
       </form>
 
-      <p id="status" class="form-status mt-5 text-center text-[13.5px] leading-relaxed text-muted"></p>
-      {{else}}<p id="status" class="form-status text-[13.5px] leading-relaxed text-muted">Completing sign-in...</p>{{end}}
-    
+      <p class="form-status mt-5 text-center text-[13.5px] leading-relaxed text-muted" x-bind:class="statusClass" x-text="status"></p>
+      {{else}}<p class="form-status text-[13.5px] leading-relaxed text-muted" x-bind:class="statusClass" x-text="status">Completing sign-in...</p>{{end}}
+
     </div>
   </div>
-  <script type="module" src="/auth/client.js"></script>
+  <script nonce="{{.Nonce}}">
+  const params = new URLSearchParams(location.search);
+  const returnTo = params.get("return_to") || "/";
+
+  /** @returns {string} /auth/complete carrying the original return_to */
+  const completeURL = () => {
+    const url = new URL("/auth/complete", location.origin);
+    url.searchParams.set("return_to", returnTo);
+    return url.href;
+  };
+
+  /** @returns {Promise<object>} the Neon auth client, loaded on demand */
+  const authClient = async () => {
+    const sdk = await import("https://esm.sh/@neondatabase/neon-js@0.6.2-beta/auth");
+    return sdk.createAuthClient(new URL("/api/auth", location.origin).href, { fetchOptions: { credentials: "include" } });
+  };
+
+  /** The sign-in card (x-data="login"): social, password, magic link, phone and email OTP, password reset. */
+  const login = () => ({
+    view: "main",
+    tab: "signin",
+    phoneMode: false,
+    /** True until the SDK has loaded, then for the duration of each call. */
+    busy: true,
+    status: "",
+    statusError: false,
+    otpContext: "email",
+    otpPrompt: "",
+    auth: null,
+    resetToken: params.get("token"),
+    email: "", password: "", phone: "", otp: "", newPassword: "",
+    signupName: "", signupEmail: "", signupPhone: "", signupPassword: "",
+
+    async init() {
+      if (this.resetToken) {
+        this.view = "reset";
+        this.say("Enter a new password to finish resetting your account.");
+      }
+      try {
+        this.auth = await authClient();
+      } catch (e) {
+        this.say("Sign-in is unavailable right now.", true);
+      } finally {
+        this.busy = false;
+      }
+    },
+
+    get isMain() { return this.view === "main"; },
+    get isOtp() { return this.view === "otp"; },
+    get isReset() { return this.view === "reset"; },
+    get isSignin() { return this.tab === "signin"; },
+    get isSignup() { return this.tab === "signup"; },
+    get showMagicLink() { return this.tab === "signin" && !this.phoneMode; },
+    get statusClass() { return this.statusError ? "error" : ""; },
+    get signinTabClass() { return this.tab === "signin" ? "active" : ""; },
+    get signupTabClass() { return this.tab === "signup" ? "active" : ""; },
+    get signinLabel() { return this.phoneMode ? "Text me a sign-in code" : "Sign in"; },
+    get phoneModeLabel() { return this.phoneMode ? "Use email and password instead" : "Use a phone code instead"; },
+    get otpLabel() { return this.otpContext === "phone" ? "Sign in" : "Verify email"; },
+
+    /** @param {string} message @param {boolean} [isError] */
+    say(message, isError) {
+      this.status = message;
+      this.statusError = Boolean(isError);
+    },
+
+    /** @param {"signin"|"signup"} tab */
+    selectTab(tab) {
+      this.tab = tab;
+      this.say("");
+    },
+
+    togglePhoneMode() {
+      this.phoneMode = !this.phoneMode;
+      this.say("");
+    },
+
+    /** @param {"google"|"github"} provider */
+    async social(provider) {
+      this.busy = true;
+      this.say(`Redirecting to ${provider}...`);
+      const result = await this.auth.signIn.social({ provider: provider, callbackURL: completeURL() });
+      if (result?.error) {
+        this.say(result.error.message || "Unable to start sign-in.", true);
+        this.busy = false;
+      }
+    },
+
+    /** @param {"phone"|"email"} context what the code verifies @param {string} prompt */
+    beginOtp(context, prompt) {
+      this.otpContext = context;
+      this.otpPrompt = prompt;
+      this.view = "otp";
+      this.$nextTick(() => this.$refs.otp.focus());
+    },
+
+    async submitSignin() {
+      this.busy = true;
+      try {
+        if (this.phoneMode) {
+          const phone = this.phone.trim();
+          if (!phone) throw new Error("Enter your phone number.");
+          const sent = await this.auth.phoneNumber.sendOtp({ phoneNumber: phone });
+          if (sent?.error) throw new Error(sent.error.message || "Unable to send code");
+          this.beginOtp("phone", `Enter the code texted to ${phone}.`);
+        } else {
+          const email = this.email.trim();
+          if (!email || !this.password) throw new Error("Enter your email and password.");
+          const result = await this.auth.signIn.email({ email: email, password: this.password });
+          if (!result?.error) {
+            location.assign(completeURL());
+          } else if (this.unverified(result.error)) {
+            await this.auth.emailOtp.sendVerificationOtp({ email: email, type: "email-verification" });
+            this.beginOtp("email", `Your email is not verified yet. We sent a new verification code to ${email}.`);
+          } else {
+            throw new Error(result.error.message || "Unable to sign in");
+          }
+        }
+      } catch (error) {
+        this.say(error.message || "Something went wrong.", true);
+      } finally {
+        this.busy = false;
+      }
+    },
+
+    /** @param {Object} error an SDK error @returns {boolean} whether it means "verify your email first" */
+    unverified(error) {
+      return (error.code || "").includes("EMAIL_NOT_VERIFIED") || /not verified/i.test(error.message || "");
+    },
+
+    /** A blank password creates the account passwordlessly and emails a magic link instead. */
+    async submitSignup() {
+      this.busy = true;
+      const name = this.signupName.trim();
+      const email = this.signupEmail.trim();
+      const phone = this.signupPhone.trim();
+      try {
+        if (!this.signupPassword) {
+          const link = await this.auth.signIn.magicLink({ email: email, name: name, callbackURL: completeURL() });
+          if (link?.error) throw new Error(link.error.message || "Unable to create account");
+          this.view = "sent";
+          this.say("Account started. Check your email for a sign-in link to finish.");
+          return;
+        }
+        const payload = { email: email, password: this.signupPassword, name: name };
+        if (phone) payload.phoneNumber = phone;
+        const result = await this.auth.signUp.email(payload);
+        if (result?.error) throw new Error(result.error.message || "Unable to create account");
+        this.email = email;
+        this.beginOtp("email", "Check your email for a verification code.");
+      } catch (error) {
+        this.say(error.message || "Unable to create account.", true);
+      } finally {
+        this.busy = false;
+      }
+    },
+
+    async submitOtp() {
+      this.busy = true;
+      try {
+        const otp = this.otp.trim();
+        const result = this.otpContext === "phone"
+          ? await this.auth.phoneNumber.verify({ phoneNumber: this.phone.trim(), code: otp })
+          : await this.auth.emailOtp.verifyEmail({ email: this.email.trim(), otp: otp });
+        if (result?.error) throw new Error(result.error.message || "Unable to verify code");
+        location.assign(completeURL());
+      } catch (error) {
+        this.say(error.message || "Unable to verify code.", true);
+        this.busy = false;
+      }
+    },
+
+    async resendOtp() {
+      const result = this.otpContext === "phone"
+        ? await this.auth.phoneNumber.sendOtp({ phoneNumber: this.phone.trim() })
+        : await this.auth.emailOtp.sendVerificationOtp({ email: this.email.trim(), type: "email-verification" });
+      this.say(result?.error ? (result.error.message || "Unable to resend code.") : "Code resent.", Boolean(result?.error));
+    },
+
+    async magicLink() {
+      const email = this.email.trim();
+      if (!email) return this.needEmail();
+      this.say("Sending sign-in link...");
+      const result = await this.auth.signIn.magicLink({ email: email, callbackURL: completeURL() });
+      this.say(result?.error ? (result.error.message || "Unable to send link.") : "Check your email for a sign-in link.", Boolean(result?.error));
+    },
+
+    needEmail() {
+      this.say("Enter your email first.", true);
+      this.$refs.email.focus();
+    },
+
+    async forgotPassword() {
+      const email = this.email.trim();
+      if (!email) return this.needEmail();
+      this.say("Sending reset link...");
+      const redirectTo = new URL("/auth/login", location.origin).href;
+      const result = await this.auth.requestPasswordReset({ email: email, redirectTo: redirectTo });
+      this.say(result?.error ? (result.error.message || "Unable to send reset link.") : "If that email has an account, a reset link is on its way.", Boolean(result?.error));
+    },
+
+    async submitReset() {
+      this.busy = true;
+      try {
+        const result = await this.auth.resetPassword({ newPassword: this.newPassword, token: this.resetToken });
+        if (result?.error) throw new Error(result.error.message || "Unable to reset password");
+        this.view = "main";
+        this.selectTab("signin");
+        this.say("Password reset. Sign in with your new password.");
+        history.replaceState(null, "", `/auth/login?return_to=${encodeURIComponent(returnTo)}`);
+      } catch (error) {
+        this.say(error.message || "Unable to reset password.", true);
+      } finally {
+        this.busy = false;
+      }
+    },
+  });
+
+  /** /auth/complete (x-data="complete"): trades the Neon session for a gateway session cookie. */
+  const complete = () => ({
+    status: "Completing sign-in...",
+    statusError: false,
+
+    get statusClass() { return this.statusError ? "error" : ""; },
+
+    async init() {
+      try {
+        const auth = await authClient();
+        const sessionResult = await auth.getSession();
+        if (sessionResult.error) throw new Error(sessionResult.error.message || "Unable to establish Neon session");
+        let token = sessionResult.data?.session?.access_token;
+        if (!token) {
+          const tokenResponse = await fetch("/api/auth/token", { credentials: "same-origin" });
+          const tokenResult = await tokenResponse.json();
+          if (!tokenResponse.ok) throw new Error(tokenResult.message || "Unable to retrieve access token");
+          token = tokenResult.token;
+        }
+        if (!token) throw new Error("No access token returned");
+        const response = await fetch("/auth/callback", {
+          method: "POST",
+          credentials: "same-origin",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ access_token: token, return_to: returnTo })
+        });
+        const body = await response.json();
+        if (!response.ok) throw new Error(body.message || "Gateway sign-in failed");
+        location.replace(body.redirect_to || "/");
+      } catch (error) {
+        this.status = error.message || "Unable to complete sign-in.";
+        this.statusError = true;
+      }
+    },
+  });
+
+  document.addEventListener("alpine:init", () => {
+    window.Alpine.data("login", login);
+    window.Alpine.data("complete", complete);
+  });
+  </script>
 </body>
 </html>

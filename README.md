@@ -33,7 +33,7 @@ All methods funnel through `/auth/complete`, which exchanges the Neon session fo
 
 The registry lives in the existing Neon Postgres project (table `apps`, auto-created at boot). The dashboard on the base domain lets admins (the `ALLOWED_EMAILS` list) add, edit, and delete apps: name (subdomain label), upstream URL (auto-derived from `SPRITE_ORG_ID` when blank), and per-app allowed emails.
 
-All HTML lives in `internal/web/templates`, embedded in the binary: `layout.html` (drawer, navbar, flash), `partials/`, one file per page under `pages/`, and the standalone `auth.html` for the login flow. CSS and browser JS are embedded too, under `internal/web/static`, and served from `/static/` with a 5-minute cache. Styling is Tailwind CSS 4 with the [daisyUI 5.7.22](https://daisyui.com) plugin, compiled ahead of time by the standalone Tailwind CLI (no Node) from `internal/web/css/input.css` into the committed `internal/web/static/app.css` — see "CSS build" below and `docs/UI_CLASSES.md` for the design tokens and component recipes. Interactivity is [htmx 2.0.10](https://htmx.org) for server-rendered fragment swaps (delete app, revoke key) and the [Alpine 3.16.3 CSP build](https://alpinejs.dev/advanced/csp) for local UI state (dark-mode toggle, allowed-email chips, copy-key button), both from jsDelivr. The CSP build keeps `'unsafe-eval'` off pages that mint API keys, so Alpine components are registered in `static/*.js` files and templates only name them. The Go build itself remains plain `go build`; the CSS step only runs when `input.css` or templates change.
+All HTML lives in `internal/web/templates`, embedded in the binary: `layout.html` (drawer, navbar, flash), `partials/`, one file per page under `pages/`, and the standalone `auth.html` for the login flow. CSS and browser JS are embedded too, under `internal/web/static`, and served from `/static/` with a 5-minute cache. Styling is Tailwind CSS 4 with the [daisyUI 5.7.22](https://daisyui.com) plugin, compiled ahead of time by the standalone Tailwind CLI (no Node) from `internal/web/css/input.css` into the committed `internal/web/static/app.css` — see "CSS build" below and `docs/UI_CLASSES.md` for the design tokens and component recipes. Interactivity is plain forms plus the [Alpine 3.16.3 CSP build](https://alpinejs.dev/advanced/csp) with its Persist and Resize plugins for local UI state (theme picker, allowed-email chips, copy-key button, the console terminal), from jsDelivr. The CSP build keeps `'unsafe-eval'` off pages that mint API keys. Each page's Alpine components are registered in a `<script nonce="{{.Nonce}}">` block at the bottom of its own template (the nonce is minted per response and is the only inline script the CSP admits), so a page is one file: markup plus the component behind it. `static/app.js` holds only what every page shares — the pre-paint theme bootstrap, the theme button, and the confirm dialog. The Go build itself remains plain `go build`; the CSS step only runs when `input.css` or templates change.
 
 Adding a page is four touches: a template in `internal/web/templates/pages/`, a view struct plus handler, a `mux` line in `internal/app/app.go`, and a `web.NavItem` in `internal/app/views.go`.
 
@@ -119,11 +119,10 @@ Wildcard certificates use the DNS-01 challenge; add the `_acme-challenge` CNAME 
 - `cmd/proxy` - process startup, shared database pool, and graceful shutdown
 - `cmd/preview` - DB-free, auth-free UI preview server with fake in-memory data (development only)
 - `internal/apikey` - API keys: generation, verification, Postgres store, 5-minute cache
-- `internal/app` - login pages, callback flow, auth gate, admin dashboard, API key page, and reverse proxy
+- `internal/app` - login pages, callback flow, auth gate, admin dashboard, API key page, and reverse proxy (including spoofable-header stripping)
 - `internal/auth` - signed proxy sessions and JWKS-backed JWT validation
 - `internal/config` - environment parsing, sprite-domain host matching, upstream constraints
 - `internal/console` - Sprites API client (sessions, exec websocket, kill) and the browser↔sprite bridge
-- `internal/proxy` - spoofable-header stripping
 - `internal/registry` - app registry: Postgres store, in-memory cache, name/upstream validation
 - `internal/web` - embedded templates and static assets, plus the renderer (layout, nav, flash, CSP)
 - `internal/web/css` - Tailwind source `input.css` and the pinned daisyUI plugin bundles; compiled to `internal/web/static/app.css`
@@ -189,7 +188,7 @@ make preview   # http://localhost:3001
 in-memory data**. No `.env`, no Postgres, no Neon Auth, no Sprites - so the
 admin panel can be iterated on and screenshotted with nothing provisioned. It
 seeds three apps (`sandbox`, `notebook`, `workbench`) and two API keys, and
-create/delete/revoke all work against the in-memory stores, so htmx flows can be
+create/delete/revoke all work against the in-memory stores, so every form flow can be
 exercised end to end. Changes are lost on restart.
 
 You are auto-signed-in as `mike@andersonapps.ca` (an admin): any request without

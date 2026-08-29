@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"log"
-	"log/slog"
 	"net/http"
 	"os"
 	"os/signal"
@@ -49,14 +48,12 @@ func main() {
 		log.Fatalf("api key store error: %v", err)
 	}
 
-	// SpriteToken authenticates against the Sprites API as well as the
-	// upstreams, so the browser console needs no credential of its own.
-	consoleClient := console.NewHTTPClient(cfg.SpritesAPIURL, cfg.SpriteToken, slog.Default())
-
 	handler := app.New(cfg, verifier,
 		registry.NewCachedStore(store, 30*time.Second),
 		apikey.NewCachedStore(keyStore, 5*time.Minute),
-		consoleClient,
+		// SpriteToken authenticates against the Sprites API as well as the
+		// upstreams, so the console needs no credential of its own.
+		console.NewHTTPClient(cfg.SpritesAPIURL, cfg.SpriteToken),
 	)
 	server := &http.Server{
 		Addr:              ":" + cfg.Port,

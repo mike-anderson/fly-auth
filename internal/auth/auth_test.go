@@ -5,7 +5,6 @@ import (
 	"crypto/rand"
 	"encoding/base64"
 	"encoding/json"
-	"net/http/httptest"
 	"net/url"
 	"testing"
 	"time"
@@ -33,15 +32,6 @@ func TestSessionRoundTrip(t *testing.T) {
 	}
 	if got.Email != input.Email || got.UserID != input.UserID {
 		t.Fatalf("decoded session mismatch: %#v", got)
-	}
-}
-
-func TestExtractBearerTokenRejectsMalformedHeader(t *testing.T) {
-	req := httptest.NewRequest("GET", "/", nil)
-	req.Header.Set("Authorization", "broken")
-
-	if _, err := ExtractBearerToken(req); err == nil {
-		t.Fatal("expected malformed authorization error")
 	}
 }
 

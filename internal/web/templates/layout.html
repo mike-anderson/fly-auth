@@ -4,12 +4,12 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="color-scheme" content="light dark">
-  <meta name="htmx-config" content='{"includeIndicatorStyles":false}'>
   <title>{{block "title" .}}{{.Title}}{{end}}</title>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Sora:wght@600;700;800&family=Manrope:wght@400;500;600;700;800&display=swap">
   <link rel="stylesheet" href="/static/app.css">
   <script src="/static/app.js"></script>
-  <script defer src="https://cdn.jsdelivr.net/npm/htmx.org@2.0.10/dist/htmx.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/@alpinejs/persist@3.16.3/dist/cdn.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/@alpinejs/resize@3.16.3/dist/cdn.min.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/@alpinejs/csp@3.16.3/dist/cdn.min.js"></script>
   {{block "head" .}}{{end}}
 </head>
@@ -23,11 +23,11 @@
       </a>
     </div>
     <div class="flex min-w-0 items-center gap-4">
-      <label class="swap swap-rotate cursor-pointer text-muted" x-data="theme" x-cloak>
-        <input type="checkbox" x-bind:checked="dark" x-on:change="toggle">
-        <span class="swap-on">{{template "icon-sun"}}</span>
-        <span class="swap-off">{{template "icon-moon"}}</span>
-      </label>
+      <button type="button" class="btn btn-square btn-ghost btn-sm text-muted" x-data="theme" x-bind:title="title" x-on:click="cycle" x-cloak>
+        <span x-show="isSystem">{{template "icon-monitor"}}</span>
+        <span x-show="isLight">{{template "icon-sun"}}</span>
+        <span x-show="isDark">{{template "icon-moon"}}</span>
+      </button>
       <div class="dropdown dropdown-end">
         <div tabindex="0" role="button" aria-label="Account menu" class="flex cursor-pointer items-center gap-3 text-muted">
           <span class="hidden max-w-[28ch] truncate text-[13.5px] sm:block">{{.Email}}</span>

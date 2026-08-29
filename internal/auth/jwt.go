@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"net/http"
 	"net/url"
 	"strings"
 
@@ -21,6 +20,13 @@ type Claims struct {
 
 type Verifier interface {
 	VerifyAccessToken(ctx context.Context, token string) (*Claims, error)
+}
+
+// VerifierFunc adapts a plain function to Verifier.
+type VerifierFunc func(ctx context.Context, token string) (*Claims, error)
+
+func (f VerifierFunc) VerifyAccessToken(ctx context.Context, token string) (*Claims, error) {
+	return f(ctx, token)
 }
 
 type JWTVerifier struct {
@@ -80,16 +86,4 @@ func BuildLoginURL(base *url.URL, returnTo string) string {
 	}
 	u.RawQuery = q.Encode()
 	return u.String()
-}
-
-func ExtractBearerToken(r *http.Request) (string, error) {
-	header := r.Header.Get("Authorization")
-	if header == "" {
-		return "", errors.New("authorization header missing")
-	}
-	parts := strings.SplitN(header, " ", 2)
-	if len(parts) != 2 || !strings.EqualFold(parts[0], "Bearer") || strings.TrimSpace(parts[1]) == "" {
-		return "", fmt.Errorf("invalid authorization header")
-	}
-	return strings.TrimSpace(parts[1]), nil
 }

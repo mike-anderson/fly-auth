@@ -21,23 +21,20 @@ type Config struct {
 	SpriteToken         string
 	SpriteDomain        string
 	SpriteOrgID         string
-	// SpritesAPIURL is the Sprites control API (session list, exec/TTY
-	// websockets, kill) behind the browser console. SpriteToken authenticates
-	// there as well as on the *.sprites.app upstreams.
+	// SpritesAPIURL is the Sprites control API behind the browser console.
+	// SpriteToken authenticates there as well as on the sprite upstreams.
 	SpritesAPIURL *url.URL
 	// ConsoleIdleTimeout detaches a browser terminal that has sent nothing
 	// for this long, so the sprite and the gateway can both go idle.
 	ConsoleIdleTimeout time.Duration
-	// ConsoleShell is the program a new console session runs.
-	ConsoleShell    string
-	DatabaseURL     string
-	AuthBaseURL     *url.URL
-	AuthJWKSURL     *url.URL
-	AdminEmails     map[string]struct{}
-	HeaderUserEmail string
-	HeaderUserID    string
-	HeaderUserName  string
-	LogJSON         bool
+	ConsoleShell       string
+	DatabaseURL        string
+	AuthBaseURL        *url.URL
+	AuthJWKSURL        *url.URL
+	AdminEmails        map[string]struct{}
+	HeaderUserEmail    string
+	HeaderUserID       string
+	HeaderUserName     string
 }
 
 func LoadFromEnv() (*Config, error) {
@@ -54,7 +51,6 @@ func LoadFromEnv() (*Config, error) {
 		HeaderUserEmail:     getenv("IDENTITY_HEADER_EMAIL", "x-auth-user-email"),
 		HeaderUserID:        getenv("IDENTITY_HEADER_ID", "x-auth-user-id"),
 		HeaderUserName:      getenv("IDENTITY_HEADER_NAME", "x-auth-user-name"),
-		LogJSON:             !strings.EqualFold(getenv("LOG_FORMAT", "text"), "text"),
 	}
 
 	var err error
@@ -134,25 +130,10 @@ func AppLabelFromHost(spriteDomain, host string) (string, bool) {
 	return label, true
 }
 
-// IsSpritesAPI reports whether u addresses the configured Sprites API. The
-// token guard itself lives with the client that holds the token
-// (console.HTTPClient.isAPIEndpoint); this is the same test for callers that
-// only have a Config.
-func (c *Config) IsSpritesAPI(u *url.URL) bool {
-	if u == nil || c.SpritesAPIURL == nil {
-		return false
-	}
-	return strings.EqualFold(u.Scheme, c.SpritesAPIURL.Scheme) &&
-		strings.EqualFold(u.Host, c.SpritesAPIURL.Host)
-}
-
-// IsBaseHost reports whether host matches the gateway's base URL host.
 func (c *Config) IsBaseHost(host string) bool {
 	return normalizeHost(host) == strings.ToLower(c.BaseURL.Hostname())
 }
 
-// HostWithinSpriteDomain reports whether host is the sprite domain or any
-// of its subdomains.
 func (c *Config) HostWithinSpriteDomain(host string) bool {
 	return hostWithinDomain(host, c.SpriteDomain)
 }
@@ -190,7 +171,6 @@ func parseEmailSet(value string) map[string]struct{} {
 	return out
 }
 
-// defaultSpritesAPIURL is the public Sprites control API.
 const defaultSpritesAPIURL = "https://api.sprites.dev"
 
 // parseHTTPSURL reads an optional absolute https URL with a default.

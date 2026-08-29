@@ -8,11 +8,9 @@ import (
 	"time"
 )
 
-// FakeClient is an in-memory Client for the preview server. It lists and
-// kills seeded sessions so the console page can be designed and
-// screenshotted; Dial always fails, because there is no sprite to talk to.
-//
-// It lives in the non-test build on purpose: cmd/preview imports it.
+// FakeClient is an in-memory Client for the preview server: it lists and kills
+// seeded sessions, and Dial always fails because there is no sprite to talk
+// to. It is outside a _test.go file because cmd/preview imports it.
 type FakeClient struct {
 	mu       sync.Mutex
 	sessions map[string][]Session
@@ -23,7 +21,6 @@ var _ Client = (*FakeClient)(nil)
 // ErrPreview is what FakeClient.Dial returns.
 var ErrPreview = errors.New("terminal sessions are not available in preview")
 
-// NewFakeClient seeds every sprite with two plausible sessions.
 func NewFakeClient() *FakeClient {
 	return &FakeClient{sessions: map[string][]Session{}}
 }
@@ -32,24 +29,19 @@ func (f *FakeClient) seed(sprite string) []Session {
 	now := time.Now()
 	return []Session{
 		{
-			ID:             "180",
-			Command:        "bash",
-			Workdir:        "/home/sprite",
-			Created:        now.Add(-42 * time.Minute),
-			LastActivity:   now.Add(-3 * time.Minute),
-			TTY:            true,
-			Active:         true,
-			BytesPerSecond: 12.5,
+			ID:           "180",
+			Command:      "bash",
+			Workdir:      "/home/sprite",
+			Active:       true,
+			Created:      now.Add(-42 * time.Minute),
+			LastActivity: now.Add(-3 * time.Minute),
 		},
 		{
-			ID:             "186",
-			Command:        "bash -lc 'tail -f /var/log/app.log'",
-			Workdir:        "/srv/" + sprite,
-			Created:        now.Add(-4 * time.Hour),
-			LastActivity:   now.Add(-90 * time.Second),
-			TTY:            true,
-			Active:         false,
-			BytesPerSecond: 0,
+			ID:           "186",
+			Command:      "bash -lc 'tail -f /var/log/app.log'",
+			Workdir:      "/srv/" + sprite,
+			Created:      now.Add(-4 * time.Hour),
+			LastActivity: now.Add(-90 * time.Second),
 		},
 	}
 }
@@ -71,7 +63,7 @@ func (f *FakeClient) Dial(context.Context, string, DialOptions) (*Conn, error) {
 	return nil, ErrPreview
 }
 
-func (f *FakeClient) Kill(_ context.Context, sprite, id, _ string, _ time.Duration) error {
+func (f *FakeClient) Kill(_ context.Context, sprite, id string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	list, ok := f.sessions[sprite]

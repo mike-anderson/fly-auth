@@ -105,8 +105,7 @@ func TestExpired(t *testing.T) {
 	}
 }
 
-// countingStore records how often the inner Get is reached, mirroring the
-// registry package's cache test.
+// countingStore records how often the inner Get is reached.
 type countingStore struct {
 	mu    sync.Mutex
 	keys  map[string]*Key
@@ -189,8 +188,6 @@ func TestCachedStoreExpiresEntries(t *testing.T) {
 	}
 }
 
-// Revocation must take effect immediately on the machine that served it,
-// without waiting out the TTL.
 func TestCachedStoreDeleteEvictsImmediately(t *testing.T) {
 	key, _ := mint(t)
 	inner := newCountingStore(key)
@@ -208,7 +205,6 @@ func TestCachedStoreDeleteEvictsImmediately(t *testing.T) {
 	}
 }
 
-// A flood of bogus ids must not grow the cache.
 func TestCachedStoreDoesNotCacheMisses(t *testing.T) {
 	inner := newCountingStore()
 	cached := NewCachedStore(inner, time.Hour)

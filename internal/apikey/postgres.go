@@ -9,9 +9,8 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// The app_name foreign key means deleting an app in the dashboard drops its
-// keys too. There is deliberately no last_used_at column: maintaining it would
-// cost a write per proxied request and defeat the cache.
+// There is deliberately no last_used_at column: maintaining it would cost a
+// write per proxied request and defeat the cache.
 const schema = `
 CREATE TABLE IF NOT EXISTS api_keys (
   id         text PRIMARY KEY,

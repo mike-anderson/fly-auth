@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -24,13 +23,12 @@ import (
 type fakeSprite struct {
 	*httptest.Server
 
-	mu sync.Mutex
-	// requests records every exec dial as "METHOD path?query".
+	mu       sync.Mutex
 	requests []recordedRequest
 	kills    []recordedKill
 	controls []string
-	// closedSessions counts sessions whose upstream socket was closed by the
-	// client. A closed socket must not imply a killed session.
+	// closedSessions counts sessions whose socket the client closed; a closed
+	// socket must not imply a killed session.
 	closedSessions int
 
 	attachFails bool
@@ -59,7 +57,7 @@ type recordedKill struct {
 
 func newFakeSprite(t *testing.T) *fakeSprite {
 	t.Helper()
-	f := &fakeSprite{killStatus: http.StatusOK, listBody: `{"count":0,"sessions":[]}`}
+	f := &fakeSprite{killStatus: http.StatusOK, listBody: `{"sessions":[]}`}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /v1/sprites/{sprite}/exec", func(w http.ResponseWriter, r *http.Request) {
 		if !isUpgrade(r) {
@@ -210,7 +208,7 @@ func testClient(t *testing.T, f *fakeSprite) *HTTPClient {
 	if err != nil {
 		t.Fatalf("parse fake sprite URL: %v", err)
 	}
-	return NewHTTPClient(base, "test-token", slog.New(slog.DiscardHandler))
+	return NewHTTPClient(base, "test-token")
 }
 
 func TestNewSessionURLCarriesEveryParam(t *testing.T) {
@@ -259,22 +257,6 @@ func TestNewSessionURLCarriesEveryParam(t *testing.T) {
 	}
 }
 
-func TestDialDefaultsTerminalSize(t *testing.T) {
-	f := newFakeSprite(t)
-	client := testClient(t, f)
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	conn, err := client.Dial(ctx, "sprite", DialOptions{Cmd: []string{"bash"}})
-	if err != nil {
-		t.Fatalf("Dial() error = %v", err)
-	}
-	defer conn.Close(websocket.StatusNormalClosure, "")
-	req := f.lastRequest()
-	if req.Query.Get("rows") != "24" || req.Query.Get("cols") != "80" {
-		t.Fatalf("default size = %sx%s, want 24x80", req.Query.Get("rows"), req.Query.Get("cols"))
-	}
-}
-
 func TestAttachUsesPathForm(t *testing.T) {
 	f := newFakeSprite(t)
 	client := testClient(t, f)
@@ -305,9 +287,8 @@ func TestAttachUsesPathForm(t *testing.T) {
 	}
 }
 
-// The legacy ?id= attach endpoint is deliberately not used: against the real
-// API it upgrades a nonexistent session to 101 and then hangs. A failed
-// handshake on the path form is an error the caller must see.
+// The ?id= attach endpoint is not used because the real API upgrades a
+// nonexistent session to 101 and then hangs; the path form errors instead.
 func TestAttachFailsInsteadOfFallingBack(t *testing.T) {
 	f := newFakeSprite(t)
 	f.attachFails = true
@@ -323,8 +304,6 @@ func TestAttachFailsInsteadOfFallingBack(t *testing.T) {
 	}
 }
 
-// A path-form attach replays scrollback as ordinary binary frames around
-// session_info. Nothing may be lost to the handshake.
 func TestAttachReplaysScrollback(t *testing.T) {
 	f := newFakeSprite(t)
 	f.scrollback = "last output\r\n"
@@ -347,8 +326,7 @@ func TestAttachReplaysScrollback(t *testing.T) {
 	}
 }
 
-// The real session_info carries fields the gateway does not model; they must
-// survive to the page untouched.
+// The real session_info carries fields the gateway does not model.
 func TestSessionInfoIsKeptVerbatim(t *testing.T) {
 	f := newFakeSprite(t)
 	f.sessionInfo = `{"type":"session_info","session_id":"192","command":"bash","created":1787948345,"cols":120,"rows":40,"is_owner":true,"tty":true}`
@@ -369,42 +347,13 @@ func TestSessionInfoIsKeptVerbatim(t *testing.T) {
 	}
 }
 
-func TestBearerHeaderOnlyOnTheAPIHost(t *testing.T) {
-	base, _ := url.Parse("https://api.sprites.dev")
-	client := NewHTTPClient(base, "secret-token", slog.New(slog.DiscardHandler))
-
-	cases := map[string]bool{
-		"https://api.sprites.dev/v1/sprites/x/exec": true,
-		"wss://api.sprites.dev/v1/sprites/x/exec":   true, // the same endpoint
-		"http://api.sprites.dev/v1/sprites/x/exec":  false,
-		"https://api.sprites.dev.evil.net/v1":       false,
-		"https://evil.example.com/v1":               false,
-	}
-	for raw, want := range cases {
-		u, err := url.Parse(raw)
-		if err != nil {
-			t.Fatalf("parse %q: %v", raw, err)
-		}
-		header := http.Header{}
-		if got := client.authorize(header, u); got != want {
-			t.Errorf("authorize(%q) = %v, want %v", raw, got, want)
-		}
-		if want && header.Get("Authorization") != "Bearer secret-token" {
-			t.Errorf("authorize(%q) did not set the header", raw)
-		}
-		if !want && header.Get("Authorization") != "" {
-			t.Errorf("authorize(%q) leaked the token", raw)
-		}
-	}
-}
-
 func TestListSessionsParsesTheEnvelope(t *testing.T) {
 	f := newFakeSprite(t)
 	f.listBody = `{"count":2,"sessions":[
 		{"id":"180","command":"bash","workdir":"/home/sprite","created":"2026-08-28T19:58:36Z",
-		 "last_activity":"2026-08-28T20:01:00Z","tty":true,"is_active":true,"bytes_per_second":12.5},
+		 "last_activity":"2026-08-28T20:01:00Z","tty":true,"is_active":true},
 		{"id":"186","command":"sleep 900","workdir":"/","created":"2026-08-28T19:00:00Z",
-		 "last_activity":"2026-08-28T19:00:05Z","tty":false,"is_active":false,"bytes_per_second":0}]}`
+		 "last_activity":"2026-08-28T19:00:05Z","tty":false,"is_active":false}]}`
 	client := testClient(t, f)
 
 	sessions, err := client.ListSessions(context.Background(), "sprite")
@@ -418,7 +367,7 @@ func TestListSessionsParsesTheEnvelope(t *testing.T) {
 	if first.ID != "180" || first.Command != "bash" || first.Workdir != "/home/sprite" {
 		t.Fatalf("first session = %+v", first)
 	}
-	if !first.TTY || !first.Active || first.BytesPerSecond != 12.5 {
+	if !first.Active {
 		t.Fatalf("first session flags = %+v", first)
 	}
 	if first.Created.IsZero() || first.LastActivity.IsZero() {
@@ -443,14 +392,14 @@ func TestKillTreats200And410AsSuccess(t *testing.T) {
 		f := newFakeSprite(t)
 		f.killStatus = status
 		client := testClient(t, f)
-		if err := client.Kill(context.Background(), "sprite", "180", "TERM", 10*time.Second); err != nil {
+		if err := client.Kill(context.Background(), "sprite", "180"); err != nil {
 			t.Fatalf("Kill() with status %d error = %v", status, err)
 		}
 		if len(f.kills) != 1 {
 			t.Fatalf("expected one kill, got %d", len(f.kills))
 		}
 		kill := f.kills[0]
-		if kill.Sprite != "sprite" || kill.ID != "180" || kill.Signal != "TERM" || kill.Timeout != "10s" {
+		if kill.Sprite != "sprite" || kill.ID != "180" || kill.Signal != killSignal || kill.Timeout != killTimeout.String() {
 			t.Fatalf("kill = %+v", kill)
 		}
 		if kill.Auth != "Bearer test-token" {
@@ -463,7 +412,7 @@ func TestKillReportsOtherStatuses(t *testing.T) {
 	f := newFakeSprite(t)
 	f.killStatus = http.StatusInternalServerError
 	client := testClient(t, f)
-	if err := client.Kill(context.Background(), "sprite", "180", "TERM", 0); err == nil {
+	if err := client.Kill(context.Background(), "sprite", "180"); err == nil {
 		t.Fatal("expected an error for a 500")
 	}
 }
@@ -498,7 +447,7 @@ func TestFakeClientListsAndKills(t *testing.T) {
 	if err != nil || len(sessions) != 2 {
 		t.Fatalf("ListSessions() = %d sessions, err = %v", len(sessions), err)
 	}
-	if err := fake.Kill(context.Background(), "sandbox", sessions[0].ID, "TERM", time.Second); err != nil {
+	if err := fake.Kill(context.Background(), "sandbox", sessions[0].ID); err != nil {
 		t.Fatalf("Kill() error = %v", err)
 	}
 	remaining, _ := fake.ListSessions(context.Background(), "sandbox")

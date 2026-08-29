@@ -131,25 +131,3 @@ func TestConsoleConfigRejectsBadValues(t *testing.T) {
 		})
 	}
 }
-
-func TestIsSpritesAPI(t *testing.T) {
-	cfg := &Config{SpritesAPIURL: mustParse(t, "https://api.sprites.dev")}
-	cases := map[string]bool{
-		"https://api.sprites.dev/v1/sprites/x/exec": true,
-		"https://API.SPRITES.DEV/v1":                true,
-		"http://api.sprites.dev/v1":                 false,
-		"https://api.sprites.dev.evil.net/v1":       false,
-		"https://evil.example.com/v1":               false,
-	}
-	for raw, want := range cases {
-		if got := cfg.IsSpritesAPI(mustParse(t, raw)); got != want {
-			t.Errorf("IsSpritesAPI(%q) = %v, want %v", raw, got, want)
-		}
-	}
-	if cfg.IsSpritesAPI(nil) {
-		t.Error("IsSpritesAPI(nil) must be false")
-	}
-	if (&Config{}).IsSpritesAPI(mustParse(t, "https://api.sprites.dev")) {
-		t.Error("an unconfigured API must never match")
-	}
-}

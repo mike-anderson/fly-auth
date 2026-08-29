@@ -18,8 +18,7 @@ func testFS() fstest.MapFS {
 		"templates/partials/nav.html": &fstest.MapFile{Data: []byte(
 			`{{define "nav"}}<ul>{{range .Nav}}<li class="{{if .Active}}menu-active{{end}}">{{.Label}}</li>{{end}}</ul>{{end}}`)},
 		"templates/pages/demo.html": &fstest.MapFile{Data: []byte(
-			`{{define "content"}}<div id="demo">{{template "rows" .}}</div>{{end}}` +
-				`{{define "rows"}}<table id="rows">{{join .ScriptSrc ","}}</table>{{end}}`)},
+			`{{define "content"}}<div id="demo">{{join .ScriptSrc ","}}</div>{{end}}`)},
 		"templates/auth.html": &fstest.MapFile{Data: []byte(`<h1>{{.Title}}</h1>`)},
 	}
 }
@@ -33,8 +32,6 @@ func loadTest(t *testing.T) *Views {
 	return views
 }
 
-// TestLoadEmbeddedAssets is the guard against a broken real template: it
-// parses everything shipped in the binary.
 func TestLoadEmbeddedAssets(t *testing.T) {
 	views, err := Load(Assets)
 	if err != nil {
@@ -51,8 +48,8 @@ func TestLoadEmbeddedAssets(t *testing.T) {
 	if views.Auth() == nil {
 		t.Fatal("auth template missing")
 	}
-	if _, err := Static.Open("account.js"); err != nil {
-		t.Fatalf("static tree missing account.js: %v", err)
+	if _, err := Static.Open("app.js"); err != nil {
+		t.Fatalf("static tree missing app.js: %v", err)
 	}
 }
 
@@ -114,15 +111,14 @@ func TestRenderSetsHeadersBeforeStatus(t *testing.T) {
 			t.Fatalf("CSP %q missing %q", csp, want)
 		}
 	}
-	if strings.Contains(csp, "unsafe-eval") || strings.Contains(csp, "unsafe-inline") {
-		t.Fatalf("CSP must not relax script execution: %q", csp)
+	if strings.Contains(csp, "unsafe-eval") || strings.Contains(csp, "unsafe-inline") || !strings.Contains(csp, "'nonce-") {
+		t.Fatalf("CSP must allow inline scripts only by nonce: %q", csp)
 	}
 	if body := rec.Body.String(); !strings.Contains(body, `id="content"`) || !strings.Contains(body, `id="demo"`) {
 		t.Fatalf("unexpected body %q", body)
 	}
 }
 
-// A template error must leave the response untouched so no half page is sent.
 func TestRenderUnknownPageWritesNothing(t *testing.T) {
 	views := loadTest(t)
 	rec := httptest.NewRecorder()
@@ -135,19 +131,30 @@ func TestRenderUnknownPageWritesNothing(t *testing.T) {
 	}
 }
 
-func TestFragmentRendersOnlyTheNamedTemplate(t *testing.T) {
-	views := loadTest(t)
+func TestDictBuildsAMapForPartials(t *testing.T) {
+	fsys := testFS()
+	fsys["templates/pages/demo.html"] = &fstest.MapFile{Data: []byte(
+		`{{define "content"}}<div id="demo">{{template "pair" (dict "k" "v" "n" 2)}}</div>{{end}}` +
+			`{{define "pair"}}{{.k}}{{.n}}{{end}}`)}
+	views, err := Load(fsys)
+	if err != nil {
+		t.Fatalf("Load() error = %v", err)
+	}
 	rec := httptest.NewRecorder()
-	req := httptest.NewRequest("POST", "/demo", nil)
-	if err := views.Fragment(rec, req, "demo", "rows", http.StatusOK, &Page{}); err != nil {
-		t.Fatalf("Fragment() error = %v", err)
+	if err := views.Render(rec, httptest.NewRequest("GET", "/demo", nil), "demo", http.StatusOK, &Page{}); err != nil {
+		t.Fatalf("Render() error = %v", err)
 	}
-	body := rec.Body.String()
-	if !strings.Contains(body, `id="rows"`) {
-		t.Fatalf("fragment missing rows: %q", body)
+	if !strings.Contains(rec.Body.String(), "v2") {
+		t.Fatalf("dict did not reach the partial: %q", rec.Body.String())
 	}
-	if strings.Contains(body, "<html") {
-		t.Fatalf("fragment must not be a full document: %q", body)
+
+	fsys["templates/pages/demo.html"] = &fstest.MapFile{Data: []byte(
+		`{{define "content"}}{{template "pair" (dict "k")}}{{end}}{{define "pair"}}{{.k}}{{end}}`)}
+	if views, err = Load(fsys); err != nil {
+		t.Fatalf("Load() error = %v", err)
+	}
+	if err := views.Render(httptest.NewRecorder(), httptest.NewRequest("GET", "/demo", nil), "demo", http.StatusOK, &Page{}); err == nil {
+		t.Fatal("expected an error for an odd argument count")
 	}
 }
 
@@ -165,17 +172,6 @@ func TestPageInitial(t *testing.T) {
 		if got := (&Page{Email: email}).Initial(); got != want {
 			t.Errorf("Initial(%q) = %q, want %q", email, got, want)
 		}
-	}
-}
-
-func TestIsHTMX(t *testing.T) {
-	req := httptest.NewRequest("GET", "/", nil)
-	if IsHTMX(req) {
-		t.Fatal("plain request reported as htmx")
-	}
-	req.Header.Set("HX-Request", "true")
-	if !IsHTMX(req) {
-		t.Fatal("htmx request not detected")
 	}
 }
 

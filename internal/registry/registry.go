@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/url"
 	"regexp"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -17,7 +18,7 @@ type App struct {
 	UpstreamURL   string
 	AllowedEmails []string
 	// ConsoleEmails is the subset of AllowedEmails that may open a browser
-	// TTY on the sprite. Admins bypass it entirely.
+	// TTY on the sprite. Admins bypass it.
 	ConsoleEmails []string
 	CreatedAt     time.Time
 	UpdatedAt     time.Time
@@ -110,8 +111,7 @@ func (a *App) AllowsConsole(email string) bool {
 }
 
 // ValidateConsoleEmails enforces that console access is a subset of app
-// access: a terminal on the sprite is strictly more than a browser session,
-// so it can never be granted to someone who cannot even reach the app.
+// access: a terminal is strictly more than a browser session.
 func ValidateConsoleEmails(console, allowed []string) error {
 	granted := map[string]struct{}{}
 	for _, email := range allowed {
@@ -198,4 +198,61 @@ func (s *CachedStore) Invalidate(name string) {
 	s.mu.Lock()
 	delete(s.cache, name)
 	s.mu.Unlock()
+}
+
+// MemStore is an in-memory Store for the preview server and tests.
+type MemStore struct {
+	mu   sync.RWMutex
+	apps map[string]*App
+}
+
+var _ Store = (*MemStore)(nil)
+
+func NewMemStore() *MemStore { return &MemStore{apps: map[string]*App{}} }
+
+func (m *MemStore) Get(_ context.Context, name string) (*App, error) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	entry, ok := m.apps[name]
+	if !ok {
+		return nil, ErrNotFound
+	}
+	return entry, nil
+}
+
+// List returns the apps sorted by name.
+func (m *MemStore) List(context.Context) ([]App, error) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	out := make([]App, 0, len(m.apps))
+	for _, entry := range m.apps {
+		out = append(out, *entry)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
+	return out, nil
+}
+
+func (m *MemStore) Upsert(_ context.Context, app *App) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	stored := *app
+	now := time.Now()
+	if stored.CreatedAt.IsZero() {
+		stored.CreatedAt = now
+	}
+	if stored.UpdatedAt.IsZero() {
+		stored.UpdatedAt = now
+	}
+	m.apps[stored.Name] = &stored
+	return nil
+}
+
+func (m *MemStore) Delete(_ context.Context, name string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if _, ok := m.apps[name]; !ok {
+		return ErrNotFound
+	}
+	delete(m.apps, name)
+	return nil
 }

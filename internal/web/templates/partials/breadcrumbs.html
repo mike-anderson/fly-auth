@@ -1,8 +1,4 @@
-{{/* Breadcrumb trail, rendered from Page.Crumbs. Each crumb carries the glyph
-     it has elsewhere in the app: the nav's icons, or the dashboard's lettered
-     tile for a specific app. Glyphs are tile-sized (28px) so a lettered tile
-     and a plain icon line up, which is why .icon is scaled up from its 20px
-     default here. */}}
+{{/* Icons are scaled to tile size (28px) so a lettered tile and a plain icon line up. */}}
 
 {{define "crumb-icon"}}{{if eq . "console"}}{{template "icon-console"}}{{else if eq . "edit"}}{{template "icon-edit"}}{{else if eq . "plus"}}{{template "icon-plus"}}{{else if eq . "key"}}{{template "icon-key"}}{{else if eq . "user"}}{{template "icon-user"}}{{else}}{{template "icon-apps"}}{{end}}{{end}}
 
@@ -18,9 +14,9 @@
     {{range .Crumbs}}
     <li>
       {{if .Href}}
-      <a class="inline-flex items-center gap-2 font-semibold text-muted hover:text-base-content" href="{{.Href}}"{{if .Title}} title="{{.Title}}"{{end}}>{{template "crumb-body" .}}</a>
+      <a class="inline-flex items-center gap-2 font-semibold text-muted hover:text-base-content" href="{{.Href}}">{{template "crumb-body" .}}</a>
       {{else}}
-      <span class="inline-flex items-center gap-2 font-semibold"{{if .Title}} title="{{.Title}}"{{end}}>{{template "crumb-body" .}}</span>
+      <span class="inline-flex items-center gap-2 font-semibold">{{template "crumb-body" .}}</span>
       {{end}}
     </li>
     {{end}}

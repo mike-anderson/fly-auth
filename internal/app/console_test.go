@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -13,21 +12,26 @@ import (
 	"testing"
 	"time"
 
-	"fly-auth/internal/auth"
+	"fly-auth/internal/apikey"
 	"fly-auth/internal/console"
 	"fly-auth/internal/registry"
 	"github.com/coder/websocket"
 )
 
-// fakeConsole is a console.Client that never opens a socket. It is enough for
-// every route except the websocket bridge, which is exercised against a real
-// client and a fake sprite below.
+// fakeConsole is a console.Client that never opens a socket; the websocket
+// bridge is exercised against a fake sprite below instead.
 type fakeConsole struct {
 	mu       sync.Mutex
 	sessions []console.Session
 	listErr  error
-	killErr  error
 	killed   []string
+}
+
+func seededConsole() *fakeConsole {
+	return &fakeConsole{sessions: []console.Session{
+		{ID: "180", Command: "bash", Workdir: "/etc/apt", Active: true, Created: time.Now()},
+		{ID: "186", Command: "top", Created: time.Now()},
+	}}
 }
 
 func (f *fakeConsole) ListSessions(context.Context, string) ([]console.Session, error) {
@@ -43,12 +47,9 @@ func (f *fakeConsole) Dial(context.Context, string, console.DialOptions) (*conso
 	return nil, errors.New("dial is not supported by fakeConsole")
 }
 
-func (f *fakeConsole) Kill(_ context.Context, _, id, _ string, _ time.Duration) error {
+func (f *fakeConsole) Kill(_ context.Context, _, id string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if f.killErr != nil {
-		return f.killErr
-	}
 	f.killed = append(f.killed, id)
 	kept := f.sessions[:0]
 	for _, session := range f.sessions {
@@ -60,40 +61,31 @@ func (f *fakeConsole) Kill(_ context.Context, _, id, _ string, _ time.Duration) 
 	return nil
 }
 
-func seededConsole() *fakeConsole {
-	return &fakeConsole{sessions: []console.Session{
-		{ID: "180", Command: "bash", TTY: true, Active: true, Created: time.Now()},
-		{ID: "186", Command: "top", TTY: true, Created: time.Now()},
-	}}
+func (f *fakeConsole) killedIDs() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]string(nil), f.killed...)
 }
 
-// registerConsoleApp registers an app whose console list is a subset of its
-// allowlist, mirroring the registry's own rule.
-func registerConsoleApp(t *testing.T, store *memStore, name string, allowed, consoleEmails []string) {
+// consoleStore holds one app whose console list is a subset of its allowlist.
+func consoleStore(t *testing.T) *registry.MemStore {
 	t.Helper()
+	store := registry.NewMemStore()
 	if err := store.Upsert(context.Background(), &registry.App{
-		Name:          name,
-		UpstreamURL:   "https://" + name + "-blgdk.sprites.app",
-		AllowedEmails: registry.NormalizeEmails(allowed),
-		ConsoleEmails: registry.NormalizeEmails(consoleEmails),
+		Name:          "igor",
+		UpstreamURL:   "https://igor-blgdk.sprites.app",
+		AllowedEmails: []string{"friend@example.com", "operator@example.com"},
+		ConsoleEmails: []string{"operator@example.com"},
 	}); err != nil {
 		t.Fatalf("register app: %v", err)
 	}
-}
-
-func consoleStore(t *testing.T) *memStore {
-	t.Helper()
-	store := newMemStore()
-	registerConsoleApp(t, store, "igor",
-		[]string{"friend@example.com", "operator@example.com"},
-		[]string{"operator@example.com"})
 	return store
 }
 
-func TestConsolePageAllowsAdmin(t *testing.T) {
+func TestConsolePageEmbedsTheSessionList(t *testing.T) {
 	cfg := baseConfig(t)
 	cfg.SpriteOrgID = "blgdk"
-	server := New(cfg, stubVerifier{}, consoleStore(t), newMemKeyStore(), seededConsole())
+	server := New(cfg, approveAll, consoleStore(t), apikey.NewMemStore(), seededConsole())
 
 	req := httptest.NewRequest("GET", "https://sprites.example.com/console/igor", nil)
 	req.AddCookie(sessionCookie(t, cfg, "allowed@example.com"))
@@ -104,31 +96,25 @@ func TestConsolePageAllowsAdmin(t *testing.T) {
 		t.Fatalf("expected 200 for an admin, got %d", rec.Code)
 	}
 	body := rec.Body.String()
-	for _, marker := range []string{`id="terminal"`, "igor", "180"} {
+	for _, marker := range []string{`id="console"`, `id="terminal"`, "data-sessions=", "data-csrf="} {
 		if !strings.Contains(body, marker) {
 			t.Fatalf("console page missing %q", marker)
 		}
 	}
-	// The sprite name is the upstream label with the org suffix stripped. It
-	// lives in the breadcrumb's tooltip now that the page's chrome is one
-	// breadcrumb line, so assert on the resolved name rather than its markup.
-	if !strings.Contains(body, "sprite: igor ") {
-		t.Fatalf("expected the resolved sprite name in the page: %s", body)
+	if !strings.Contains(body, "180") {
+		t.Fatalf("expected the embedded session list in the page: %s", body)
 	}
 }
 
-// The console renders to a canvas precisely so that it needs no CSP
-// concession: xterm's DOM renderer would want a stylesheet it generates at
-// runtime, and buying that with 'unsafe-inline' would weaken every style on
-// the page. This guards against the relaxation creeping back.
+// The console renders to a canvas so that it needs no CSP concession: xterm's
+// DOM renderer would want a runtime stylesheet, and 'unsafe-inline' would
+// weaken every style on the page.
 func TestConsolePageKeepsTheStrictCSP(t *testing.T) {
 	cfg := baseConfig(t)
-	cfg.SpriteOrgID = "blgdk"
-	server := New(cfg, stubVerifier{}, consoleStore(t), newMemKeyStore(), seededConsole())
-	cookie := sessionCookie(t, cfg, "allowed@example.com")
+	server := New(cfg, approveAll, consoleStore(t), apikey.NewMemStore(), seededConsole())
 
 	req := httptest.NewRequest("GET", "https://sprites.example.com/console/igor", nil)
-	req.AddCookie(cookie)
+	req.AddCookie(sessionCookie(t, cfg, "allowed@example.com"))
 	rec := httptest.NewRecorder()
 	server.ServeHTTP(rec, req)
 
@@ -141,87 +127,46 @@ func TestConsolePageKeepsTheStrictCSP(t *testing.T) {
 	}
 }
 
-func TestConsolePageAllowsConsoleUserAndRejectsPlainUser(t *testing.T) {
+// The page is reached by a person, so its rejections are pages and redirects.
+func TestConsolePageAccess(t *testing.T) {
 	cfg := baseConfig(t)
-	server := New(cfg, stubVerifier{}, consoleStore(t), newMemKeyStore(), seededConsole())
+	server := New(cfg, approveAll, consoleStore(t), apikey.NewMemStore(), seededConsole())
 
-	for email, want := range map[string]int{
-		"operator@example.com": http.StatusOK,
-		"friend@example.com":   http.StatusForbidden,
-	} {
-		req := httptest.NewRequest("GET", "https://sprites.example.com/console/igor", nil)
-		req.AddCookie(sessionCookie(t, cfg, email))
-		rec := httptest.NewRecorder()
-		server.ServeHTTP(rec, req)
-		if rec.Code != want {
-			t.Errorf("%s: got %d, want %d", email, rec.Code, want)
-		}
-		if want == http.StatusForbidden && !strings.Contains(rec.Body.String(), "Console access is required") {
-			t.Errorf("%s: expected the console-access message, got %q", email, rec.Body.String())
-		}
+	cases := []struct {
+		name  string
+		email string
+		path  string
+		want  int
+	}{
+		{"admin", "allowed@example.com", "/console/igor", http.StatusOK},
+		{"console user", "operator@example.com", "/console/igor", http.StatusOK},
+		{"app access only", "friend@example.com", "/console/igor", http.StatusForbidden},
+		{"anonymous", "", "/console/igor", http.StatusFound},
+		{"unknown app", "allowed@example.com", "/console/nope", http.StatusNotFound},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			req := httptest.NewRequest("GET", "https://sprites.example.com"+tc.path, nil)
+			if tc.email != "" {
+				req.AddCookie(sessionCookie(t, cfg, tc.email))
+			}
+			rec := httptest.NewRecorder()
+			server.ServeHTTP(rec, req)
+			if rec.Code != tc.want {
+				t.Fatalf("got %d, want %d (body %q)", rec.Code, tc.want, rec.Body.String())
+			}
+			if tc.want == http.StatusForbidden && !strings.Contains(rec.Body.String(), "Console access is required") {
+				t.Fatalf("expected the console-access message, got %q", rec.Body.String())
+			}
+		})
 	}
 }
 
-func TestConsolePageUnknownApp(t *testing.T) {
-	cfg := baseConfig(t)
-	server := New(cfg, stubVerifier{}, consoleStore(t), newMemKeyStore(), seededConsole())
-
-	req := httptest.NewRequest("GET", "https://sprites.example.com/console/nope", nil)
-	req.AddCookie(sessionCookie(t, cfg, "allowed@example.com"))
-	rec := httptest.NewRecorder()
-	server.ServeHTTP(rec, req)
-
-	if rec.Code != http.StatusNotFound {
-		t.Fatalf("expected 404, got %d", rec.Code)
-	}
-}
-
-func TestConsolePageRedirectsAnonymousUser(t *testing.T) {
-	cfg := baseConfig(t)
-	server := New(cfg, stubVerifier{}, consoleStore(t), newMemKeyStore(), seededConsole())
-
-	req := httptest.NewRequest("GET", "https://sprites.example.com/console/igor", nil)
-	rec := httptest.NewRecorder()
-	server.ServeHTTP(rec, req)
-
-	if rec.Code != http.StatusFound {
-		t.Fatalf("expected a redirect to login, got %d", rec.Code)
-	}
-}
-
-// A gateway built without a console client answers every console route.
-func TestConsoleDisabledWithoutAnAPIToken(t *testing.T) {
-	cfg := baseConfig(t)
-	server := New(cfg, stubVerifier{}, consoleStore(t), newMemKeyStore(), nil)
-
-	req := httptest.NewRequest("GET", "https://sprites.example.com/console/igor", nil)
-	req.AddCookie(sessionCookie(t, cfg, "allowed@example.com"))
-	rec := httptest.NewRecorder()
-	server.ServeHTTP(rec, req)
-
-	if rec.Code != http.StatusServiceUnavailable {
-		t.Fatalf("expected 503, got %d", rec.Code)
-	}
-	if !strings.Contains(rec.Body.String(), "not configured") {
-		t.Fatalf("expected an explanation, got %q", rec.Body.String())
-	}
-
-	ws := httptest.NewRequest("GET", "https://sprites.example.com/console/igor/ws", nil)
-	ws.AddCookie(sessionCookie(t, cfg, "allowed@example.com"))
-	ws.Header.Set("Origin", "https://sprites.example.com")
-	rec = httptest.NewRecorder()
-	server.ServeHTTP(rec, ws)
-	if rec.Code != http.StatusServiceUnavailable {
-		t.Fatalf("ws: expected 503, got %d", rec.Code)
-	}
-}
-
-// A cold sprite can fail the list call; the page must still render.
 func TestConsolePageSurvivesAListFailure(t *testing.T) {
 	cfg := baseConfig(t)
 	client := seededConsole()
 	client.listErr = errors.New("sprite is cold")
-	server := New(cfg, stubVerifier{}, consoleStore(t), newMemKeyStore(), client)
+	server := New(cfg, approveAll, consoleStore(t), apikey.NewMemStore(), client)
 
 	req := httptest.NewRequest("GET", "https://sprites.example.com/console/igor", nil)
 	req.AddCookie(sessionCookie(t, cfg, "allowed@example.com"))
@@ -231,14 +176,18 @@ func TestConsolePageSurvivesAListFailure(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("expected 200 with an inline error, got %d", rec.Code)
 	}
-	if !strings.Contains(rec.Body.String(), "Unable to list sessions") {
-		t.Fatalf("expected the list error on the page, got %q", rec.Body.String())
+	body := rec.Body.String()
+	if !strings.Contains(body, "Unable to list sessions") {
+		t.Fatalf("expected the list error on the page, got %q", body)
+	}
+	if !strings.Contains(body, `data-sessions="[]"`) {
+		t.Fatalf("expected an empty session array, got %q", body)
 	}
 }
 
 func TestConsoleWebsocketRejectionsHappenBeforeTheUpgrade(t *testing.T) {
 	cfg := baseConfig(t)
-	server := New(cfg, stubVerifier{}, consoleStore(t), newMemKeyStore(), seededConsole())
+	server := New(cfg, approveAll, consoleStore(t), apikey.NewMemStore(), seededConsole())
 
 	cases := []struct {
 		name   string
@@ -247,8 +196,8 @@ func TestConsoleWebsocketRejectionsHappenBeforeTheUpgrade(t *testing.T) {
 		path   string
 		want   int
 	}{
-		// A websocket request is opened by JavaScript: unauthenticated must
-		// be a status, never a redirect to a login page.
+		// Opened by JavaScript, so unauthenticated is a status, never a
+		// redirect to a login page.
 		{"no session", "", "https://sprites.example.com", "/console/igor/ws", http.StatusUnauthorized},
 		{"missing origin", "allowed@example.com", "", "/console/igor/ws", http.StatusForbidden},
 		{"foreign origin", "allowed@example.com", "https://evil.example.com", "/console/igor/ws", http.StatusForbidden},
@@ -274,14 +223,11 @@ func TestConsoleWebsocketRejectionsHappenBeforeTheUpgrade(t *testing.T) {
 	}
 }
 
-// The base host never reads X-API-Key, so a machine credential buys nothing
-// on a console route.
 func TestConsoleIgnoresAPIKeyAuthentication(t *testing.T) {
 	cfg := baseConfig(t)
-	store := consoleStore(t)
-	keys := newMemKeyStore()
-	plaintext := issueKey(t, keys, "igor", "operator@example.com")
-	server := New(cfg, stubVerifier{}, store, keys, seededConsole())
+	keys := apikey.NewMemStore()
+	_, plaintext := issueKey(t, keys, "igor", "operator@example.com")
+	server := New(cfg, approveAll, consoleStore(t), keys, seededConsole())
 
 	req := httptest.NewRequest("GET", "https://sprites.example.com/console/igor", nil)
 	req.Header.Set(headerAPIKey, plaintext)
@@ -301,88 +247,58 @@ func TestConsoleIgnoresAPIKeyAuthentication(t *testing.T) {
 	}
 }
 
+// The kill route answers JSON only: fetch follows redirects, so a 302 to the
+// login page would read as a successful kill.
 func TestConsoleKillRequiresCSRFAndPermission(t *testing.T) {
 	cfg := baseConfig(t)
 	client := seededConsole()
-	server := New(cfg, stubVerifier{}, consoleStore(t), newMemKeyStore(), client)
-	a := &App{cfg: cfg}
+	server := New(cfg, approveAll, consoleStore(t), apikey.NewMemStore(), client)
 
-	post := func(email string, withCSRF bool, asJSON bool) *httptest.ResponseRecorder {
-		cookie := sessionCookie(t, cfg, email)
-		form := url.Values{}
-		if withCSRF {
-			form.Set("csrf", a.csrfToken(cookie.Value))
+	post := func(email string, csrf string) *httptest.ResponseRecorder {
+		form := url.Values{"csrf": {csrf}}
+		var cookie *http.Cookie
+		if email != "" {
+			cookie = sessionCookie(t, cfg, email)
+			if csrf == "" {
+				form.Set("csrf", csrfToken(cfg, cookie))
+			}
 		}
-		req := httptest.NewRequest("POST", "https://sprites.example.com/console/igor/sessions/180/kill", strings.NewReader(form.Encode()))
-		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-		if asJSON {
-			req.Header.Set("Accept", "application/json")
-		}
-		req.AddCookie(cookie)
-		rec := httptest.NewRecorder()
-		server.ServeHTTP(rec, req)
-		return rec
+		return postForm(t, server, cfg, cookie, "/console/igor/sessions/180/kill", form)
 	}
 
-	if rec := post("allowed@example.com", false, false); rec.Code != http.StatusForbidden {
-		t.Fatalf("without CSRF: got %d, want 403", rec.Code)
+	if rec := post("allowed@example.com", "bogus"); rec.Code != http.StatusForbidden {
+		t.Fatalf("bad CSRF: got %d, want 403", rec.Code)
 	}
-	if rec := post("friend@example.com", true, false); rec.Code != http.StatusForbidden {
+	if rec := post("friend@example.com", ""); rec.Code != http.StatusForbidden {
 		t.Fatalf("without console access: got %d, want 403", rec.Code)
 	}
-	if len(client.killed) != 0 {
-		t.Fatalf("a rejected request killed a session: %v", client.killed)
+	if rec := post("", "whatever"); rec.Code != http.StatusUnauthorized {
+		t.Fatalf("signed out: got %d, want 401", rec.Code)
+	}
+	if killed := client.killedIDs(); len(killed) != 0 {
+		t.Fatalf("a rejected request killed a session: %v", killed)
 	}
 
-	// The tab strip asks for JSON and redraws from the refreshed list.
-	rec := post("operator@example.com", true, true)
+	rec := post("operator@example.com", "")
 	if rec.Code != http.StatusOK {
-		t.Fatalf("json kill: got %d, want 200 (body %q)", rec.Code, rec.Body.String())
+		t.Fatalf("kill: got %d, want 200 (body %q)", rec.Code, rec.Body.String())
 	}
-	sessions := decodeSessionsEnvelope(t, rec)
-	for _, s := range sessions {
-		if s.ID == "180" {
-			t.Fatalf("killed session still listed: %+v", sessions)
-		}
-	}
-	if len(sessions) != 1 || sessions[0].ID != "186" {
-		t.Fatalf("refreshed list = %+v", sessions)
-	}
-	if len(client.killed) != 1 || client.killed[0] != "180" {
-		t.Fatalf("killed = %v", client.killed)
-	}
-}
-
-// wireSession mirrors the JSON the console endpoints emit.
-type wireSession struct {
-	ID           string `json:"id"`
-	Command      string `json:"command"`
-	Workdir      string `json:"workdir"`
-	Active       bool   `json:"active"`
-	Created      string `json:"created"`
-	LastActivity string `json:"lastActivity"`
-}
-
-func decodeSessionsEnvelope(t *testing.T, rec *httptest.ResponseRecorder) []wireSession {
-	t.Helper()
-	var payload struct {
-		Sessions []wireSession `json:"sessions"`
-	}
+	var payload map[string]any
 	if err := json.Unmarshal(rec.Body.Bytes(), &payload); err != nil {
 		t.Fatalf("decode %q: %v", rec.Body.String(), err)
 	}
-	if payload.Sessions == nil {
-		t.Fatalf("sessions must always be an array: %q", rec.Body.String())
+	if killed, _ := payload["killed"].(bool); !killed {
+		t.Fatalf(`expected {"killed":true}, got %s`, rec.Body.String())
 	}
-	return payload.Sessions
+	if got := client.killedIDs(); len(got) != 1 || got[0] != "180" {
+		t.Fatalf("killed = %v", got)
+	}
 }
 
 func TestConsoleSessionsEndpoint(t *testing.T) {
 	cfg := baseConfig(t)
-	cfg.SpriteOrgID = "blgdk"
 	client := seededConsole()
-	client.sessions[0].Workdir = "/etc/apt"
-	server := New(cfg, stubVerifier{}, consoleStore(t), newMemKeyStore(), client)
+	server := New(cfg, approveAll, consoleStore(t), apikey.NewMemStore(), client)
 
 	get := func(email, path string) *httptest.ResponseRecorder {
 		req := httptest.NewRequest("GET", "https://sprites.example.com"+path, nil)
@@ -398,54 +314,45 @@ func TestConsoleSessionsEndpoint(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("admin: got %d, want 200", rec.Code)
 	}
-	sessions := decodeSessionsEnvelope(t, rec)
-	if len(sessions) != 2 {
-		t.Fatalf("sessions = %+v", sessions)
+	var payload struct {
+		Sessions []console.Session `json:"sessions"`
 	}
-	if sessions[0].ID != "180" || sessions[0].Workdir != "/etc/apt" || !sessions[0].Active {
-		t.Fatalf("first session = %+v", sessions[0])
+	if err := json.Unmarshal(rec.Body.Bytes(), &payload); err != nil {
+		t.Fatalf("decode %q: %v", rec.Body.String(), err)
 	}
-	if _, err := time.Parse(time.RFC3339, sessions[0].Created); err != nil {
-		t.Fatalf("created is not RFC3339 (%q): %v", sessions[0].Created, err)
+	if payload.Sessions == nil {
+		t.Fatalf("sessions must always be an array: %q", rec.Body.String())
 	}
-
-	// A permitted-but-not-console user, and an anonymous one, get statuses:
-	// this endpoint is opened by JavaScript, so a login redirect is useless.
-	if rec := get("friend@example.com", "/console/igor/sessions"); rec.Code != http.StatusForbidden {
-		t.Fatalf("plain user: got %d, want 403", rec.Code)
+	if len(payload.Sessions) != 2 {
+		t.Fatalf("sessions = %+v", payload.Sessions)
 	}
-	if rec := get("", "/console/igor/sessions"); rec.Code != http.StatusUnauthorized {
-		t.Fatalf("anonymous: got %d, want 401", rec.Code)
+	first := payload.Sessions[0]
+	if first.ID != "180" || first.Workdir != "/etc/apt" || !first.Active {
+		t.Fatalf("first session = %+v", first)
 	}
-	if rec := get("allowed@example.com", "/console/nope/sessions"); rec.Code != http.StatusNotFound {
-		t.Fatalf("unknown app: got %d, want 404", rec.Code)
-	}
-}
-
-func TestConsoleSessionsEndpointFailureStates(t *testing.T) {
-	cfg := baseConfig(t)
-
-	// No Sprites API token at all.
-	disabled := New(cfg, stubVerifier{}, consoleStore(t), newMemKeyStore(), nil)
-	req := httptest.NewRequest("GET", "https://sprites.example.com/console/igor/sessions", nil)
-	req.AddCookie(sessionCookie(t, cfg, "allowed@example.com"))
-	rec := httptest.NewRecorder()
-	disabled.ServeHTTP(rec, req)
-	if rec.Code != http.StatusServiceUnavailable {
-		t.Fatalf("disabled: got %d, want 503", rec.Code)
-	}
-	if !strings.Contains(rec.Body.String(), "console is not configured") {
-		t.Fatalf("disabled body = %q", rec.Body.String())
+	// The API's own field names reach the browser unchanged.
+	if !strings.Contains(rec.Body.String(), `"is_active":true`) || !strings.Contains(rec.Body.String(), `"last_activity"`) {
+		t.Fatalf("unexpected wire shape: %s", rec.Body.String())
 	}
 
-	// A cold sprite can fail the list call.
-	client := seededConsole()
+	// Opened by JavaScript, so every rejection is a status.
+	for _, tc := range []struct {
+		name  string
+		email string
+		path  string
+		want  int
+	}{
+		{"app access only", "friend@example.com", "/console/igor/sessions", http.StatusForbidden},
+		{"anonymous", "", "/console/igor/sessions", http.StatusUnauthorized},
+		{"unknown app", "allowed@example.com", "/console/nope/sessions", http.StatusNotFound},
+	} {
+		if rec := get(tc.email, tc.path); rec.Code != tc.want {
+			t.Fatalf("%s: got %d, want %d", tc.name, rec.Code, tc.want)
+		}
+	}
+
 	client.listErr = errors.New("sprite is cold")
-	server := New(cfg, stubVerifier{}, consoleStore(t), newMemKeyStore(), client)
-	req = httptest.NewRequest("GET", "https://sprites.example.com/console/igor/sessions", nil)
-	req.AddCookie(sessionCookie(t, cfg, "allowed@example.com"))
-	rec = httptest.NewRecorder()
-	server.ServeHTTP(rec, req)
+	rec = get("allowed@example.com", "/console/igor/sessions")
 	if rec.Code != http.StatusBadGateway {
 		t.Fatalf("list failure: got %d, want 502", rec.Code)
 	}
@@ -454,136 +361,10 @@ func TestConsoleSessionsEndpointFailureStates(t *testing.T) {
 	}
 }
 
-// The page embeds the same array so the tab strip paints before its first
-// fetch. It must always be parseable JSON, and an empty list must be [].
-func TestConsoleViewCarriesSessionsJSON(t *testing.T) {
-	cfg := baseConfig(t)
-	cfg.SpriteOrgID = "blgdk"
-	a := &App{cfg: cfg}
-	entry := &registry.App{Name: "igor", UpstreamURL: "https://igor-blgdk.sprites.app"}
-	req := httptest.NewRequest("GET", "https://sprites.example.com/console/igor", nil)
-
-	view := a.consoleViewFor(req, &auth.Session{Email: "operator@example.com"}, entry)
-	if view.SessionsPath != "/console/igor/sessions" {
-		t.Fatalf("SessionsPath = %q", view.SessionsPath)
-	}
-	if view.SessionsJSON != "[]" {
-		t.Fatalf("with no sessions SessionsJSON = %q, want []", view.SessionsJSON)
-	}
-
-	view.SessionsJSON = encodeSessions([]console.Session{
-		{ID: "263", Command: "/usr/bin/bash", Workdir: "/etc/apt", Active: true, Created: time.Now(), LastActivity: time.Now()},
-	})
-	var decoded []wireSession
-	if err := json.Unmarshal([]byte(view.SessionsJSON), &decoded); err != nil {
-		t.Fatalf("SessionsJSON is not valid JSON (%q): %v", view.SessionsJSON, err)
-	}
-	if len(decoded) != 1 || decoded[0].ID != "263" || decoded[0].Workdir != "/etc/apt" || !decoded[0].Active {
-		t.Fatalf("decoded = %+v", decoded)
-	}
-	if encodeSessions(nil) != "[]" {
-		t.Fatalf("nil sessions = %q, want []", encodeSessions(nil))
-	}
-}
-
-func TestConsoleKillRedirectsWithoutJSON(t *testing.T) {
-	cfg := baseConfig(t)
-	client := seededConsole()
-	server := New(cfg, stubVerifier{}, consoleStore(t), newMemKeyStore(), client)
-
-	cookie := sessionCookie(t, cfg, "allowed@example.com")
-	a := &App{cfg: cfg}
-	form := url.Values{"csrf": {a.csrfToken(cookie.Value)}}
-	req := httptest.NewRequest("POST", "https://sprites.example.com/console/igor/sessions/186/kill", strings.NewReader(form.Encode()))
-	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	req.AddCookie(cookie)
-	rec := httptest.NewRecorder()
-	server.ServeHTTP(rec, req)
-
-	if rec.Code != http.StatusFound {
-		t.Fatalf("got %d, want 302", rec.Code)
-	}
-	if got := rec.Header().Get("Location"); got != "/console/igor?ok=killed" {
-		t.Fatalf("Location = %q", got)
-	}
-	if _, ok := flashCodes["killed"]; !ok {
-		t.Fatal(`the "killed" flash code is not registered`)
-	}
-}
-
-// fetch follows redirects, so answering an expired session with a 302 to the
-// login page would hand the tab strip a 200 full of HTML — which it would read
-// as a successful kill, dropping a tab whose session is still running.
-func TestConsoleKillAnsweringJSONNeverRedirects(t *testing.T) {
-	cfg := baseConfig(t)
-	client := seededConsole()
-	server := New(cfg, stubVerifier{}, consoleStore(t), newMemKeyStore(), client)
-
-	req := httptest.NewRequest("POST", "https://sprites.example.com/console/igor/sessions/186/kill", strings.NewReader("csrf=whatever"))
-	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	req.Header.Set("Accept", "application/json")
-	// No session cookie: the caller is signed out.
-	rec := httptest.NewRecorder()
-	server.ServeHTTP(rec, req)
-
-	if rec.Code != http.StatusUnauthorized {
-		t.Fatalf("got %d, want 401 — a JSON caller must not be redirected", rec.Code)
-	}
-	client.mu.Lock()
-	defer client.mu.Unlock()
-	if len(client.killed) != 0 {
-		t.Fatalf("nothing should have been killed, got %v", client.killed)
-	}
-}
-
-// A cold sprite can fail the list call that follows a successful kill. The
-// response must not carry an empty "sessions" array: that would claim the
-// sprite has no sessions left and empty the tab strip.
-func TestConsoleKillReportsAnUnreloadableListWithoutClaimingZeroSessions(t *testing.T) {
-	cfg := baseConfig(t)
-	client := seededConsole()
-	server := New(cfg, stubVerifier{}, consoleStore(t), newMemKeyStore(), client)
-
-	cookie := sessionCookie(t, cfg, "allowed@example.com")
-	a := &App{cfg: cfg}
-	form := url.Values{"csrf": {a.csrfToken(cookie.Value)}}
-	req := httptest.NewRequest("POST", "https://sprites.example.com/console/igor/sessions/186/kill", strings.NewReader(form.Encode()))
-	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	req.Header.Set("Accept", "application/json")
-	req.AddCookie(cookie)
-	// The kill lands, then the sprite goes cold before the list.
-	client.listErr = errors.New("sprite is cold")
-	rec := httptest.NewRecorder()
-	server.ServeHTTP(rec, req)
-
-	if rec.Code != http.StatusOK {
-		t.Fatalf("got %d, want 200 — the kill itself succeeded", rec.Code)
-	}
-	var payload map[string]any
-	if err := json.Unmarshal(rec.Body.Bytes(), &payload); err != nil {
-		t.Fatalf("decode kill response: %v", err)
-	}
-	if _, ok := payload["sessions"]; ok {
-		t.Fatalf(`response must omit "sessions" when the list failed, got %s`, rec.Body.String())
-	}
-	if killed, _ := payload["killed"].(bool); !killed {
-		t.Fatalf(`expected "killed":true, got %s`, rec.Body.String())
-	}
-	// The kill really happened even though the list could not be reloaded.
-	client.mu.Lock()
-	defer client.mu.Unlock()
-	if len(client.killed) != 1 || client.killed[0] != "186" {
-		t.Fatalf("expected session 186 to be killed, got %v", client.killed)
-	}
-}
-
-// The end-to-end path: a browser socket through the mux, bridged to a sprite
-// that speaks the real exec protocol.
 func TestConsoleWebsocketBridgesToTheSprite(t *testing.T) {
 	sprite := newFakeSpriteServer(t)
 
 	cfg := baseConfig(t)
-	store := consoleStore(t)
 	var handler http.Handler
 	gateway := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		handler.ServeHTTP(w, r)
@@ -601,8 +382,8 @@ func TestConsoleWebsocketBridgesToTheSprite(t *testing.T) {
 	if err != nil {
 		t.Fatalf("parse sprite URL: %v", err)
 	}
-	handler = New(cfg, stubVerifier{}, store, newMemKeyStore(),
-		console.NewHTTPClient(spriteBase, "test-token", slog.New(slog.DiscardHandler)))
+	handler = New(cfg, approveAll, consoleStore(t), apikey.NewMemStore(),
+		console.NewHTTPClient(spriteBase, "test-token"))
 
 	cookie := sessionCookie(t, cfg, "operator@example.com")
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
@@ -647,8 +428,6 @@ func TestConsoleWebsocketBridgesToTheSprite(t *testing.T) {
 		t.Fatalf("echo = (%v, %q)", typ, echoed)
 	}
 
-	// The new session asked for a TTY of the requested size and ran the
-	// configured shell.
 	query := sprite.lastQuery()
 	if query.Get("tty") != "true" || query.Get("rows") != "40" || query.Get("cols") != "120" {
 		t.Fatalf("exec query = %v", query)
@@ -663,14 +442,14 @@ func TestConsoleWebsocketBridgesToTheSprite(t *testing.T) {
 // the websocket, announces the session, and echoes raw bytes back.
 type fakeSpriteServer struct {
 	*httptest.Server
-	mu     sync.Mutex
-	querie url.Values
+	mu    sync.Mutex
+	query url.Values
 }
 
 func (f *fakeSpriteServer) lastQuery() url.Values {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return f.querie
+	return f.query
 }
 
 func newFakeSpriteServer(t *testing.T) *fakeSpriteServer {
@@ -679,11 +458,11 @@ func newFakeSpriteServer(t *testing.T) *fakeSpriteServer {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /v1/sprites/{sprite}/exec", func(w http.ResponseWriter, r *http.Request) {
 		f.mu.Lock()
-		f.querie = r.URL.Query()
+		f.query = r.URL.Query()
 		f.mu.Unlock()
 		if !strings.EqualFold(r.Header.Get("Upgrade"), "websocket") {
 			w.Header().Set("Content-Type", "application/json")
-			_, _ = w.Write([]byte(`{"count":0,"sessions":[]}`))
+			_, _ = w.Write([]byte(`{"sessions":[]}`))
 			return
 		}
 		conn, err := websocket.Accept(w, r, &websocket.AcceptOptions{InsecureSkipVerify: true})
@@ -714,18 +493,17 @@ func newFakeSpriteServer(t *testing.T) *fakeSpriteServer {
 	return f
 }
 
-// A console route on an app subdomain must proxy, never serve the terminal.
 func TestConsoleRoutesAreBaseHostOnly(t *testing.T) {
 	cfg := baseConfig(t)
-	server := New(cfg, stubVerifier{}, consoleStore(t), newMemKeyStore(), seededConsole())
+	server := New(cfg, approveAll, consoleStore(t), apikey.NewMemStore(), seededConsole())
 
 	req := httptest.NewRequest("GET", "https://igor.sprites.example.com/console/igor", nil)
 	req.AddCookie(sessionCookie(t, cfg, "allowed@example.com"))
 	rec := httptest.NewRecorder()
 	server.ServeHTTP(rec, req)
 
-	// It reaches the proxy path, which fails on the unreachable upstream
-	// rather than rendering a console.
+	// The proxy path fails on the unreachable upstream rather than rendering
+	// a console.
 	if strings.Contains(rec.Body.String(), `id="terminal"`) {
 		t.Fatalf("a subdomain served the console page: %q", rec.Body.String())
 	}

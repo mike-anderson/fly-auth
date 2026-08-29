@@ -1,11 +1,12 @@
-// Package web owns every byte of HTML, CSS, and browser JavaScript the
-// gateway serves. Templates and static assets are embedded in the binary, so
-// the only build step remains Go compilation.
+// Package web renders the gateway's HTML pages and serves its embedded static
+// assets.
 package web
 
 import (
 	"bytes"
+	"crypto/rand"
 	"embed"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"html/template"
@@ -13,21 +14,17 @@ import (
 	"net/http"
 	"sort"
 	"strings"
-	"time"
 	"unicode"
 )
 
 //go:embed templates static
 var Assets embed.FS
 
-// Static is the embedded asset tree rooted at static/, ready for
-// http.FileServerFS.
+// Static is the embedded asset tree rooted at static/.
 var Static fs.FS = mustSub(Assets, "static")
 
-// NavItem is one entry in the sidebar menu. Active is computed per request.
-// Icon names the glyph and the tile hue the nav partials render: "apps"
-// (purple grid), "key" (pink) or "user" (teal). An unknown or empty Icon
-// falls back to "apps".
+// NavItem is one entry in the sidebar menu. Icon selects the glyph the nav
+// partials draw: "apps", "key" or "user", defaulting to "apps".
 type NavItem struct {
 	Label     string
 	Path      string
@@ -36,58 +33,51 @@ type NavItem struct {
 	Active    bool
 }
 
-// Crumb is one step in a page's breadcrumb trail, rendered by the
-// "breadcrumbs" partial. Exactly one glyph is drawn per crumb: Tile, when
-// set, draws the dashboard's lettered app tile (pass the app's initial);
-// otherwise Icon names the glyph the way NavItem.Icon does ("apps",
-// "console", "key", "user"). An empty Href makes the crumb plain text, which
-// is what the last (current) crumb wants.
+// Crumb is one step in a page's breadcrumb trail. Tile, when set, draws a
+// lettered app tile instead of Icon's glyph ("apps", "console", "key",
+// "user"), and an empty Href renders the crumb as plain text.
 type Crumb struct {
 	Label string
 	Href  string
 	Icon  string
 	Tile  string
-	// Title is the crumb's tooltip, for detail that would otherwise need its
-	// own line on the page.
-	Title string
 }
 
-// Flash is a one-shot banner rendered above the page content. Kind is one of
-// "success", "error", "info", "warning".
+// Flash is a one-shot banner. Kind is one of "success", "error", "info",
+// "warning".
 type Flash struct {
 	Kind string
 	Text string
 }
 
-// Page carries everything the layout needs. Every view embeds it.
+// Page carries everything the layout needs; every view embeds it.
 type Page struct {
 	Title   string
-	Current string // nav key for the current request, e.g. "/dashboard"
+	Current string
 	Email   string
 	IsAdmin bool
 	CSRF    string
 	Flash   *Flash
-	Nav     []NavItem // computed by Render from Views.Nav
-	// Crumbs draws the breadcrumb trail above the page content. Pages that
-	// leave it empty render no trail.
-	Crumbs []Crumb
+	Nav     []NavItem // filled in by Render from Views.Nav
+	Crumbs  []Crumb
 
 	// ScriptSrc and ConnectSrc add page-specific origins to the CSP.
 	ScriptSrc  []string
 	ConnectSrc []string
+	// Nonce is set per response; an inline <script nonce="{{.Nonce}}"> is the
+	// only inline script the CSP allows.
+	Nonce string
 }
 
-// View is anything the renderer can execute: embedding Page satisfies it.
+// View is anything the renderer can execute; embedding Page satisfies it.
 type View interface {
 	base() *Page
 }
 
 func (p *Page) base() *Page { return p }
 
-// Initial is the single uppercase letter shown in the top bar's avatar. It is
-// the first letter or digit of the signed-in email; anything else (an empty
-// address, a leading quote or symbol) falls back to "?" so the circle is never
-// blank.
+// Initial is the uppercase first letter or digit of the signed-in email, or
+// "?" when it has none.
 func (p *Page) Initial() string {
 	for _, r := range p.Email {
 		if unicode.IsLetter(r) || unicode.IsDigit(r) {
@@ -97,7 +87,7 @@ func (p *Page) Initial() string {
 	return "?"
 }
 
-// finish filters the nav for the caller and marks the active entry. Only the
+// finish filters the nav for the caller and marks the active entry. The
 // longest matching path wins, so /account/keys does not also light up
 // /account.
 func (p *Page) finish(items []NavItem) {
@@ -119,24 +109,40 @@ func (p *Page) finish(items []NavItem) {
 	p.Nav = nav
 }
 
-// csp builds the page's Content-Security-Policy. There are no inline scripts
-// and no 'unsafe-eval': Alpine's CSP build and the theme bootstrap are both
-// external files.
-func (p *Page) csp() string {
-	script := append([]string{"'self'", "https://cdn.jsdelivr.net"}, p.ScriptSrc...)
-	connect := append([]string{"'self'"}, p.ConnectSrc...)
+// CSP builds a Content-Security-Policy from complete script and connect
+// origin lists ("'self'" included).
+func CSP(scriptSrc, connectSrc []string) string {
 	return strings.Join([]string{
 		"default-src 'self'",
-		"script-src " + strings.Join(script, " "),
+		"script-src " + strings.Join(scriptSrc, " "),
 		"style-src 'self' https://fonts.googleapis.com",
 		"img-src 'self' data:",
 		"font-src 'self' https://fonts.gstatic.com",
-		"connect-src " + strings.Join(connect, " "),
+		"connect-src " + strings.Join(connectSrc, " "),
 		"frame-ancestors 'none'",
 		"base-uri 'self'",
 		"form-action 'self'",
 	}, "; ")
 }
+
+func (p *Page) csp() string {
+	return CSP(
+		append(append([]string{"'self'", "https://cdn.jsdelivr.net"}, p.ScriptSrc...), NonceSource(p.Nonce)),
+		append([]string{"'self'"}, p.ConnectSrc...),
+	)
+}
+
+// Nonce returns a fresh CSP nonce for one response.
+func Nonce() string {
+	var b [16]byte
+	if _, err := rand.Read(b[:]); err != nil {
+		panic(err)
+	}
+	return base64.StdEncoding.EncodeToString(b[:])
+}
+
+// NonceSource formats a nonce as a CSP script-src entry.
+func NonceSource(nonce string) string { return "'nonce-" + nonce + "'" }
 
 // Views holds one parsed template set per page, plus the standalone auth page.
 type Views struct {
@@ -149,25 +155,29 @@ type Views struct {
 
 var funcs = template.FuncMap{
 	"join": strings.Join,
-	// mod cycles per-row values (tile hues) without building class names from
-	// parts, which the tree-shaken CSS forbids.
+	// mod cycles per-row tile hues; the tree-shaken CSS forbids building class
+	// names from parts.
 	"mod": func(a, b int) int {
 		if b == 0 {
 			return 0
 		}
 		return a % b
 	},
-	"fmtdate": func(t any) string {
-		switch v := t.(type) {
-		case time.Time:
-			return v.Format("2006-01-02")
-		case *time.Time:
-			if v == nil {
-				return ""
-			}
-			return v.Format("2006-01-02")
+	// dict builds a map from alternating key/value arguments, so a partial can
+	// take more than the single value a pipeline carries.
+	"dict": func(pairs ...any) (map[string]any, error) {
+		if len(pairs)%2 != 0 {
+			return nil, errors.New("dict requires an even number of arguments")
 		}
-		return ""
+		out := make(map[string]any, len(pairs)/2)
+		for i := 0; i < len(pairs); i += 2 {
+			key, ok := pairs[i].(string)
+			if !ok {
+				return nil, fmt.Errorf("dict key %d is not a string", i/2)
+			}
+			out[key] = pairs[i+1]
+		}
+		return out, nil
 	},
 }
 
@@ -237,33 +247,28 @@ func (v *Views) Names() []string {
 	return names
 }
 
-// Auth returns the standalone login/complete template, which has its own
-// layout and CSP and shares nothing with the admin pages.
+// Auth returns the standalone login template, which has its own layout and
+// shares nothing with the admin pages.
 func (v *Views) Auth() *template.Template { return v.auth }
 
-// Render writes a full page. The template is executed into a buffer first, so
-// a template error never leaves a half-written response and the headers are
-// always set before the status code.
+// Render writes a full page. It buffers the rendered template so a template
+// error never leaves a half-written response.
 func (v *Views) Render(w http.ResponseWriter, r *http.Request, page string, status int, data View) error {
-	return v.execute(w, r, page, "layout", status, data)
+	return v.execute(w, r, page, status, data)
 }
 
-// Fragment writes a single named template from a page's set, for htmx swaps.
-func (v *Views) Fragment(w http.ResponseWriter, r *http.Request, page, fragment string, status int, data View) error {
-	return v.execute(w, r, page, fragment, status, data)
-}
-
-func (v *Views) execute(w http.ResponseWriter, _ *http.Request, page, name string, status int, data View) error {
+func (v *Views) execute(w http.ResponseWriter, _ *http.Request, page string, status int, data View) error {
 	set, ok := v.pages[page]
 	if !ok {
 		return fmt.Errorf("unknown page %q", page)
 	}
 	p := data.base()
 	p.finish(v.Nav)
+	p.Nonce = Nonce()
 
 	var buf bytes.Buffer
-	if err := set.ExecuteTemplate(&buf, name, data); err != nil {
-		return fmt.Errorf("execute %s/%s: %w", page, name, err)
+	if err := set.ExecuteTemplate(&buf, "layout", data); err != nil {
+		return fmt.Errorf("execute %s: %w", page, err)
 	}
 
 	header := w.Header()
@@ -275,12 +280,6 @@ func (v *Views) execute(w http.ResponseWriter, _ *http.Request, page, name strin
 	w.WriteHeader(status)
 	_, err := w.Write(buf.Bytes())
 	return err
-}
-
-// IsHTMX reports whether the request came from htmx, so a handler can answer
-// with a fragment instead of a whole document.
-func IsHTMX(r *http.Request) bool {
-	return r.Header.Get("HX-Request") == "true"
 }
 
 func mustSub(fsys fs.FS, dir string) fs.FS {
