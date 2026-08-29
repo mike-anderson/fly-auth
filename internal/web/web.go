@@ -36,6 +36,22 @@ type NavItem struct {
 	Active    bool
 }
 
+// Crumb is one step in a page's breadcrumb trail, rendered by the
+// "breadcrumbs" partial. Exactly one glyph is drawn per crumb: Tile, when
+// set, draws the dashboard's lettered app tile (pass the app's initial);
+// otherwise Icon names the glyph the way NavItem.Icon does ("apps",
+// "console", "key", "user"). An empty Href makes the crumb plain text, which
+// is what the last (current) crumb wants.
+type Crumb struct {
+	Label string
+	Href  string
+	Icon  string
+	Tile  string
+	// Title is the crumb's tooltip, for detail that would otherwise need its
+	// own line on the page.
+	Title string
+}
+
 // Flash is a one-shot banner rendered above the page content. Kind is one of
 // "success", "error", "info", "warning".
 type Flash struct {
@@ -52,6 +68,9 @@ type Page struct {
 	CSRF    string
 	Flash   *Flash
 	Nav     []NavItem // computed by Render from Views.Nav
+	// Crumbs draws the breadcrumb trail above the page content. Pages that
+	// leave it empty render no trail.
+	Crumbs []Crumb
 
 	// ScriptSrc and ConnectSrc add page-specific origins to the CSP.
 	ScriptSrc  []string

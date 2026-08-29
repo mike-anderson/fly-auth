@@ -1,10 +1,12 @@
-// Chip editor for the app form's "Allowed emails" field.
+// Chip editor for the app form's email lists. The form has two — "Allowed
+// emails" and "Console access" — and each gets its own instance; every lookup
+// is scoped to the component's own root, so the two never see each other.
 //
 // Progressive enhancement: the page always ships a real
-// <input name="allowed_emails"> holding a comma-separated list, and that input
-// stays the only thing the form submits. With JavaScript this file hides it,
-// shows the chip UI, and writes every change back into it — so the Go handler
-// never learns the difference.
+// <input name="allowed_emails"> / <input name="console_emails"> holding a
+// comma-separated list, and that input stays the only thing the form submits.
+// With JavaScript this file hides it, shows the chip UI, and writes every
+// change back into it — so the Go handler never learns the difference.
 //
 // Alpine runs in CSP mode: no expressions in the markup, only the component
 // name and method names (x-data="allowedEmails", x-on:click="add"). Everything

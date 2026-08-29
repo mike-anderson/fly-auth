@@ -16,6 +16,9 @@ type App struct {
 	Name          string
 	UpstreamURL   string
 	AllowedEmails []string
+	// ConsoleEmails is the subset of AllowedEmails that may open a browser
+	// TTY on the sprite. Admins bypass it entirely.
+	ConsoleEmails []string
 	CreatedAt     time.Time
 	UpdatedAt     time.Time
 }
@@ -92,6 +95,38 @@ func (a *App) Allows(email string) bool {
 		}
 	}
 	return false
+}
+
+// AllowsConsole reports whether the app grants console (TTY) access to the
+// email. It says nothing about HTTP access, which Allows governs.
+func (a *App) AllowsConsole(email string) bool {
+	email = strings.ToLower(email)
+	for _, granted := range a.ConsoleEmails {
+		if granted == email {
+			return true
+		}
+	}
+	return false
+}
+
+// ValidateConsoleEmails enforces that console access is a subset of app
+// access: a terminal on the sprite is strictly more than a browser session,
+// so it can never be granted to someone who cannot even reach the app.
+func ValidateConsoleEmails(console, allowed []string) error {
+	granted := map[string]struct{}{}
+	for _, email := range allowed {
+		granted[strings.ToLower(strings.TrimSpace(email))] = struct{}{}
+	}
+	for _, email := range console {
+		email = strings.ToLower(strings.TrimSpace(email))
+		if email == "" {
+			continue
+		}
+		if _, ok := granted[email]; !ok {
+			return fmt.Errorf("console access requires app access: %s", email)
+		}
+	}
+	return nil
 }
 
 // Store persists and serves the app registry.

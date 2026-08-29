@@ -333,6 +333,64 @@
     }
   }
 
+  /* Console tab strip: the selected tab fuses with the terminal panel below,
+     so its bottom corners should flare outwards instead of stopping dead.
+     Both fillets are pseudo-elements outside the tab's box (absolute,
+     pointer-events-none), so they never reflow the strip; the tab's own z-10
+     lifts them over the neighbouring tabs. Each is a 10px square painted by a
+     single radial-gradient centred on its outer top corner: transparent
+     inside the arc, a hairline base-300 ring on it (continuing the tab's
+     border), tab fill beyond. 10px matches the tab's rounded-t-[10px], and
+     the fill is the same duskfox panel literal the selected tab uses. */
+  .console-tab-fused::before,
+  .console-tab-fused::after {
+    content: "";
+    @apply pointer-events-none absolute bottom-0 size-[10px];
+  }
+  .console-tab-fused::before {
+    left: -10px;
+    background: radial-gradient(
+      circle at 0 0,
+      transparent 9.3px,
+      var(--color-base-300) 9.8px 10.2px,
+      #232136 10.7px
+    );
+  }
+  .console-tab-fused::after {
+    right: -10px;
+    background: radial-gradient(
+      circle at 100% 0,
+      transparent 9.3px,
+      var(--color-base-300) 9.8px 10.2px,
+      #232136 10.7px
+    );
+  }
+
+  /* xterm owns the console's scroll container. Two things it does not give
+     us: a visible scrollbar (macOS overlay scrollbars stay hidden, so there
+     is no hint that there is scrollback at all) and contained scrolling —
+     without it, hitting either end hands the momentum to the page, which
+     scrolls and springs back. Colours are duskfox, matching the panel. */
+  .xterm .xterm-viewport {
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    scrollbar-color: #47407d #232136;
+  }
+  .xterm .xterm-viewport::-webkit-scrollbar {
+    width: 10px;
+  }
+  .xterm .xterm-viewport::-webkit-scrollbar-track {
+    background: #232136;
+  }
+  .xterm .xterm-viewport::-webkit-scrollbar-thumb {
+    background: #47407d;
+    border: 2px solid #232136;
+    border-radius: 6px;
+  }
+  .xterm .xterm-viewport::-webkit-scrollbar-thumb:hover {
+    background: #6e6a86;
+  }
+
   /* account.js / auth client.js toggle .error on the status line. */
   .form-status.error {
     @apply text-error-text;

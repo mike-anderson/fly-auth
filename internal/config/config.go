@@ -21,14 +21,23 @@ type Config struct {
 	SpriteToken         string
 	SpriteDomain        string
 	SpriteOrgID         string
-	DatabaseURL         string
-	AuthBaseURL         *url.URL
-	AuthJWKSURL         *url.URL
-	AdminEmails         map[string]struct{}
-	HeaderUserEmail     string
-	HeaderUserID        string
-	HeaderUserName      string
-	LogJSON             bool
+	// SpritesAPIURL is the Sprites control API (session list, exec/TTY
+	// websockets, kill) behind the browser console. SpriteToken authenticates
+	// there as well as on the *.sprites.app upstreams.
+	SpritesAPIURL *url.URL
+	// ConsoleIdleTimeout detaches a browser terminal that has sent nothing
+	// for this long, so the sprite and the gateway can both go idle.
+	ConsoleIdleTimeout time.Duration
+	// ConsoleShell is the program a new console session runs.
+	ConsoleShell    string
+	DatabaseURL     string
+	AuthBaseURL     *url.URL
+	AuthJWKSURL     *url.URL
+	AdminEmails     map[string]struct{}
+	HeaderUserEmail string
+	HeaderUserID    string
+	HeaderUserName  string
+	LogJSON         bool
 }
 
 func LoadFromEnv() (*Config, error) {
@@ -40,6 +49,7 @@ func LoadFromEnv() (*Config, error) {
 		SessionSecret:       os.Getenv("SESSION_SECRET"),
 		SpriteToken:         os.Getenv("SPRITE_TOKEN"),
 		SpriteOrgID:         os.Getenv("SPRITE_ORG_ID"),
+		ConsoleShell:        getenv("CONSOLE_SHELL", "bash"),
 		DatabaseURL:         os.Getenv("DATABASE_URL"),
 		HeaderUserEmail:     getenv("IDENTITY_HEADER_EMAIL", "x-auth-user-email"),
 		HeaderUserID:        getenv("IDENTITY_HEADER_ID", "x-auth-user-id"),
@@ -57,6 +67,19 @@ func LoadFromEnv() (*Config, error) {
 	if cfg.AuthJWKSURL, err = parseURLRequired("NEON_AUTH_JWKS_URL"); err != nil {
 		return nil, err
 	}
+
+	if cfg.SpritesAPIURL, err = parseHTTPSURL("SPRITES_API_URL", defaultSpritesAPIURL); err != nil {
+		return nil, err
+	}
+
+	idle, err := time.ParseDuration(getenv("CONSOLE_IDLE_TIMEOUT", "30m"))
+	if err != nil {
+		return nil, fmt.Errorf("invalid CONSOLE_IDLE_TIMEOUT: %w", err)
+	}
+	if idle <= 0 {
+		return nil, errors.New("CONSOLE_IDLE_TIMEOUT must be positive")
+	}
+	cfg.ConsoleIdleTimeout = idle
 
 	cfg.SpriteDomain = strings.ToLower(strings.TrimSpace(os.Getenv("SPRITE_DOMAIN")))
 	if cfg.SpriteDomain == "" {
@@ -111,6 +134,18 @@ func AppLabelFromHost(spriteDomain, host string) (string, bool) {
 	return label, true
 }
 
+// IsSpritesAPI reports whether u addresses the configured Sprites API. The
+// token guard itself lives with the client that holds the token
+// (console.HTTPClient.isAPIEndpoint); this is the same test for callers that
+// only have a Config.
+func (c *Config) IsSpritesAPI(u *url.URL) bool {
+	if u == nil || c.SpritesAPIURL == nil {
+		return false
+	}
+	return strings.EqualFold(u.Scheme, c.SpritesAPIURL.Scheme) &&
+		strings.EqualFold(u.Host, c.SpritesAPIURL.Host)
+}
+
 // IsBaseHost reports whether host matches the gateway's base URL host.
 func (c *Config) IsBaseHost(host string) bool {
 	return normalizeHost(host) == strings.ToLower(c.BaseURL.Hostname())
@@ -153,6 +188,22 @@ func parseEmailSet(value string) map[string]struct{} {
 		out[item] = struct{}{}
 	}
 	return out
+}
+
+// defaultSpritesAPIURL is the public Sprites control API.
+const defaultSpritesAPIURL = "https://api.sprites.dev"
+
+// parseHTTPSURL reads an optional absolute https URL with a default.
+func parseHTTPSURL(key, fallback string) (*url.URL, error) {
+	raw := getenv(key, fallback)
+	u, err := url.Parse(raw)
+	if err != nil {
+		return nil, fmt.Errorf("invalid %s: %w", key, err)
+	}
+	if u.Scheme != "https" || u.Host == "" {
+		return nil, fmt.Errorf("%s must be an absolute https URL", key)
+	}
+	return u, nil
 }
 
 func parseURLRequired(key string) (*url.URL, error) {

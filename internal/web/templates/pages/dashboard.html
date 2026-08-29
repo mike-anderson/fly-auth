@@ -24,6 +24,7 @@
         <td class="px-6 py-[18px] text-right whitespace-nowrap">
           <span class="flex justify-end gap-2 max-md:mt-1.5 max-md:justify-stretch [&>*]:max-md:flex-1">
             <a class="btn btn-sm btn-outline" href="/dashboard/apps/{{$app.Name}}/edit">Edit</a>
+            <a class="btn btn-sm btn-outline" href="/console/{{$app.Name}}">{{template "icon-console"}}Console</a>
             <form method="post" action="/dashboard/apps/{{$app.Name}}/delete"
                   hx-post="/dashboard/apps/{{$app.Name}}/delete" hx-target="#apps" hx-swap="outerHTML"
                   hx-confirm="Delete app {{$app.Name}}? The sprite itself is not destroyed.">

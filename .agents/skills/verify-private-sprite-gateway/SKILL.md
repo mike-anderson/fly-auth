@@ -39,6 +39,14 @@ The script requires:
 5. Reload after the Sprite has idled to verify cold wake.
 6. Sign out and require the next app request to return to sign-in.
 
+## Console check
+
+1. As the admin, open `https://sprites.andersonapps.ca/console/<name>`; require the terminal to connect (status "connected · session N") and `echo ok` to print.
+2. Close the tab, reopen the page, and require the session to be listed and **Attach** to resume it with its scrollback.
+3. **Kill** the session and require it to disappear from the list.
+4. As a user who is on `allowed_emails` but not `console_emails`, require `/console/<name>` to return 403 while `https://<name>.sprites.andersonapps.ca` still works.
+5. Require `curl -s -o /dev/null -w '%{http_code}' -H 'Origin: https://evil.example' -H 'Upgrade: websocket' https://sprites.andersonapps.ca/console/<name>/ws` (with a valid session cookie) to be 403, and the same without a cookie to be 401.
+
 ## Negative identity check
 
 Unit tests must prove that a verified non-allowlisted identity receives `403`, and that browser-supplied `Authorization`, `X-Auth-User-*`, `X-Forwarded-User`, and `X-Auth-Request-*` values are stripped or overwritten.

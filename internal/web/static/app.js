@@ -55,15 +55,17 @@ document.addEventListener("alpine:init", function () {
 // Shared confirm dialog for htmx actions (hx-confirm), since Alpine CSP mode
 // forbids inline expressions and the browser's window.confirm is blocked by
 // some embedders. No inline handlers: everything is wired here.
-document.addEventListener("htmx:confirm", function (evt) {
+// confirmAction opens the shared modal in layout.html and runs onConfirm if
+// the user accepts. It reports false when the dialog is unavailable (an old
+// browser, or a page without the layout), so callers can fall back to the
+// native confirm. Exposed as window.spritesConfirm for the pages that ask
+// outside of htmx — the console's tab strip is plain JS.
+function confirmAction(question, onConfirm) {
   var dialog = document.getElementById("confirm");
-  if (!dialog || typeof dialog.showModal !== "function") return; // fall back to default confirm
-  if (!evt.detail.question) return;
-
-  evt.preventDefault();
+  if (!dialog || typeof dialog.showModal !== "function") return false;
 
   var message = document.getElementById("confirm-message");
-  if (message) message.textContent = evt.detail.question;
+  if (message) message.textContent = question;
 
   var okBtn = document.getElementById("confirm-ok");
   var cancelBtn = document.getElementById("confirm-cancel");
@@ -76,7 +78,7 @@ document.addEventListener("htmx:confirm", function (evt) {
   function onOk() {
     cleanup();
     dialog.close();
-    evt.detail.issueRequest(true);
+    onConfirm();
   }
   function onCancel() {
     cleanup();
@@ -88,4 +90,16 @@ document.addEventListener("htmx:confirm", function (evt) {
   dialog.addEventListener("cancel", onCancel);
 
   dialog.showModal();
+  return true;
+}
+
+window.spritesConfirm = confirmAction;
+
+document.addEventListener("htmx:confirm", function (evt) {
+  if (!evt.detail.question) return;
+  var opened = confirmAction(evt.detail.question, function () {
+    evt.detail.issueRequest(true);
+  });
+  // Without the dialog, let htmx fall back to the browser's own confirm.
+  if (opened) evt.preventDefault();
 });

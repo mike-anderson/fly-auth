@@ -2,6 +2,7 @@ package app
 
 import (
 	"net/http"
+	"strings"
 
 	"fly-auth/internal/apikey"
 	"fly-auth/internal/auth"
@@ -56,6 +57,25 @@ type apiKeysView struct {
 	Error  string
 }
 
+// consoleView drives the terminal page. Disabled marks a gateway built without
+// a console client: the page renders an explanation instead of a terminal.
+type consoleView struct {
+	web.Page
+	App    *registry.App
+	Sprite string
+	// SessionsJSON is the session list as a JSON array, embedded in the page so
+	// the tab strip renders without a first round trip. It lands in an HTML
+	// attribute, so html/template escapes it: a plain string is correct here.
+	SessionsJSON string
+	// SessionsPath is the endpoint the strip refreshes itself from.
+	SessionsPath string
+	WSPath       string
+	Shell        string
+	IdleMinutes  int
+	Disabled     bool
+	Error        string
+}
+
 type errorView struct {
 	web.Page
 	Status  int
@@ -69,6 +89,7 @@ var pageViews = map[string]func() web.View{
 	"app_form":  func() web.View { return &appFormView{App: &registry.App{}} },
 	"account":   func() web.View { return &accountView{} },
 	"api_keys":  func() web.View { return &apiKeysView{} },
+	"console":   func() web.View { return &consoleView{App: &registry.App{}, SessionsJSON: "[]"} },
 	"error":     func() web.View { return &errorView{} },
 }
 
@@ -78,6 +99,16 @@ var flashCodes = map[string]web.Flash{
 	"saved":   {Kind: "success", Text: "App saved."},
 	"deleted": {Kind: "success", Text: "App deleted."},
 	"revoked": {Kind: "success", Text: "API key revoked."},
+	"killed":  {Kind: "success", Text: "Session killed."},
+}
+
+// initial is the single character a breadcrumb's app tile shows, matching the
+// lettered tiles the dashboard draws for each app.
+func initial(name string) string {
+	for _, r := range name {
+		return strings.ToUpper(string(r))
+	}
+	return ""
 }
 
 func flashFrom(r *http.Request) *web.Flash {

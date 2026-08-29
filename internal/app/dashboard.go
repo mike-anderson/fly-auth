@@ -111,8 +111,20 @@ func (a *App) renderAppForm(w http.ResponseWriter, r *http.Request, session *aut
 	if errMsg != "" {
 		status = http.StatusBadRequest
 	}
+	page := a.page(r, session, title, "/dashboard")
+	// Editing an existing app gets the app itself as a crumb; adding one has
+	// nothing to point at yet, so the trail stops at the action.
+	page.Crumbs = []web.Crumb{{Label: "Apps", Href: "/dashboard", Icon: "apps"}}
+	if editing && entry != nil && entry.Name != "" {
+		page.Crumbs = append(page.Crumbs,
+			web.Crumb{Label: entry.Name, Tile: initial(entry.Name)},
+			web.Crumb{Label: "Edit", Icon: "edit"},
+		)
+	} else {
+		page.Crumbs = append(page.Crumbs, web.Crumb{Label: "Add app", Icon: "plus"})
+	}
 	a.render(w, r, "app_form", status, &appFormView{
-		Page:        a.page(r, session, title, "/dashboard"),
+		Page:        page,
 		App:         entry,
 		Editing:     editing,
 		OrgID:       a.cfg.SpriteOrgID,
@@ -171,6 +183,7 @@ func (a *App) handleAppSave(w http.ResponseWriter, r *http.Request, editing bool
 		Name:          name,
 		UpstreamURL:   strings.TrimSpace(r.PostFormValue("upstream_url")),
 		AllowedEmails: registry.NormalizeEmails(strings.Split(r.PostFormValue("allowed_emails"), ",")),
+		ConsoleEmails: registry.NormalizeEmails(strings.Split(r.PostFormValue("console_emails"), ",")),
 	}
 	if (entry.UpstreamURL == "" || strings.Contains(entry.UpstreamURL, "<name>")) && a.cfg.SpriteOrgID != "" {
 		entry.UpstreamURL = fmt.Sprintf("https://%s-%s.sprites.app", entry.Name, a.cfg.SpriteOrgID)
@@ -186,6 +199,12 @@ func (a *App) handleAppSave(w http.ResponseWriter, r *http.Request, editing bool
 	}
 	if len(entry.AllowedEmails) == 0 {
 		a.renderAppForm(w, r, session, formTitle(editing, name), entry, editing, "at least one allowed email is required")
+		return
+	}
+	// Console access is a superset of app access, so it is validated against
+	// the allowlist that was just accepted. An empty console list is fine.
+	if err := registry.ValidateConsoleEmails(entry.ConsoleEmails, entry.AllowedEmails); err != nil {
+		a.renderAppForm(w, r, session, formTitle(editing, name), entry, editing, err.Error())
 		return
 	}
 	if err := a.registry.Upsert(r.Context(), entry); err != nil {
@@ -220,6 +239,22 @@ func (a *App) permittedApps(r *http.Request, email string) ([]registry.App, erro
 		}
 	}
 	return permitted, nil
+}
+
+// canConsole reports whether the email may open a terminal on one app. It is
+// deliberately separate from HTTP access: proxying never consults it.
+func (a *App) canConsole(entry *registry.App, email string) bool {
+	if a.isAdmin(email) {
+		return true
+	}
+	if entry == nil {
+		return false
+	}
+	// A terminal is strictly more than a browser session, so console access
+	// requires app access too. The form enforces that when saving, but a row
+	// can reach here another way — the back-filled column, an import, a manual
+	// UPDATE — and a terminal must never outrank the allowlist.
+	return entry.Allows(email) && entry.AllowsConsole(email)
 }
 
 func (a *App) handleAPIKeys(w http.ResponseWriter, r *http.Request) {

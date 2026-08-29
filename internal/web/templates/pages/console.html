@@ -1,0 +1,74 @@
+{{define "title"}}{{.App.Name}} console{{end}}
+
+{{define "head"}}<link rel="stylesheet" href="/static/xterm.css">{{end}}
+
+{{define "content"}}
+{{/* The terminal is the page, so the chrome above it is one breadcrumb line.
+     The sprite/shell/idle detail that used to sit here is the "Console"
+     crumb's tooltip. "Apps" is only a link for admins — the dashboard is
+     admin-only, and a console user would just get a 403. */}}
+<div class="flex flex-wrap items-center justify-between gap-3">
+  {{template "breadcrumbs" .}}
+  {{if .IsAdmin}}<span class="badge badge-soft rounded-[8px] text-[11px] font-extrabold uppercase">Admin</span>{{end}}
+</div>
+
+{{if .Disabled}}
+<div role="alert" class="flex w-fit items-center gap-2.5 rounded-2xl border border-warn-border bg-warn-bg px-[18px] py-3 text-[13.5px] font-bold text-warn-text">
+  {{template "icon-warn"}}<span>{{if .Error}}{{.Error}}{{else}}The console is not configured on this gateway; no terminal is available.{{end}}</span>
+</div>
+{{else}}
+{{if .Error}}
+<div role="alert" class="flex w-fit items-center gap-2.5 rounded-2xl border border-warn-border bg-warn-bg px-[18px] py-3 text-[13.5px] font-bold text-warn-text">
+  {{template "icon-warn"}}<span>{{.Error}}</span>
+</div>
+{{end}}
+
+<div class="flex flex-col gap-4" x-data="consoleTerm" data-ws-path="{{.WSPath}}" data-app="{{.App.Name}}" data-idle-minutes="{{.IdleMinutes}}" data-sessions-path="{{.SessionsPath}}" data-sessions="{{.SessionsJSON}}" data-csrf="{{.CSRF}}">
+  {{/* Tab strip + terminal share one rounded/bordered shell so they read as a
+       single widget; console.js builds the tabs (session list is dynamic,
+       fetched live — see .SessionsJSON below) and clones the icon <template>s
+       for the × and + glyphs. The connection state rides on the right of the
+       strip, and doubles as the reconnect control once a session detaches. */}}
+  <div class="w-full overflow-hidden rounded-[26px] border border-base-300 bg-base-100 shadow-sm">
+    <div class="flex items-end gap-2 bg-base-200 px-2 pt-2">
+      {{/* -ml-2 pl-2 keeps the strip's tabs where the parent's padding puts them
+           while moving that padding *inside* the scroll box, so the selected
+           tab's left fillet (.console-tab-fused) has room instead of being
+           clipped by overflow-x-auto when it is the leftmost tab. */}}
+      <div id="console-tabs" class="-ml-2 flex min-w-0 flex-1 flex-nowrap items-stretch gap-1 overflow-x-auto pl-2"></div>
+      {{/* Failures that are not about the connection (a kill that did not
+           take) surface here, so the status beside it keeps describing the
+           terminal. Hidden until there is something to say. */}}
+      <span class="mb-2 max-w-[18rem] shrink truncate self-center text-[12px] font-semibold text-error-text"
+            x-text="notice" x-bind:class="noticeClass"></span>
+      <button type="button" title="Reconnect"
+              class="mb-2 flex shrink-0 cursor-pointer items-center gap-2 rounded-[10px] px-2 py-1 text-[12px] font-semibold text-muted hover:bg-base-300/60 hover:text-base-content"
+              x-on:click="reconnect">
+        <span class="inline-block size-2.5 rounded-full" x-bind:class="dotClass"></span>
+        <span x-text="statusLabel">connecting</span>
+      </button>
+    </div>
+    {{/* The padding sits on the wrapper, never on #terminal: the fit addon
+         sizes the terminal from its parent's computed height, which under
+         border-box includes padding, so padding here would buy rows that do
+         not fit and clip the last one. */}}
+    <div class="w-full bg-[#232136] p-3">
+      <div id="terminal" class="h-[calc(100dvh-274px)] max-h-[70vh] min-h-[360px] w-full"></div>
+    </div>
+  </div>
+
+  <template id="tab-icon-x">{{template "icon-x"}}</template>
+  <template id="tab-icon-plus">{{template "icon-plus"}}</template>
+</div>
+{{end}}
+{{end}}
+
+{{define "scripts"}}
+<script src="https://cdn.jsdelivr.net/npm/@xterm/xterm@5.5.0/lib/xterm.js" integrity="sha384-M169f14mRZOXm3hD/v2Ti0ThIT/RnAQagXA9nlE15yHAtrW19gdePJh/HaTzUOe/" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/@xterm/addon-fit@0.10.0/lib/addon-fit.js" integrity="sha384-iF+jqbuti4XlB64clWgFWYEscb+UnSRv3VgVikGYZu+otNFnSHr7y7NcKfBnGizn" crossorigin="anonymous"></script>
+{{/* The canvas renderer is what lets this page keep a strict style-src: it
+     paints glyphs from the theme in JS, where xterm's DOM renderer instead
+     needs a stylesheet it generates at runtime, which CSP drops. */}}
+<script src="https://cdn.jsdelivr.net/npm/@xterm/addon-canvas@0.7.0/lib/addon-canvas.js" integrity="sha384-NiQxEwzgZwxfdmonmpBzYd6t4XVlrRhyJyK14uhj/+QxRxLbG5giPTMEk4bL2qhp" crossorigin="anonymous"></script>
+<script src="/static/console.js"></script>
+{{end}}
