@@ -157,6 +157,50 @@ func TestDeleteAndRevokeRedirectWithAFlash(t *testing.T) {
 	}
 }
 
+func TestAppCrumbLinksToEditForAdminsOnly(t *testing.T) {
+	cfg := baseConfig(t)
+	store := registry.NewMemStore()
+	registerApp(t, store, "igor", "https://igor-org.sprites.app", "member@example.com")
+	server := newServer(cfg, store, apikey.NewMemStore())
+
+	const editLink = `href="/dashboard/apps/igor/edit"`
+	cases := []struct {
+		name, email string
+		wantLink    bool
+	}{
+		{"admin", "allowed@example.com", true},
+		{"member", "member@example.com", false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			req := httptest.NewRequest("GET", "https://sprites.example.com/keys/igor", nil)
+			req.AddCookie(sessionCookie(t, cfg, tc.email))
+			rec := httptest.NewRecorder()
+			server.ServeHTTP(rec, req)
+			if rec.Code != http.StatusOK {
+				t.Fatalf("got %d, want 200", rec.Code)
+			}
+			body := rec.Body.String()
+			if got := strings.Contains(body, editLink); got != tc.wantLink {
+				t.Fatalf("app crumb linked = %v, want %v", got, tc.wantLink)
+			}
+			// The page you are on is never a link.
+			if strings.Contains(body, `href="/keys/igor"`) {
+				t.Fatalf("the last crumb must not link to the current page: %q", body)
+			}
+		})
+	}
+
+	// The edit form is where that link goes, so it must not link to itself.
+	req := httptest.NewRequest("GET", "https://sprites.example.com/dashboard/apps/igor/edit", nil)
+	req.AddCookie(sessionCookie(t, cfg, "allowed@example.com"))
+	rec := httptest.NewRecorder()
+	server.ServeHTTP(rec, req)
+	if strings.Contains(rec.Body.String(), editLink) {
+		t.Fatal("the edit form must not link its own crumb back to itself")
+	}
+}
+
 func TestAppFormSuggestsKnownEmails(t *testing.T) {
 	cfg := baseConfig(t)
 	store := registry.NewMemStore()

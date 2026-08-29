@@ -76,6 +76,17 @@ var flashCodes = map[string]web.Flash{
 	"revoked": {Kind: "success", Text: "API key revoked."},
 }
 
+// appCrumb is the lettered tile step in an app-scoped trail. Only an admin
+// can act on an app, so only an admin gets it as a link to the edit form; for
+// everyone else it is plain text.
+func (a *App) appCrumb(session *auth.Session, entry *registry.App) web.Crumb {
+	crumb := web.Crumb{Label: entry.Name, Tile: initial(entry.Name)}
+	if session != nil && a.isAdmin(session.Email) {
+		crumb.Href = "/dashboard/apps/" + entry.Name + "/edit"
+	}
+	return crumb
+}
+
 // initial is the single character an app tile shows.
 func initial(name string) string {
 	for _, r := range name {

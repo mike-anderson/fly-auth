@@ -111,7 +111,7 @@ func (a *App) consolePage(r *http.Request, session *auth.Session, entry *registr
 	page := a.page(r, session, "Console — "+entry.Name)
 	page.Crumbs = []web.Crumb{
 		{Label: "Apps", Href: "/dashboard", Icon: "apps"},
-		{Label: entry.Name, Tile: initial(entry.Name)},
+		a.appCrumb(session, entry),
 		{Label: "Console", Icon: "console"},
 	}
 	return page

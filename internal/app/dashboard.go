@@ -175,6 +175,7 @@ func (a *App) renderAppForm(w http.ResponseWriter, r *http.Request, session *aut
 	crumbs := []web.Crumb{{Label: "Apps", Href: "/dashboard", Icon: "apps"}}
 	if editing && entry.Name != "" {
 		title = "Edit app " + entry.Name
+		// Unlinked here: appCrumb points at this very page.
 		crumbs = append(crumbs, web.Crumb{Label: entry.Name, Tile: initial(entry.Name)})
 		last = web.Crumb{Label: "Edit", Icon: "edit"}
 	}
@@ -310,7 +311,7 @@ func (a *App) keysPage(r *http.Request, session *auth.Session, entry *registry.A
 	page := a.page(r, session, "API keys — "+entry.Name)
 	page.Crumbs = []web.Crumb{
 		{Label: "Apps", Href: "/dashboard", Icon: "apps"},
-		{Label: entry.Name, Tile: initial(entry.Name)},
+		a.appCrumb(session, entry),
 		{Label: "API keys", Icon: "key"},
 	}
 	return page
