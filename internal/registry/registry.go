@@ -12,8 +12,8 @@ import (
 	"time"
 )
 
-// App is a registered sprite application routable by subdomain.
-type App struct {
+// Sprite is a registered sprite application routable by subdomain.
+type Sprite struct {
 	Name          string
 	UpstreamURL   string
 	AllowedEmails []string
@@ -24,7 +24,7 @@ type App struct {
 	UpdatedAt     time.Time
 }
 
-var ErrNotFound = errors.New("app not found")
+var ErrNotFound = errors.New("sprite not found")
 
 var namePattern = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
 
@@ -33,7 +33,7 @@ var reservedNames = map[string]struct{}{
 }
 
 // IsReservedName reports whether a subdomain label is reserved for gateway
-// infrastructure and can never route to an app.
+// infrastructure and can never route to an sprite.
 func IsReservedName(name string) bool {
 	_, ok := reservedNames[name]
 	return ok
@@ -42,10 +42,10 @@ func IsReservedName(name string) bool {
 // ValidateName enforces DNS-label-safe sprite names.
 func ValidateName(name string) error {
 	if !namePattern.MatchString(name) {
-		return fmt.Errorf("invalid app name %q: use 1-63 lowercase letters, digits, and hyphens", name)
+		return fmt.Errorf("invalid sprite name %q: use 1-63 lowercase letters, digits, and hyphens", name)
 	}
 	if IsReservedName(name) {
-		return fmt.Errorf("app name %q is reserved", name)
+		return fmt.Errorf("sprite name %q is reserved", name)
 	}
 	return nil
 }
@@ -87,8 +87,8 @@ func ValidateUpstream(raw string, isSpriteHost func(*url.URL) bool) error {
 	return nil
 }
 
-// Allows reports whether the app grants access to the email.
-func (a *App) Allows(email string) bool {
+// Allows reports whether the sprite grants access to the email.
+func (a *Sprite) Allows(email string) bool {
 	email = strings.ToLower(email)
 	for _, allowed := range a.AllowedEmails {
 		if allowed == email {
@@ -98,9 +98,9 @@ func (a *App) Allows(email string) bool {
 	return false
 }
 
-// AllowsConsole reports whether the app grants console (TTY) access to the
+// AllowsConsole reports whether the sprite grants console (TTY) access to the
 // email. It says nothing about HTTP access, which Allows governs.
-func (a *App) AllowsConsole(email string) bool {
+func (a *Sprite) AllowsConsole(email string) bool {
 	email = strings.ToLower(email)
 	for _, granted := range a.ConsoleEmails {
 		if granted == email {
@@ -110,7 +110,7 @@ func (a *App) AllowsConsole(email string) bool {
 	return false
 }
 
-// ValidateConsoleEmails enforces that console access is a subset of app
+// ValidateConsoleEmails enforces that console access is a subset of sprite
 // access: a terminal is strictly more than a browser session.
 func ValidateConsoleEmails(console, allowed []string) error {
 	granted := map[string]struct{}{}
@@ -123,22 +123,22 @@ func ValidateConsoleEmails(console, allowed []string) error {
 			continue
 		}
 		if _, ok := granted[email]; !ok {
-			return fmt.Errorf("console access requires app access: %s", email)
+			return fmt.Errorf("console access requires sprite access: %s", email)
 		}
 	}
 	return nil
 }
 
-// Store persists and serves the app registry.
+// Store persists and serves the sprite registry.
 type Store interface {
-	Get(ctx context.Context, name string) (*App, error)
-	List(ctx context.Context) ([]App, error)
-	Upsert(ctx context.Context, app *App) error
+	Get(ctx context.Context, name string) (*Sprite, error)
+	List(ctx context.Context) ([]Sprite, error)
+	Upsert(ctx context.Context, sprite *Sprite) error
 	Delete(ctx context.Context, name string) error
 }
 
 type cacheEntry struct {
-	app       *App
+	sprite    *Sprite
 	expiresAt time.Time
 }
 
@@ -156,33 +156,33 @@ func NewCachedStore(inner Store, ttl time.Duration) *CachedStore {
 	return &CachedStore{inner: inner, ttl: ttl, cache: map[string]cacheEntry{}}
 }
 
-func (s *CachedStore) Get(ctx context.Context, name string) (*App, error) {
+func (s *CachedStore) Get(ctx context.Context, name string) (*Sprite, error) {
 	s.mu.RLock()
 	entry, ok := s.cache[name]
 	s.mu.RUnlock()
 	if ok && time.Now().Before(entry.expiresAt) {
-		return entry.app, nil
+		return entry.sprite, nil
 	}
 
-	app, err := s.inner.Get(ctx, name)
+	sprite, err := s.inner.Get(ctx, name)
 	if err != nil {
 		return nil, err
 	}
 	s.mu.Lock()
-	s.cache[name] = cacheEntry{app: app, expiresAt: time.Now().Add(s.ttl)}
+	s.cache[name] = cacheEntry{sprite: sprite, expiresAt: time.Now().Add(s.ttl)}
 	s.mu.Unlock()
-	return app, nil
+	return sprite, nil
 }
 
-func (s *CachedStore) List(ctx context.Context) ([]App, error) {
+func (s *CachedStore) List(ctx context.Context) ([]Sprite, error) {
 	return s.inner.List(ctx)
 }
 
-func (s *CachedStore) Upsert(ctx context.Context, app *App) error {
-	if err := s.inner.Upsert(ctx, app); err != nil {
+func (s *CachedStore) Upsert(ctx context.Context, sprite *Sprite) error {
+	if err := s.inner.Upsert(ctx, sprite); err != nil {
 		return err
 	}
-	s.Invalidate(app.Name)
+	s.Invalidate(sprite.Name)
 	return nil
 }
 
@@ -202,40 +202,40 @@ func (s *CachedStore) Invalidate(name string) {
 
 // MemStore is an in-memory Store for the preview server and tests.
 type MemStore struct {
-	mu   sync.RWMutex
-	apps map[string]*App
+	mu      sync.RWMutex
+	sprites map[string]*Sprite
 }
 
 var _ Store = (*MemStore)(nil)
 
-func NewMemStore() *MemStore { return &MemStore{apps: map[string]*App{}} }
+func NewMemStore() *MemStore { return &MemStore{sprites: map[string]*Sprite{}} }
 
-func (m *MemStore) Get(_ context.Context, name string) (*App, error) {
+func (m *MemStore) Get(_ context.Context, name string) (*Sprite, error) {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
-	entry, ok := m.apps[name]
+	entry, ok := m.sprites[name]
 	if !ok {
 		return nil, ErrNotFound
 	}
 	return entry, nil
 }
 
-// List returns the apps sorted by name.
-func (m *MemStore) List(context.Context) ([]App, error) {
+// List returns the sprites sorted by name.
+func (m *MemStore) List(context.Context) ([]Sprite, error) {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
-	out := make([]App, 0, len(m.apps))
-	for _, entry := range m.apps {
+	out := make([]Sprite, 0, len(m.sprites))
+	for _, entry := range m.sprites {
 		out = append(out, *entry)
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
 	return out, nil
 }
 
-func (m *MemStore) Upsert(_ context.Context, app *App) error {
+func (m *MemStore) Upsert(_ context.Context, sprite *Sprite) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	stored := *app
+	stored := *sprite
 	now := time.Now()
 	if stored.CreatedAt.IsZero() {
 		stored.CreatedAt = now
@@ -243,16 +243,16 @@ func (m *MemStore) Upsert(_ context.Context, app *App) error {
 	if stored.UpdatedAt.IsZero() {
 		stored.UpdatedAt = now
 	}
-	m.apps[stored.Name] = &stored
+	m.sprites[stored.Name] = &stored
 	return nil
 }
 
 func (m *MemStore) Delete(_ context.Context, name string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if _, ok := m.apps[name]; !ok {
+	if _, ok := m.sprites[name]; !ok {
 		return ErrNotFound
 	}
-	delete(m.apps, name)
+	delete(m.sprites, name)
 	return nil
 }

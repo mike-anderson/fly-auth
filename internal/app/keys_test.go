@@ -9,10 +9,10 @@ import (
 	"fly-auth/internal/registry"
 )
 
-func TestAPIKeyCreateRejectsAppWithoutGrant(t *testing.T) {
+func TestAPIKeyCreateRejectsSpriteWithoutGrant(t *testing.T) {
 	cfg := baseConfig(t)
 	store := registry.NewMemStore()
-	registerApp(t, store, "igor", "https://igor-org.sprites.app", "someone-else@example.com")
+	registerSprite(t, store, "igor", "https://igor-org.sprites.app", "someone-else@example.com")
 	keys := apikey.NewMemStore()
 	server := newServer(cfg, store, keys)
 
@@ -30,7 +30,7 @@ func TestAPIKeyCreateRejectsAppWithoutGrant(t *testing.T) {
 func TestAPIKeyRevokeRejectsAnotherUsersKey(t *testing.T) {
 	cfg := baseConfig(t)
 	store := registry.NewMemStore()
-	registerApp(t, store, "igor", "https://igor-org.sprites.app", "owner@example.com", "other@example.com")
+	registerSprite(t, store, "igor", "https://igor-org.sprites.app", "owner@example.com", "other@example.com")
 	keys := apikey.NewMemStore()
 	id, _ := issueKey(t, keys, "igor", "owner@example.com")
 	server := newServer(cfg, store, keys)

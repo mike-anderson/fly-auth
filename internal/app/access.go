@@ -39,12 +39,12 @@ func (a *App) checkCSRF(w http.ResponseWriter, r *http.Request) bool {
 	return false
 }
 
-// appAccess runs the checks every app-scoped route shares: a session, the
-// {app} path value, and one permission predicate. On failure it has written
+// spriteAccess runs the checks every sprite-scoped route shares: a session, the
+// {sprite} path value, and one permission predicate. On failure it has written
 // the response and returns ok=false: an HTML page or login redirect when page
 // is true, a bare status otherwise, since the JSON and websocket routes are
 // opened by JavaScript that cannot follow a redirect to a login page.
-func (a *App) appAccess(w http.ResponseWriter, r *http.Request, page bool, allow func(*registry.App, string) bool, denial string) (*auth.Session, *registry.App, bool) {
+func (a *App) spriteAccess(w http.ResponseWriter, r *http.Request, page bool, allow func(*registry.Sprite, string) bool, denial string) (*auth.Session, *registry.Sprite, bool) {
 	reject := func(status int, message string) {
 		switch {
 		case !page:
@@ -60,14 +60,14 @@ func (a *App) appAccess(w http.ResponseWriter, r *http.Request, page bool, allow
 		reject(http.StatusUnauthorized, "Unauthorized.")
 		return nil, nil, false
 	}
-	name := r.PathValue("app")
+	name := r.PathValue("sprite")
 	entry, err := a.registry.Get(r.Context(), name)
 	if err != nil {
 		if errors.Is(err, registry.ErrNotFound) {
-			reject(http.StatusNotFound, "App not found.")
+			reject(http.StatusNotFound, "Sprite not found.")
 		} else {
-			a.logger.Error("registry get failed", "app", name, "err", err)
-			reject(http.StatusBadGateway, "Unable to load app.")
+			a.logger.Error("registry get failed", "sprite", name, "err", err)
+			reject(http.StatusBadGateway, "Unable to load sprite.")
 		}
 		return nil, nil, false
 	}
@@ -79,48 +79,48 @@ func (a *App) appAccess(w http.ResponseWriter, r *http.Request, page bool, allow
 }
 
 // consoleAccess gates the console routes: the caller must hold TTY access on
-// the app.
-func (a *App) consoleAccess(w http.ResponseWriter, r *http.Request, page bool) (*auth.Session, *registry.App, bool) {
-	return a.appAccess(w, r, page, a.canConsole, "Console access is required for this app.")
+// the sprite.
+func (a *App) consoleAccess(w http.ResponseWriter, r *http.Request, page bool) (*auth.Session, *registry.Sprite, bool) {
+	return a.spriteAccess(w, r, page, a.canConsole, "Console access is required for this sprite.")
 }
 
-// keysAccess gates the per-app API key routes: a signed-in caller who may
-// reach the app may manage their own keys for it.
-func (a *App) keysAccess(w http.ResponseWriter, r *http.Request) (*auth.Session, *registry.App, bool) {
-	return a.appAccess(w, r, true, a.canAccessApp, "You do not have access to this app.")
+// keysAccess gates the per-sprite API key routes: a signed-in caller who may
+// reach the sprite may manage their own keys for it.
+func (a *App) keysAccess(w http.ResponseWriter, r *http.Request) (*auth.Session, *registry.Sprite, bool) {
+	return a.spriteAccess(w, r, true, a.canAccessSprite, "You do not have access to this sprite.")
 }
 
-// permittedApps returns the apps the caller may see: everything for an admin,
-// otherwise the apps whose allowlist contains their email.
-func (a *App) permittedApps(r *http.Request, email string) ([]registry.App, error) {
-	apps, err := a.registry.List(r.Context())
+// permittedSprites returns the sprites the caller may see: everything for an
+// admin, otherwise the sprites whose allowlist contains their email.
+func (a *App) permittedSprites(r *http.Request, email string) ([]registry.Sprite, error) {
+	sprites, err := a.registry.List(r.Context())
 	if err != nil {
 		return nil, err
 	}
 	if a.isAdmin(email) {
-		return apps, nil
+		return sprites, nil
 	}
-	permitted := []registry.App{}
-	for _, entry := range apps {
-		if a.canAccessApp(&entry, email) {
+	permitted := []registry.Sprite{}
+	for _, entry := range sprites {
+		if a.canAccessSprite(&entry, email) {
 			permitted = append(permitted, entry)
 		}
 	}
 	return permitted, nil
 }
 
-// canAccessApp reports whether the email may reach one app over HTTP, and so
+// canAccessSprite reports whether the email may reach one sprite over HTTP, and so
 // may see it listed and mint keys for it.
-func (a *App) canAccessApp(entry *registry.App, email string) bool {
+func (a *App) canAccessSprite(entry *registry.Sprite, email string) bool {
 	if a.isAdmin(email) {
 		return true
 	}
 	return entry != nil && entry.Allows(email)
 }
 
-// canConsole reports whether the email may open a terminal on one app. It is
+// canConsole reports whether the email may open a terminal on one sprite. It is
 // separate from HTTP access: proxying never consults it.
-func (a *App) canConsole(entry *registry.App, email string) bool {
+func (a *App) canConsole(entry *registry.Sprite, email string) bool {
 	if a.isAdmin(email) {
 		return true
 	}

@@ -22,40 +22,40 @@ func (a *App) handleAPIKeys(w http.ResponseWriter, r *http.Request) {
 	a.renderAPIKeys(w, r, session, entry, "", "")
 }
 
-// apiKeys assembles the page's view: the caller's own keys for this one app.
+// apiKeys assembles the page's view: the caller's own keys for this one sprite.
 // newKey is the one-time plaintext shown right after creation; it is never
 // persisted or re-derivable.
-func (a *App) apiKeys(r *http.Request, session *auth.Session, entry *registry.App, newKey, errMsg string) (*apiKeysView, error) {
+func (a *App) apiKeys(r *http.Request, session *auth.Session, entry *registry.Sprite, newKey, errMsg string) (*apiKeysView, error) {
 	all, err := a.keys.ListForUser(r.Context(), strings.ToLower(session.Email))
 	if err != nil {
 		return nil, fmt.Errorf("list api keys: %w", err)
 	}
 	keys := []apikey.Key{}
 	for _, key := range all {
-		if key.AppName == entry.Name {
+		if key.SpriteName == entry.Name {
 			keys = append(keys, key)
 		}
 	}
 	return &apiKeysView{
 		Page:   a.keysPage(r, session, entry),
-		App:    entry,
+		Sprite: entry,
 		Keys:   keys,
 		NewKey: newKey,
 		Error:  errMsg,
 	}, nil
 }
 
-func (a *App) keysPage(r *http.Request, session *auth.Session, entry *registry.App) web.Page {
+func (a *App) keysPage(r *http.Request, session *auth.Session, entry *registry.Sprite) web.Page {
 	page := a.page(r, session, "API keys — "+entry.Name)
 	page.Crumbs = []web.Crumb{
-		{Label: "Apps", Href: "/dashboard", Icon: "apps"},
-		a.appCrumb(session, entry),
+		{Label: "Sprites", Href: "/dashboard", Icon: "sprites"},
+		a.spriteCrumb(session, entry),
 		{Label: "API keys", Icon: "key"},
 	}
 	return page
 }
 
-func (a *App) renderAPIKeys(w http.ResponseWriter, r *http.Request, session *auth.Session, entry *registry.App, newKey, errMsg string) {
+func (a *App) renderAPIKeys(w http.ResponseWriter, r *http.Request, session *auth.Session, entry *registry.Sprite, newKey, errMsg string) {
 	view, err := a.apiKeys(r, session, entry, newKey, errMsg)
 	if err != nil {
 		a.logger.Error("load api keys page", "err", err)
@@ -99,7 +99,7 @@ func (a *App) handleAPIKeyCreate(w http.ResponseWriter, r *http.Request) {
 		a.renderAPIKeys(w, r, session, entry, "", "unable to create key")
 		return
 	}
-	a.logger.Info("api key created", "key_id", key.ID, "app", entry.Name, "user", session.Email)
+	a.logger.Info("api key created", "key_id", key.ID, "sprite", entry.Name, "user", session.Email)
 	// Not a redirect: this render is the only moment the secret exists.
 	a.renderAPIKeys(w, r, session, entry, plaintext, "")
 }

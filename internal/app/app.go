@@ -42,7 +42,7 @@ type App struct {
 const headerAPIKey = "X-API-Key"
 
 // New returns the gateway handler. It splits on host once: the health check
-// answers everywhere, an app subdomain proxies, and the base host gets the
+// answers everywhere, a sprite subdomain proxies, and the base host gets the
 // admin mux.
 func New(cfg *config.Config, verifier auth.Verifier, store registry.Store, keys apikey.Store, consoleClient console.Client) http.Handler {
 	app := &App{
@@ -71,19 +71,19 @@ func New(cfg *config.Config, verifier auth.Verifier, store registry.Store, keys 
 	mux.HandleFunc("POST /auth/callback", app.handleCallback)
 	mux.HandleFunc("GET /auth/logout", app.handleLogout)
 	mux.HandleFunc("GET /dashboard", app.handleDashboard)
-	mux.HandleFunc("GET /dashboard/new", app.handleAppNew)
-	mux.HandleFunc("POST /dashboard/new", app.handleAppCreate)
-	mux.HandleFunc("GET /dashboard/apps/{name}/edit", app.handleAppEdit)
-	mux.HandleFunc("POST /dashboard/apps/{name}/edit", app.handleAppUpdate)
-	mux.HandleFunc("POST /dashboard/apps/{name}/delete", app.handleAppDelete)
+	mux.HandleFunc("GET /dashboard/sprites/new", app.handleSpriteNew)
+	mux.HandleFunc("POST /dashboard/sprites/new", app.handleSpriteCreate)
+	mux.HandleFunc("GET /dashboard/sprites/{name}/edit", app.handleSpriteEdit)
+	mux.HandleFunc("POST /dashboard/sprites/{name}/edit", app.handleSpriteUpdate)
+	mux.HandleFunc("POST /dashboard/sprites/{name}/delete", app.handleSpriteDelete)
 	mux.HandleFunc("GET /account", app.handleAccount)
-	mux.HandleFunc("GET /keys/{app}", app.handleAPIKeys)
-	mux.HandleFunc("POST /keys/{app}", app.handleAPIKeyCreate)
-	mux.HandleFunc("POST /keys/{app}/{id}/revoke", app.handleAPIKeyRevoke)
-	mux.HandleFunc("GET /console/{app}", app.handleConsole)
-	mux.HandleFunc("GET /console/{app}/ws", app.handleConsoleWS)
-	mux.HandleFunc("GET /console/{app}/sessions", app.handleConsoleSessions)
-	mux.HandleFunc("POST /console/{app}/sessions/{id}/kill", app.handleConsoleKill)
+	mux.HandleFunc("GET /keys/{sprite}", app.handleAPIKeys)
+	mux.HandleFunc("POST /keys/{sprite}", app.handleAPIKeyCreate)
+	mux.HandleFunc("POST /keys/{sprite}/{id}/revoke", app.handleAPIKeyRevoke)
+	mux.HandleFunc("GET /console/{sprite}", app.handleConsole)
+	mux.HandleFunc("GET /console/{sprite}/ws", app.handleConsoleWS)
+	mux.HandleFunc("GET /console/{sprite}/sessions", app.handleConsoleSessions)
+	mux.HandleFunc("POST /console/{sprite}/sessions/{id}/kill", app.handleConsoleKill)
 	mux.HandleFunc("GET /static/", app.handleStatic)
 	mux.HandleFunc("/", app.handleRoot)
 
@@ -279,7 +279,7 @@ func (a *App) handleCallback(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]string{"redirect_to": a.safeRedirectTarget(request.ReturnTo)})
 }
 
-// handleRoot serves the apps list, which is the landing page for everyone
+// handleRoot serves the sprites list, which is the landing page for everyone
 // signed in. It is also the mux's catch-all, so an unknown path must 404 here
 // rather than quietly render the dashboard.
 func (a *App) handleRoot(w http.ResponseWriter, r *http.Request) {
@@ -291,19 +291,19 @@ func (a *App) handleRoot(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *App) handleProxy(w http.ResponseWriter, r *http.Request) {
-	label, ok := config.AppLabelFromHost(a.cfg.SpriteDomain, r.Host)
+	label, ok := config.SpriteLabelFromHost(a.cfg.SpriteDomain, r.Host)
 	if !ok || registry.IsReservedName(label) {
-		writeError(w, http.StatusNotFound, "route_not_found", "no app registered for this host")
+		writeError(w, http.StatusNotFound, "route_not_found", "no sprite registered for this host")
 		return
 	}
 	appEntry, err := a.registry.Get(r.Context(), label)
 	if err != nil {
 		if !errors.Is(err, registry.ErrNotFound) {
-			a.logger.Error("registry lookup failed", "app", label, "err", err)
-			writeError(w, http.StatusBadGateway, "registry_error", "unable to resolve app")
+			a.logger.Error("registry lookup failed", "sprite", label, "err", err)
+			writeError(w, http.StatusBadGateway, "registry_error", "unable to resolve sprite")
 			return
 		}
-		writeError(w, http.StatusNotFound, "route_not_found", "no app registered for this host")
+		writeError(w, http.StatusNotFound, "route_not_found", "no sprite registered for this host")
 		return
 	}
 
@@ -314,7 +314,7 @@ func (a *App) handleProxy(w http.ResponseWriter, r *http.Request) {
 	if presented := r.Header.Get(headerAPIKey); presented != "" {
 		session, err = a.authenticateAPIKey(r.Context(), presented, label)
 		if err != nil {
-			writeError(w, http.StatusUnauthorized, "invalid_api_key", "API key is invalid, expired, or not valid for this app")
+			writeError(w, http.StatusUnauthorized, "invalid_api_key", "API key is invalid, expired, or not valid for this sprite")
 			return
 		}
 	} else {
@@ -327,13 +327,13 @@ func (a *App) handleProxy(w http.ResponseWriter, r *http.Request) {
 	// Runs for keys too, so a key is never more powerful than its owner and
 	// dropping an email from allowed_emails revokes their keys with it.
 	if !appEntry.Allows(session.Email) {
-		writeError(w, http.StatusForbidden, "forbidden", "user is not allowed to access this app")
+		writeError(w, http.StatusForbidden, "forbidden", "user is not allowed to access this sprite")
 		return
 	}
 
 	target, err := url.Parse(appEntry.UpstreamURL)
 	if err != nil {
-		a.logger.Error("invalid registered upstream", "app", label, "err", err)
+		a.logger.Error("invalid registered upstream", "sprite", label, "err", err)
 		writeError(w, http.StatusBadGateway, "bad_upstream", "registered upstream is invalid")
 		return
 	}
@@ -400,7 +400,7 @@ func (a *App) requireSession(r *http.Request) (*auth.Session, error) {
 // authenticateAPIKey verifies a presented key and returns the identity it was
 // minted for. Its errors are deliberately undifferentiated so the caller's
 // single generic 401 leaves key ids unenumerable.
-func (a *App) authenticateAPIKey(ctx context.Context, presented, appLabel string) (*auth.Session, error) {
+func (a *App) authenticateAPIKey(ctx context.Context, presented, spriteLabel string) (*auth.Session, error) {
 	if a.keys == nil {
 		return nil, errors.New("api keys are not configured")
 	}
@@ -420,8 +420,8 @@ func (a *App) authenticateAPIKey(ctx context.Context, presented, appLabel string
 	if key.Expired(time.Now()) {
 		return nil, errors.New("api key expired")
 	}
-	if key.AppName != appLabel {
-		return nil, errors.New("api key is not valid for this app")
+	if key.SpriteName != spriteLabel {
+		return nil, errors.New("api key is not valid for this sprite")
 	}
 	return &auth.Session{
 		Email:    key.UserEmail,
@@ -431,17 +431,17 @@ func (a *App) authenticateAPIKey(ctx context.Context, presented, appLabel string
 }
 
 // isKnownUser gates sign-in: a user must be an admin or hold at least one
-// app grant to establish a session at all.
+// sprite grant to establish a session at all.
 func (a *App) isKnownUser(email string) bool {
 	if a.isAdmin(email) {
 		return true
 	}
-	apps, err := a.registry.List(context.Background())
+	sprites, err := a.registry.List(context.Background())
 	if err != nil {
 		a.logger.Error("registry list failed during sign-in", "err", err)
 		return false
 	}
-	for _, entry := range apps {
+	for _, entry := range sprites {
 		if entry.Allows(email) {
 			return true
 		}
@@ -455,7 +455,7 @@ func (a *App) isAdmin(email string) bool {
 }
 
 // absoluteRequestURL rebuilds the full URL of the inbound request, preserving
-// the app subdomain so login can return the browser to it.
+// the sprite subdomain so login can return the browser to it.
 func absoluteRequestURL(cfg *config.Config, r *http.Request) string {
 	u := *cfg.BaseURL
 	u.Host = r.Host
@@ -465,7 +465,7 @@ func absoluteRequestURL(cfg *config.Config, r *http.Request) string {
 }
 
 // safeRedirectTarget allows same-origin paths and absolute URLs within the
-// sprite domain (so users land back on the app subdomain they came from).
+// sprite domain (so users land back on the sprite subdomain they came from).
 func (a *App) safeRedirectTarget(candidate string) string {
 	if candidate == "" {
 		return "/"

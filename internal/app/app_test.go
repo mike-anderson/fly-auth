@@ -50,8 +50,8 @@ func TestBaseHostRoutesByRole(t *testing.T) {
 		path     string
 		email    string
 		wantCode int
-		// wantApps is whether the apps list rendered rather than another page.
-		wantApps bool
+		// wantSprites is whether the apps list rendered rather than another page.
+		wantSprites bool
 	}{
 		{"admin root", "/", "allowed@example.com", http.StatusOK, true},
 		{"member root", "/", "member@example.com", http.StatusOK, true},
@@ -71,8 +71,8 @@ func TestBaseHostRoutesByRole(t *testing.T) {
 			if rec.Code != tc.wantCode {
 				t.Fatalf("got %d, want %d", rec.Code, tc.wantCode)
 			}
-			if got := strings.Contains(rec.Body.String(), `id="apps"`); got != tc.wantApps {
-				t.Fatalf("apps list rendered = %v, want %v", got, tc.wantApps)
+			if got := strings.Contains(rec.Body.String(), `id="sprites"`); got != tc.wantSprites {
+				t.Fatalf("sprites list rendered = %v, want %v", got, tc.wantSprites)
 			}
 		})
 	}
@@ -81,7 +81,7 @@ func TestBaseHostRoutesByRole(t *testing.T) {
 func TestUnauthenticatedRequestsRedirectToLogin(t *testing.T) {
 	cfg := baseConfig(t)
 	store := registry.NewMemStore()
-	registerApp(t, store, "igor", "https://igor-org.sprites.app", "allowed@example.com")
+	registerSprite(t, store, "igor", "https://igor-org.sprites.app", "allowed@example.com")
 	server := newServer(cfg, store, apikey.NewMemStore())
 
 	req := httptest.NewRequest("GET", "https://igor.sprites.example.com/private", nil)
@@ -130,7 +130,7 @@ func TestAuthenticatedProxyAddsTrustedIdentityHeaders(t *testing.T) {
 
 	cfg := baseConfig(t)
 	store := registry.NewMemStore()
-	registerApp(t, store, "igor", upstream.URL, "allowed@example.com")
+	registerSprite(t, store, "igor", upstream.URL, "allowed@example.com")
 	server := newServer(cfg, store, apikey.NewMemStore())
 
 	req := httptest.NewRequest("GET", "https://igor.sprites.example.com/some/path?x=1", nil)
@@ -254,7 +254,7 @@ func TestAuthenticatedProxyReplacesAuthorizationForSprite(t *testing.T) {
 	cfg := baseConfig(t)
 	cfg.SpriteToken = "scoped-token"
 	store := registry.NewMemStore()
-	registerApp(t, store, "igor", "https://igor-org.sprites.app", "allowed@example.com")
+	registerSprite(t, store, "igor", "https://igor-org.sprites.app", "allowed@example.com")
 	server := newServer(cfg, store, apikey.NewMemStore())
 
 	req := httptest.NewRequest("GET", "https://igor.sprites.example.com/", nil)
@@ -275,7 +275,7 @@ func TestAPIKeyAuthenticatesProxyAndIsStrippedUpstream(t *testing.T) {
 	upstream := captureUpstream(t)
 	cfg := baseConfig(t)
 	store := registry.NewMemStore()
-	registerApp(t, store, "igor", "https://igor-org.sprites.app", "allowed@example.com")
+	registerSprite(t, store, "igor", "https://igor-org.sprites.app", "allowed@example.com")
 	keys := apikey.NewMemStore()
 	_, plaintext := issueKey(t, keys, "igor", "allowed@example.com")
 	server := newServer(cfg, store, keys)
@@ -302,9 +302,9 @@ func TestAPIKeyAuthenticatesProxyAndIsStrippedUpstream(t *testing.T) {
 func TestAPIKeyAuthenticationBoundaries(t *testing.T) {
 	cfg := baseConfig(t)
 	store := registry.NewMemStore()
-	registerApp(t, store, "igor", "https://igor-org.sprites.app", "allowed@example.com")
-	registerApp(t, store, "other", "https://other-org.sprites.app", "allowed@example.com")
-	registerApp(t, store, "revoked", "https://revoked-org.sprites.app", "someone-else@example.com")
+	registerSprite(t, store, "igor", "https://igor-org.sprites.app", "allowed@example.com")
+	registerSprite(t, store, "other", "https://other-org.sprites.app", "allowed@example.com")
+	registerSprite(t, store, "revoked", "https://revoked-org.sprites.app", "someone-else@example.com")
 	keys := apikey.NewMemStore()
 	_, valid := issueKey(t, keys, "igor", "allowed@example.com")
 	_, orphaned := issueKey(t, keys, "revoked", "allowed@example.com")
@@ -424,7 +424,7 @@ func TestCallbackGatesWhoMaySignIn(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			cfg := baseConfig(t)
 			store := registry.NewMemStore()
-			registerApp(t, store, "igor", "https://igor-org.sprites.app", "friend@example.com")
+			registerSprite(t, store, "igor", "https://igor-org.sprites.app", "friend@example.com")
 			server := New(cfg, claimsVerifier(tc.claims), store, apikey.NewMemStore(), console.NewFakeClient())
 
 			req := httptest.NewRequest("POST", "https://sprites.example.com/auth/callback", strings.NewReader(`{"access_token":"test-token"}`))

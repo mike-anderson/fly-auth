@@ -71,7 +71,7 @@ func (f *fakeConsole) killedIDs() []string {
 func consoleStore(t *testing.T) *registry.MemStore {
 	t.Helper()
 	store := registry.NewMemStore()
-	if err := store.Upsert(context.Background(), &registry.App{
+	if err := store.Upsert(context.Background(), &registry.Sprite{
 		Name:          "igor",
 		UpstreamURL:   "https://igor-blgdk.sprites.app",
 		AllowedEmails: []string{"friend@example.com", "operator@example.com"},
@@ -140,9 +140,9 @@ func TestConsolePageAccess(t *testing.T) {
 	}{
 		{"admin", "allowed@example.com", "/console/igor", http.StatusOK},
 		{"console user", "operator@example.com", "/console/igor", http.StatusOK},
-		{"app access only", "friend@example.com", "/console/igor", http.StatusForbidden},
+		{"sprite access only", "friend@example.com", "/console/igor", http.StatusForbidden},
 		{"anonymous", "", "/console/igor", http.StatusFound},
-		{"unknown app", "allowed@example.com", "/console/nope", http.StatusNotFound},
+		{"unknown sprite", "allowed@example.com", "/console/nope", http.StatusNotFound},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -202,7 +202,7 @@ func TestConsoleWebsocketRejectionsHappenBeforeTheUpgrade(t *testing.T) {
 		{"missing origin", "allowed@example.com", "", "/console/igor/ws", http.StatusForbidden},
 		{"foreign origin", "allowed@example.com", "https://evil.example.com", "/console/igor/ws", http.StatusForbidden},
 		{"not permitted", "friend@example.com", "https://sprites.example.com", "/console/igor/ws", http.StatusForbidden},
-		{"unknown app", "allowed@example.com", "https://sprites.example.com", "/console/nope/ws", http.StatusNotFound},
+		{"unknown sprite", "allowed@example.com", "https://sprites.example.com", "/console/nope/ws", http.StatusNotFound},
 		{"bad session id", "allowed@example.com", "https://sprites.example.com", "/console/igor/ws?session=../../etc", http.StatusBadRequest},
 	}
 	for _, tc := range cases {
@@ -342,9 +342,9 @@ func TestConsoleSessionsEndpoint(t *testing.T) {
 		path  string
 		want  int
 	}{
-		{"app access only", "friend@example.com", "/console/igor/sessions", http.StatusForbidden},
+		{"sprite access only", "friend@example.com", "/console/igor/sessions", http.StatusForbidden},
 		{"anonymous", "", "/console/igor/sessions", http.StatusUnauthorized},
-		{"unknown app", "allowed@example.com", "/console/nope/sessions", http.StatusNotFound},
+		{"unknown sprite", "allowed@example.com", "/console/nope/sessions", http.StatusNotFound},
 	} {
 		if rec := get(tc.email, tc.path); rec.Code != tc.want {
 			t.Fatalf("%s: got %d, want %d", tc.name, rec.Code, tc.want)

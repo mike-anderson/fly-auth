@@ -14,7 +14,7 @@ import (
 const schema = `
 CREATE TABLE IF NOT EXISTS api_keys (
   id         text PRIMARY KEY,
-  app_name   text NOT NULL REFERENCES apps(name) ON DELETE CASCADE,
+  app_name   text NOT NULL REFERENCES apps(name) ON DELETE CASCADE, -- SpriteName
   user_email text NOT NULL,
   user_id    text NOT NULL,
   user_name  text NOT NULL DEFAULT '',
@@ -41,7 +41,7 @@ func NewPGStore(ctx context.Context, pool *pgxpool.Pool) (*PGStore, error) {
 
 func scanKey(row pgx.Row) (*Key, error) {
 	var key Key
-	err := row.Scan(&key.ID, &key.AppName, &key.UserEmail, &key.UserID,
+	err := row.Scan(&key.ID, &key.SpriteName, &key.UserEmail, &key.UserID,
 		&key.UserName, &key.Label, &key.TokenHash, &key.CreatedAt, &key.ExpiresAt)
 	if err != nil {
 		return nil, err
@@ -85,7 +85,7 @@ func (s *PGStore) Create(ctx context.Context, key *Key) error {
 	_, err := s.pool.Exec(ctx, `
 INSERT INTO api_keys (id, app_name, user_email, user_id, user_name, label, token_hash, expires_at)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
-		key.ID, key.AppName, key.UserEmail, key.UserID,
+		key.ID, key.SpriteName, key.UserEmail, key.UserID,
 		key.UserName, key.Label, key.TokenHash, key.ExpiresAt,
 	)
 	if err != nil {

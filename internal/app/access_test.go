@@ -11,10 +11,10 @@ import (
 	"fly-auth/internal/registry"
 )
 
-func TestPerAppAllowlistDeniedUserGetsForbidden(t *testing.T) {
+func TestPerSpriteAllowlistDeniedUserGetsForbidden(t *testing.T) {
 	cfg := baseConfig(t)
 	store := registry.NewMemStore()
-	registerApp(t, store, "igor", "https://igor-org.sprites.app", "someoneelse@example.com")
+	registerSprite(t, store, "igor", "https://igor-org.sprites.app", "someoneelse@example.com")
 	server := newServer(cfg, store, apikey.NewMemStore())
 
 	req := httptest.NewRequest("GET", "https://igor.sprites.example.com/", nil)
@@ -30,7 +30,7 @@ func TestPerAppAllowlistDeniedUserGetsForbidden(t *testing.T) {
 func TestPostRoutesRequireCSRF(t *testing.T) {
 	cfg := baseConfig(t)
 	store := registry.NewMemStore()
-	registerApp(t, store, "igor", "https://igor-org.sprites.app", "allowed@example.com")
+	registerSprite(t, store, "igor", "https://igor-org.sprites.app", "allowed@example.com")
 	keys := apikey.NewMemStore()
 	id, _ := issueKey(t, keys, "igor", "allowed@example.com")
 	server := newServer(cfg, store, keys)
@@ -39,9 +39,9 @@ func TestPostRoutesRequireCSRF(t *testing.T) {
 	paths := []string{
 		"/keys/igor",
 		"/keys/igor/" + id + "/revoke",
-		"/dashboard/new",
-		"/dashboard/apps/igor/edit",
-		"/dashboard/apps/igor/delete",
+		"/dashboard/sprites/new",
+		"/dashboard/sprites/igor/edit",
+		"/dashboard/sprites/igor/delete",
 	}
 	for _, path := range paths {
 		form := url.Values{
@@ -66,27 +66,27 @@ func TestPostRoutesRequireCSRF(t *testing.T) {
 
 func TestCanConsole(t *testing.T) {
 	a := &App{cfg: baseConfig(t)}
-	entry := &registry.App{
+	entry := &registry.Sprite{
 		Name:          "igor",
 		AllowedEmails: []string{"friend@example.com", "ops@example.com"},
 		ConsoleEmails: []string{"ops@example.com"},
 	}
 	// A row written outside the form can hold a console grant the allowlist
 	// does not: a terminal must never outrank plain HTTP access.
-	stale := &registry.App{
+	stale := &registry.Sprite{
 		Name:          "igor",
 		AllowedEmails: []string{"friend@example.com"},
 		ConsoleEmails: []string{"ghost@example.com"},
 	}
 	cases := []struct {
 		name  string
-		entry *registry.App
+		entry *registry.Sprite
 		email string
 		want  bool
 	}{
 		{"admin", entry, "allowed@example.com", true},
 		{"listed for console", entry, "OPS@Example.com", true},
-		{"app access only", entry, "friend@example.com", false},
+		{"sprite access only", entry, "friend@example.com", false},
 		{"missing app", nil, "ops@example.com", false},
 		{"console without app access", stale, "ghost@example.com", false},
 	}

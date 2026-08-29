@@ -52,7 +52,7 @@ func TestNormalizeEmails(t *testing.T) {
 }
 
 func TestAllowsConsoleIsCaseInsensitive(t *testing.T) {
-	entry := &App{ConsoleEmails: []string{"ops@example.com"}}
+	entry := &Sprite{ConsoleEmails: []string{"ops@example.com"}}
 	if !entry.AllowsConsole("OPS@Example.com") {
 		t.Fatal("expected case-insensitive console match")
 	}
@@ -62,12 +62,12 @@ func TestAllowsConsoleIsCaseInsensitive(t *testing.T) {
 	if entry.Allows("ops@example.com") {
 		t.Fatal("console list must not grant app access")
 	}
-	if (&App{AllowedEmails: []string{"user@example.com"}}).AllowsConsole("user@example.com") {
+	if (&Sprite{AllowedEmails: []string{"user@example.com"}}).AllowsConsole("user@example.com") {
 		t.Fatal("allowlist must not imply console access")
 	}
 }
 
-func TestValidateConsoleEmailsRequiresAppAccess(t *testing.T) {
+func TestValidateConsoleEmailsRequiresSpriteAccess(t *testing.T) {
 	allowed := []string{"a@example.com", "b@example.com"}
 	if err := ValidateConsoleEmails(nil, allowed); err != nil {
 		t.Fatalf("empty console list should be valid: %v", err)
@@ -79,7 +79,7 @@ func TestValidateConsoleEmailsRequiresAppAccess(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected error for console email outside the allowlist")
 	}
-	if err.Error() != "console access requires app access: c@example.com" {
+	if err.Error() != "console access requires sprite access: c@example.com" {
 		t.Fatalf("unexpected message %q", err.Error())
 	}
 	if err := ValidateConsoleEmails([]string{" A@Example.com "}, allowed); err != nil {
@@ -92,29 +92,29 @@ type countingStore struct {
 	gets  int
 }
 
-func (c *countingStore) Get(ctx context.Context, name string) (*App, error) {
+func (c *countingStore) Get(ctx context.Context, name string) (*Sprite, error) {
 	c.gets++
 	return c.inner.Get(ctx, name)
 }
-func (c *countingStore) List(ctx context.Context) ([]App, error) { return c.inner.List(ctx) }
-func (c *countingStore) Upsert(ctx context.Context, app *App) error {
+func (c *countingStore) List(ctx context.Context) ([]Sprite, error) { return c.inner.List(ctx) }
+func (c *countingStore) Upsert(ctx context.Context, app *Sprite) error {
 	return c.inner.Upsert(ctx, app)
 }
 func (c *countingStore) Delete(ctx context.Context, name string) error {
 	return c.inner.Delete(ctx, name)
 }
 
-type memStore struct{ apps map[string]*App }
+type memStore struct{ apps map[string]*Sprite }
 
-func (m *memStore) Get(_ context.Context, name string) (*App, error) {
+func (m *memStore) Get(_ context.Context, name string) (*Sprite, error) {
 	entry, ok := m.apps[name]
 	if !ok {
 		return nil, ErrNotFound
 	}
 	return entry, nil
 }
-func (m *memStore) List(context.Context) ([]App, error) { return nil, nil }
-func (m *memStore) Upsert(_ context.Context, app *App) error {
+func (m *memStore) List(context.Context) ([]Sprite, error) { return nil, nil }
+func (m *memStore) Upsert(_ context.Context, app *Sprite) error {
 	m.apps[app.Name] = app
 	return nil
 }
@@ -124,12 +124,12 @@ func (m *memStore) Delete(_ context.Context, name string) error {
 }
 
 func TestCachedStoreCachesAndInvalidates(t *testing.T) {
-	inner := &memStore{apps: map[string]*App{}}
+	inner := &memStore{apps: map[string]*Sprite{}}
 	counting := &countingStore{inner: inner}
 	cache := NewCachedStore(counting, time.Minute)
 	ctx := context.Background()
 
-	entry := &App{Name: "igor", UpstreamURL: "https://igor-x.sprites.app", AllowedEmails: []string{"a@example.com"}}
+	entry := &Sprite{Name: "igor", UpstreamURL: "https://igor-x.sprites.app", AllowedEmails: []string{"a@example.com"}}
 	if err := cache.Upsert(ctx, entry); err != nil {
 		t.Fatalf("upsert: %v", err)
 	}
@@ -159,7 +159,7 @@ func TestCachedStoreCachesAndInvalidates(t *testing.T) {
 }
 
 func TestCachedStoreExpiresEntries(t *testing.T) {
-	inner := &memStore{apps: map[string]*App{"igor": {Name: "igor", UpstreamURL: "https://igor-x.sprites.app"}}}
+	inner := &memStore{apps: map[string]*Sprite{"igor": {Name: "igor", UpstreamURL: "https://igor-x.sprites.app"}}}
 	counting := &countingStore{inner: inner}
 	cache := NewCachedStore(counting, time.Nanosecond)
 	ctx := context.Background()

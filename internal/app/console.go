@@ -24,9 +24,9 @@ const (
 	maxTTYDim   = 500
 )
 
-// spriteName resolves the API name of the app's sprite from its upstream URL,
-// falling back to the app's own name.
-func (a *App) spriteName(entry *registry.App) string {
+// spriteName resolves the API name of the sprite from its upstream URL,
+// falling back to the sprite's own name.
+func (a *App) spriteName(entry *registry.Sprite) string {
 	if name, ok := console.SpriteName(entry.UpstreamURL, a.cfg.SpriteOrgID); ok {
 		return name
 	}
@@ -42,7 +42,7 @@ func (a *App) handleConsole(w http.ResponseWriter, r *http.Request) {
 	}
 	view := &consoleView{
 		Page:         a.consolePage(r, session, entry),
-		App:          entry,
+		Sprite:       entry,
 		SessionsJSON: "[]",
 	}
 	// A cold sprite can fail this call and be reachable a moment later, so the
@@ -50,7 +50,7 @@ func (a *App) handleConsole(w http.ResponseWriter, r *http.Request) {
 	sessions, err := a.console.ListSessions(r.Context(), a.spriteName(entry))
 	switch {
 	case err != nil:
-		a.logger.Warn("console session list failed", "app", entry.Name, "err", err)
+		a.logger.Warn("console session list failed", "sprite", entry.Name, "err", err)
 		view.Error = "Unable to list sessions on this sprite. It may be waking up — reload to try again."
 	case len(sessions) > 0:
 		if encoded, err := json.Marshal(sessions); err == nil {
@@ -60,11 +60,11 @@ func (a *App) handleConsole(w http.ResponseWriter, r *http.Request) {
 	a.render(w, r, "console", http.StatusOK, view)
 }
 
-func (a *App) consolePage(r *http.Request, session *auth.Session, entry *registry.App) web.Page {
+func (a *App) consolePage(r *http.Request, session *auth.Session, entry *registry.Sprite) web.Page {
 	page := a.page(r, session, "Console — "+entry.Name)
 	page.Crumbs = []web.Crumb{
-		{Label: "Apps", Href: "/dashboard", Icon: "apps"},
-		a.appCrumb(session, entry),
+		{Label: "Sprites", Href: "/dashboard", Icon: "sprites"},
+		a.spriteCrumb(session, entry),
 		{Label: "Console", Icon: "console"},
 	}
 	return page
@@ -77,7 +77,7 @@ func (a *App) handleConsoleSessions(w http.ResponseWriter, r *http.Request) {
 	}
 	sessions, err := a.console.ListSessions(r.Context(), a.spriteName(entry))
 	if err != nil {
-		a.logger.Warn("console session list failed", "app", entry.Name, "err", err)
+		a.logger.Warn("console session list failed", "sprite", entry.Name, "err", err)
 		writeJSON(w, http.StatusBadGateway, map[string]string{"error": "unable to list sessions"})
 		return
 	}
@@ -111,7 +111,7 @@ func (a *App) handleConsoleWS(w http.ResponseWriter, r *http.Request) {
 	// Origin is already checked above against the gateway's base URL.
 	browser, err := websocket.Accept(w, r, &websocket.AcceptOptions{InsecureSkipVerify: true})
 	if err != nil {
-		a.logger.Warn("console websocket accept failed", "app", entry.Name, "err", err)
+		a.logger.Warn("console websocket accept failed", "sprite", entry.Name, "err", err)
 		return
 	}
 	defer browser.CloseNow()
@@ -129,14 +129,14 @@ func (a *App) handleConsoleWS(w http.ResponseWriter, r *http.Request) {
 	}
 	upstream, err := a.console.Dial(r.Context(), sprite, opts)
 	if err != nil {
-		a.logger.Warn("console dial failed", "app", entry.Name, "sprite", sprite, "user", session.Email, "session", sessionID, "err", err)
+		a.logger.Warn("console dial failed", "sprite", entry.Name, "sprite", sprite, "user", session.Email, "session", sessionID, "err", err)
 		_ = browser.Write(r.Context(), websocket.MessageText, []byte(`{"type":"error","error":"unable to open a session on this sprite"}`))
 		_ = browser.Close(websocket.StatusInternalError, "dial failed")
 		return
 	}
 
 	a.logger.Info("console session started",
-		"app", entry.Name, "sprite", sprite, "user", session.Email,
+		"sprite", entry.Name, "sprite", sprite, "user", session.Email,
 		"session", upstream.SessionID, "attached", sessionID != "")
 
 	result := console.Bridge(r.Context(), browser, upstream, console.BridgeOptions{
@@ -146,7 +146,7 @@ func (a *App) handleConsoleWS(w http.ResponseWriter, r *http.Request) {
 
 	// Terminal contents are never logged: only counters and the reason.
 	a.logger.Info("console session ended",
-		"app", entry.Name, "sprite", sprite, "user", session.Email,
+		"sprite", entry.Name, "sprite", sprite, "user", session.Email,
 		"session", upstream.SessionID, "reason", result.Reason,
 		"exit_code", result.ExitCode, "bytes_in", result.BytesToUpstream,
 		"bytes_out", result.BytesToBrowser)
@@ -191,10 +191,10 @@ func (a *App) handleConsoleKill(w http.ResponseWriter, r *http.Request) {
 	}
 	sprite := a.spriteName(entry)
 	if err := a.console.Kill(r.Context(), sprite, id); err != nil {
-		a.logger.Error("console kill failed", "app", entry.Name, "sprite", sprite, "session", id, "err", err)
+		a.logger.Error("console kill failed", "sprite", entry.Name, "sprite", sprite, "session", id, "err", err)
 		writeJSON(w, http.StatusBadGateway, map[string]string{"error": "unable to kill that session"})
 		return
 	}
-	a.logger.Info("console session killed", "app", entry.Name, "sprite", sprite, "user", session.Email, "session", id)
+	a.logger.Info("console session killed", "sprite", entry.Name, "sprite", sprite, "user", session.Email, "session", id)
 	writeJSON(w, http.StatusOK, map[string]bool{"killed": true})
 }

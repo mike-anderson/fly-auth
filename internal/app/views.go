@@ -14,26 +14,26 @@ import (
 // panic rather than a request-time surprise.
 var views = must(web.Load(web.Assets))
 
-// appRow is one dashboard row: the app plus what this viewer may do with it.
-type appRow struct {
-	registry.App
+// spriteRow is one dashboard row: the sprite plus what this viewer may do with it.
+type spriteRow struct {
+	registry.Sprite
 	CanConsole bool
 }
 
 type dashboardView struct {
 	web.Page
-	Apps   []appRow
-	Domain string
+	Sprites []spriteRow
+	Domain  string
 }
 
-type appFormView struct {
+type spriteFormView struct {
 	web.Page
-	App     *registry.App
+	Sprite  *registry.Sprite
 	Editing bool
 	OrgID   string
 	Error   string
 	// Suggestions feeds the form's <datalist> with every email already allowed
-	// on some app.
+	// on some sprite.
 	Suggestions []string
 }
 
@@ -44,7 +44,7 @@ type accountView struct {
 
 type apiKeysView struct {
 	web.Page
-	App    *registry.App
+	Sprite *registry.Sprite
 	Keys   []apikey.Key
 	NewKey string
 	Error  string
@@ -53,7 +53,7 @@ type apiKeysView struct {
 // consoleView drives the terminal page.
 type consoleView struct {
 	web.Page
-	App *registry.App
+	Sprite *registry.Sprite
 	// SessionsJSON is the session list as a JSON array, embedded so the tab
 	// strip renders without a first round trip. It lands in an HTML attribute,
 	// where html/template escapes a plain string correctly.
@@ -71,23 +71,23 @@ type errorView struct {
 // flashCodes maps the only query-parameter codes a redirect may carry, so
 // nothing user-controlled is ever reflected.
 var flashCodes = map[string]web.Flash{
-	"saved":   {Kind: "success", Text: "App saved."},
-	"deleted": {Kind: "success", Text: "App deleted."},
+	"saved":   {Kind: "success", Text: "Sprite saved."},
+	"deleted": {Kind: "success", Text: "Sprite deleted."},
 	"revoked": {Kind: "success", Text: "API key revoked."},
 }
 
-// appCrumb is the lettered tile step in an app-scoped trail. Only an admin
-// can act on an app, so only an admin gets it as a link to the edit form; for
+// spriteCrumb is the lettered tile step in a sprite-scoped trail. Only an admin
+// can act on a sprite, so only an admin gets it as a link to the edit form; for
 // everyone else it is plain text.
-func (a *App) appCrumb(session *auth.Session, entry *registry.App) web.Crumb {
+func (a *App) spriteCrumb(session *auth.Session, entry *registry.Sprite) web.Crumb {
 	crumb := web.Crumb{Label: entry.Name, Tile: initial(entry.Name)}
 	if session != nil && a.isAdmin(session.Email) {
-		crumb.Href = "/dashboard/apps/" + entry.Name + "/edit"
+		crumb.Href = "/dashboard/sprites/" + entry.Name + "/edit"
 	}
 	return crumb
 }
 
-// initial is the single character an app tile shows.
+// initial is the single character a sprite tile shows.
 func initial(name string) string {
 	for _, r := range name {
 		return strings.ToUpper(string(r))

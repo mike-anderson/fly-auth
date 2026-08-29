@@ -1,15 +1,15 @@
 # fly-auth
 
-Go multi-app auth gateway for private Fly Sprites, deployed on Fly.io. It authenticates users with Neon Managed Better Auth (Google and GitHub OAuth, email+password with OTP verification, magic links, phone/SMS OTP, password reset) and routes `<sprite>.sprites.andersonapps.ca` to the matching private Sprite, with per-app access control managed from a built-in admin dashboard.
+Go multi-sprite auth gateway for private Fly Sprites, deployed on Fly.io. It authenticates users with Neon Managed Better Auth (Google and GitHub OAuth, email+password with OTP verification, magic links, phone/SMS OTP, password reset) and routes `<sprite>.sprites.andersonapps.ca` to the matching private Sprite, with per-sprite access control managed from a built-in admin dashboard.
 
 ## Architecture
 
 1. `*.sprites.andersonapps.ca` is a wildcard CNAME to the `andersonapps-fly-auth` Fly app (wildcard cert via DNS-01).
 2. The bare domain `sprites.andersonapps.ca` serves the admin dashboard and the auth flow (`/auth/*`, `/api/auth/*`).
-3. A request to `https://<name>.sprites.andersonapps.ca/...` is resolved through the app registry (Neon Postgres, cached in-memory) to the Sprite's private URL `https://<name>-<org-id>.sprites.app`.
-4. The browser logs in once on the base domain; the session cookie is scoped to `.sprites.andersonapps.ca` so it covers every app subdomain, and `return_to` preserves the original app host.
+3. A request to `https://<name>.sprites.andersonapps.ca/...` is resolved through the sprite registry (Neon Postgres, cached in-memory) to the Sprite's private URL `https://<name>-<org-id>.sprites.app`.
+4. The browser logs in once on the base domain; the session cookie is scoped to `.sprites.andersonapps.ca` so it covers every sprite subdomain, and `return_to` preserves the original sprite host.
 5. The gateway verifies the Neon EdDSA JWT (signature, issuer, audience, expiry, subject, email), then issues a signed, HttpOnly proxy session cookie.
-6. Per-app access is enforced from the registry: each app has its own `allowed_emails` list. An unlisted user gets `403`; an unregistered subdomain gets `404`.
+6. Per-sprite access is enforced from the registry: each sprite has its own `allowed_emails` list. An unlisted user gets `403`; an unregistered subdomain gets `404`.
 7. Upstream requests strip browser cookies and spoofable identity headers, inject the Sprites org token (only to HTTPS `*.sprites.app` hosts), and pass trusted identity headers:
    - `x-auth-user-email`
    - `x-auth-user-id`
@@ -25,47 +25,47 @@ The login page at `/auth/login` leads with the social providers and offers every
 - **Magic link** - passwordless email sign-in link (sign-up allowed).
 - **Phone/SMS OTP** - "Use a phone code instead" on the sign-in tab texts a code (`phoneNumber.sendOtp` / `phoneNumber.verify`). Phone OTP only works for accounts that also have a verified email, because the gateway's JWT verifier requires an `email` claim.
 
-**Create account** collects name, email (required), phone (optional), password (optional). A phone number provided at sign-up is stored on the auth profile so phone OTP can sign the user in later. If the password is left blank, the account is created passwordlessly: the user receives a magic link, and email verification is confirmed on first password sign-in. Server-side gating is unchanged: the JWT must carry a verified email (`emailVerified`), and the user must be an admin (`ALLOWED_EMAILS`) or hold at least one app grant, or the gateway rejects with `403`. Open IdP sign-up does not weaken this.
+**Create account** collects name, email (required), phone (optional), password (optional). A phone number provided at sign-up is stored on the auth profile so phone OTP can sign the user in later. If the password is left blank, the account is created passwordlessly: the user receives a magic link, and email verification is confirmed on first password sign-in. Server-side gating is unchanged: the JWT must carry a verified email (`emailVerified`), and the user must be an admin (`ALLOWED_EMAILS`) or hold at least one sprite grant, or the gateway rejects with `403`. Open IdP sign-up does not weaken this.
 
 All methods funnel through `/auth/complete`, which exchanges the Neon session for a JWT and POSTs it to `/auth/callback`.
 
-## App registry and dashboard
+## Sprite registry and dashboard
 
-The registry lives in the existing Neon Postgres project (table `apps`, auto-created at boot). The dashboard on the base domain lets admins (the `ALLOWED_EMAILS` list) add, edit, and delete apps: name (subdomain label), upstream URL (auto-derived from `SPRITE_ORG_ID` when blank), and per-app allowed emails.
+The registry lives in the existing Neon Postgres project (table `apps`, auto-created at boot). The dashboard on the base domain lets admins (the `ALLOWED_EMAILS` list) add, edit, and delete sprites: name (subdomain label), upstream URL (auto-derived from `SPRITE_ORG_ID` when blank), and per-sprite allowed emails.
 
 All HTML lives in `internal/web/templates`, embedded in the binary: `layout.html` (header, flash), `partials/`, one file per page under `pages/`, and the standalone `auth.html` for the login flow. CSS and browser JS are embedded too, under `internal/web/static`, and served from `/static/` with a 5-minute cache. Styling is Tailwind CSS 4 with the [daisyUI 5.7.22](https://daisyui.com) plugin, compiled ahead of time by the standalone Tailwind CLI (no Node) from `internal/web/css/input.css` into the committed `internal/web/static/app.css` — see "CSS build" below and `docs/UI_CLASSES.md` for the design tokens and component recipes. Interactivity is plain forms plus the [Alpine 3.16.3 CSP build](https://alpinejs.dev/advanced/csp) with its Persist and Resize plugins for local UI state (theme picker, allowed-email chips, copy-key button, the console terminal), from jsDelivr. The CSP build keeps `'unsafe-eval'` off pages that mint API keys. Each page's Alpine components are registered in a `<script nonce="{{.Nonce}}">` block at the bottom of its own template (the nonce is minted per response and is the only inline script the CSP admits), so a page is one file: markup plus the component behind it. `static/app.js` holds what every page shares — the pre-paint theme bootstrap, the theme button, the confirm dialog, and the `emailCombobox` component behind the reusable `combobox` partial. The Go build itself remains plain `go build`; the CSS step only runs when `input.css` or templates change.
 
-Adding a page is three touches: a template in `internal/web/templates/pages/`, a view struct plus handler, and a `mux` line in `internal/app/app.go`. There is no site menu — pages are reached from the header brand link, the account dropdown, or the apps list, and locate themselves with `web.Crumb` breadcrumbs.
+Adding a page is three touches: a template in `internal/web/templates/pages/`, a view struct plus handler, and a `mux` line in `internal/app/app.go`. There is no site menu — pages are reached from the header brand link, the account dropdown, or the sprites list, and locate themselves with `web.Crumb` breadcrumbs.
 
-Sprites themselves are created out-of-band with the `sprite` CLI (see the `private-sprite-service` skill); the dashboard only records routing and access. A user must be an admin or hold at least one app grant to sign in at all.
+Sprites themselves are created out-of-band with the `sprite` CLI (see the `private-sprite-service` skill); the dashboard only records routing and access. A user must be an admin or hold at least one sprite grant to sign in at all.
 
 ## API keys
 
-Machine clients reach an app with a key instead of a browser session:
+Machine clients reach a sprite with a key instead of a browser session:
 
 ```bash
-curl -H "X-API-Key: sk_<id>_<secret>" https://<app>.sprites.andersonapps.ca/
+curl -H "X-API-Key: sk_<id>_<secret>" https://<sprite>.sprites.andersonapps.ca/
 ```
 
-Any signed-in user mints their own keys at `/keys/<app>`, for an app they already have access to, with an optional label, and an expiry (30/90/365 days, or never). The secret is shown exactly once at creation and is never recoverable — only its SHA-256 digest is stored, in the `api_keys` table (auto-created at boot, foreign-keyed to `apps` so deleting an app drops its keys).
+Any signed-in user mints their own keys at `/keys/<sprite>`, for a sprite they already have access to, with an optional label, and an expiry (30/90/365 days, or never). The secret is shown exactly once at creation and is never recoverable — only its SHA-256 digest is stored, in the `api_keys` table (auto-created at boot, foreign-keyed to `apps` so deleting a sprite drops its keys).
 
-A key is scoped to one `(user, app)` pair and is never more powerful than the user who minted it: every request still re-checks that app's `allowed_emails`. There are three ways to kill one:
+A key is scoped to one `(user, sprite)` pair and is never more powerful than the user who minted it: every request still re-checks that sprite's `allowed_emails`. There are three ways to kill one:
 
 | Action | Takes effect |
 | --- | --- |
-| Revoke the key at `/keys/<app>` | Immediately on the machine serving the revoke; see the caveat below |
-| Remove the user from the app's allowed emails | Within 30s (registry cache TTL), on every machine |
-| Delete the app | Immediately (cascades) |
+| Revoke the key at `/keys/<sprite>` | Immediately on the machine serving the revoke; see the caveat below |
+| Remove the user from the sprite's allowed emails | Within 30s (registry cache TTL), on every machine |
+| Delete the sprite | Immediately (cascades) |
 
 **Cache caveat.** Key lookups are cached in memory for 5 minutes to keep a database round-trip off the proxy hot path, and revoking evicts the entry only on the machine that served the revoke. The gateway runs a single machine today (`min_machines_running = 0`), so revocation is effectively immediate — but if it is ever scaled past one machine, a revoked key can keep working on the others for up to 5 minutes. Removing the user from `allowed_emails` is the fast, global kill switch, because that path re-reads the shared registry.
 
-Keys authenticate app subdomains only. They do nothing on the dashboard, the account page, or `/api/auth/*`, and the header is stripped at the gateway so it never reaches a Sprite. An invalid key returns a JSON `401`, never an HTML login redirect.
+Keys authenticate sprite subdomains only. They do nothing on the dashboard, the account page, or `/api/auth/*`, and the header is stripped at the gateway so it never reaches a Sprite. An invalid key returns a JSON `401`, never an HTML login redirect.
 
 ## Console
 
-Users with the **console** permission on an app can open an interactive shell on its sprite from the dashboard host at `/console/<app>` (the Apps table links each row there). Console access is a second per-app list, `console_emails`. Because it can only ever be a subset of `allowed_emails`, the app form edits it as a *Console* checkbox on each allowed-email row rather than as its own list; the two comma-separated fields still go over the wire, and the server re-checks the subset rule on save. Admins always have console access. The permission gates only the console routes — proxying never consults it.
+Users with the **console** permission on a sprite can open an interactive shell on its sprite from the dashboard host at `/console/<sprite>` (the Sprites table links each row there). Console access is a second per-sprite list, `console_emails`. Because it can only ever be a subset of `allowed_emails`, the sprite form edits it as a *Console* checkbox on each allowed-email row rather than as its own list; the two comma-separated fields still go over the wire, and the server re-checks the subset rule on save. Admins always have console access. The permission gates only the console routes — proxying never consults it.
 
-The page is an [xterm.js](https://xtermjs.org) terminal. The browser opens a same-origin websocket to `/console/<app>/ws`, and the gateway bridges it to a TTY session on the sprite through the Sprites API (`wss://api.sprites.dev/v1/sprites/<sprite>/exec`). Binary frames are raw terminal bytes in both directions; text frames are JSON control messages (`resize`, `signal` from the browser; `session_info`, `exit`, `error`, `detached` to it). The browser never sees the API token, and the websocket route checks the `Origin` header because a websocket carries no CSRF token.
+The page is an [xterm.js](https://xtermjs.org) terminal. The browser opens a same-origin websocket to `/console/<sprite>/ws`, and the gateway bridges it to a TTY session on the sprite through the Sprites API (`wss://api.sprites.dev/v1/sprites/<sprite>/exec`). Binary frames are raw terminal bytes in both directions; text frames are JSON control messages (`resize`, `signal` from the browser; `session_info`, `exit`, `error`, `detached` to it). The browser never sees the API token, and the websocket route checks the `Origin` header because a websocket carries no CSRF token.
 
 Sessions live on the sprite, not in the gateway, which is what makes them survive both the browser and this gateway's scale-to-zero:
 
@@ -89,7 +89,7 @@ The terminal renders to a **canvas** ([`@xterm/addon-canvas`](https://www.npmjs.
 | --- | --- |
 | Fly app | `andersonapps-fly-auth` |
 | Gateway base | `https://sprites.andersonapps.ca` |
-| App pattern | `https://<name>.sprites.andersonapps.ca` |
+| Sprite pattern | `https://<name>.sprites.andersonapps.ca` |
 | Sprites org | `mike-anderson-515` |
 | Neon project | `muddy-breeze-57038090` |
 | Neon branch | `main` / `br-summer-rice-ax1wrmol` |
@@ -123,7 +123,7 @@ Wildcard certificates use the DNS-01 challenge; add the `_acme-challenge` CNAME 
 - `internal/auth` - signed proxy sessions and JWKS-backed JWT validation
 - `internal/config` - environment parsing, sprite-domain host matching, upstream constraints
 - `internal/console` - Sprites API client (sessions, exec websocket, kill) and the browser↔sprite bridge
-- `internal/registry` - app registry: Postgres store, in-memory cache, name/upstream validation
+- `internal/registry` - sprite registry: Postgres store, in-memory cache, name/upstream validation
 - `internal/web` - embedded templates and static assets, plus the renderer (layout, nav, flash, CSP)
 - `internal/web/css` - Tailwind source `input.css` and the pinned daisyUI plugin bundles; compiled to `internal/web/static/app.css`
 - `.agents/skills` - canonical portable setup and verification skills
@@ -187,7 +187,7 @@ make preview   # http://localhost:3001
 `cmd/preview` runs the real handlers and real templates against **fake,
 in-memory data**. No `.env`, no Postgres, no Neon Auth, no Sprites - so the
 admin panel can be iterated on and screenshotted with nothing provisioned. It
-seeds three apps (`sandbox`, `notebook`, `workbench`) and two API keys, and
+seeds three sprites (`sandbox`, `notebook`, `workbench`) and two API keys, and
 create/delete/revoke all work against the in-memory stores, so every form flow can be
 exercised end to end. Changes are lost on restart.
 
@@ -196,7 +196,7 @@ a session cookie gets one minted for it, so no login round-trip is needed.
 
 - `?as=<email>` switches the signed-in user and redirects back to the same path,
   e.g. `http://localhost:3001/account?as=guest@andersonapps.ca` to preview the
-  non-admin views. The apps list is visible to everyone, scoped to the apps that
+  non-admin views. The sprites list is visible to everyone, scoped to the sprites that
   user may reach, with the admin-only controls (add/edit/delete, the allowed
   emails column) hidden - as in production.
 - `/auth/login` still renders the real login page rather than auto-signing-in,
@@ -206,8 +206,8 @@ a session cookie gets one minted for it, so no login round-trip is needed.
 - `PORT` overrides the default `3001`.
 
 Pages worth looking at (the server prints these on start): `/dashboard`,
-`/dashboard/new`, `/dashboard/apps/sandbox/edit`, `/keys/sandbox`, `/account`,
-`/auth/login`, and `/dashboard/apps/does-not-exist/edit` for the 404 page.
+`/dashboard/sprites/new`, `/dashboard/sprites/sandbox/edit`, `/keys/sandbox`, `/account`,
+`/auth/login`, and `/dashboard/sprites/does-not-exist/edit` for the 404 page.
 
 The preview binary is a development tool only - the `Dockerfile` builds
 `./cmd/proxy` and nothing else.
@@ -272,10 +272,10 @@ The canonical skills follow the Agent Skills specification under `.agents/skills
 
 ## Test versus production
 
-The current Google provider uses Neon's shared development credentials, and transactional email (verification OTPs, magic links, password resets) is sent through Neon's shared email provider (`auth@mail.myneon.app`). Both are suitable for this test deployment, but production requires:
+The current Google provider uses Neon's shared development credentials, and transactional email (verification OTPs, magic links, password resets) is sent through Neon's shared email provider (`auth@mail.myneon.sprite`). Both are suitable for this test deployment, but production requires:
 
-- Custom Google OAuth credentials (shared keys show Neon branding on the consent screen). GitHub already uses custom app credentials.
-- A custom SMTP/email provider (`neon neon-auth config email-provider update`) for deliverability and branding; transactional mail currently sends from the shared `auth@mail.myneon.app`.
+- Custom Google OAuth credentials (shared keys show Neon branding on the consent screen). GitHub already uses custom sprite credentials.
+- A custom SMTP/email provider (`neon neon-auth config email-provider update`) for deliverability and branding; transactional mail currently sends from the shared `auth@mail.myneon.sprite`.
 - Confirming how SMS is delivered for phone OTP on the managed deployment (shared/test sender) and whether a custom SMS provider is needed for production volume.
 - Branding configuration and disabling localhost access.
 - Reviewing Neon's Auth production checklist, including email verification policy (currently required, OTP method).
@@ -287,10 +287,10 @@ The current Google provider uses Neon's shared development credentials, and tran
 - Never parse JWT claims without signature and claim validation.
 - Never deploy with an empty admin allowlist.
 - Never send `SPRITE_TOKEN` anywhere but a `sprites.app` host or `SPRITES_API_URL`; it never reaches a browser.
-- Console access is a subset of app access and is checked on every console route; websocket upgrades require a matching `Origin`.
+- Console access is a subset of sprite access and is checked on every console route; websocket upgrades require a matching `Origin`.
 - Never put access tokens in URLs.
 - Registry upstreams must be HTTPS `*.sprites.app` URLs; validation happens at registration.
-- Unregistered subdomains return `404`; apps with an empty allowlist deny everyone.
+- Unregistered subdomains return `404`; sprites with an empty allowlist deny everyone.
 - Never forward `X-API-Key` upstream; it is consumed at the gateway like `Authorization`.
 - Never log an API key secret; log the key id only.
-- API keys store a SHA-256 digest, never the secret, and are re-authorized against the app allowlist on every request.
+- API keys store a SHA-256 digest, never the secret, and are re-authorized against the sprite allowlist on every request.

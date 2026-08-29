@@ -17,12 +17,12 @@ import (
 // pageViews builds an empty view per page; a page missing an entry here fails
 // the test below.
 var pageViews = map[string]func() web.View{
-	"dashboard": func() web.View { return &dashboardView{} },
-	"app_form":  func() web.View { return &appFormView{App: &registry.App{}} },
-	"account":   func() web.View { return &accountView{} },
-	"api_keys":  func() web.View { return &apiKeysView{App: &registry.App{}} },
-	"console":   func() web.View { return &consoleView{App: &registry.App{}, SessionsJSON: "[]"} },
-	"error":     func() web.View { return &errorView{} },
+	"dashboard":   func() web.View { return &dashboardView{} },
+	"sprite_form": func() web.View { return &spriteFormView{Sprite: &registry.Sprite{}} },
+	"account":     func() web.View { return &accountView{} },
+	"api_keys":    func() web.View { return &apiKeysView{Sprite: &registry.Sprite{}} },
+	"console":     func() web.View { return &consoleView{Sprite: &registry.Sprite{}, SessionsJSON: "[]"} },
+	"error":       func() web.View { return &errorView{} },
 }
 
 func TestEveryPageRendersWithZeroValueView(t *testing.T) {
@@ -54,7 +54,7 @@ func TestRenderSetsSecurityHeadersOnAReRenderedForm(t *testing.T) {
 	server := newServer(cfg, registry.NewMemStore(), apikey.NewMemStore())
 	cookie := sessionCookie(t, cfg, "allowed@example.com")
 
-	rec := postForm(t, server, cfg, cookie, "/dashboard/new", url.Values{
+	rec := postForm(t, server, cfg, cookie, "/dashboard/sprites/new", url.Values{
 		"name":           {"bad"},
 		"upstream_url":   {"https://evil.example.com"},
 		"allowed_emails": {"friend@example.com"},
@@ -82,7 +82,7 @@ func TestDashboardErrorsAreHTML(t *testing.T) {
 	cfg := baseConfig(t)
 	server := newServer(cfg, registry.NewMemStore(), apikey.NewMemStore())
 
-	req := httptest.NewRequest("GET", "https://sprites.example.com/dashboard/new", nil)
+	req := httptest.NewRequest("GET", "https://sprites.example.com/dashboard/sprites/new", nil)
 	req.AddCookie(sessionCookie(t, cfg, "blocked@example.com"))
 	rec := httptest.NewRecorder()
 	server.ServeHTTP(rec, req)
@@ -125,7 +125,7 @@ func TestStaticAssetsServed(t *testing.T) {
 func TestDeleteAndRevokeRedirectWithAFlash(t *testing.T) {
 	cfg := baseConfig(t)
 	store := registry.NewMemStore()
-	registerApp(t, store, "igor", "https://igor-org.sprites.app", "owner@example.com")
+	registerSprite(t, store, "igor", "https://igor-org.sprites.app", "owner@example.com")
 	keys := apikey.NewMemStore()
 	id, _ := issueKey(t, keys, "igor", "owner@example.com")
 	server := newServer(cfg, store, keys)
@@ -133,7 +133,7 @@ func TestDeleteAndRevokeRedirectWithAFlash(t *testing.T) {
 	// Revoke first: the key routes resolve the app, which the delete removes.
 	cases := []struct{ name, email, path, location string }{
 		{"key revoke", "owner@example.com", "/keys/igor/" + id + "/revoke", "/keys/igor?ok=revoked"},
-		{"app delete", "allowed@example.com", "/dashboard/apps/igor/delete", "/dashboard?ok=deleted"},
+		{"app delete", "allowed@example.com", "/dashboard/sprites/igor/delete", "/dashboard?ok=deleted"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -157,13 +157,13 @@ func TestDeleteAndRevokeRedirectWithAFlash(t *testing.T) {
 	}
 }
 
-func TestAppCrumbLinksToEditForAdminsOnly(t *testing.T) {
+func TestSpriteCrumbLinksToEditForAdminsOnly(t *testing.T) {
 	cfg := baseConfig(t)
 	store := registry.NewMemStore()
-	registerApp(t, store, "igor", "https://igor-org.sprites.app", "member@example.com")
+	registerSprite(t, store, "igor", "https://igor-org.sprites.app", "member@example.com")
 	server := newServer(cfg, store, apikey.NewMemStore())
 
-	const editLink = `href="/dashboard/apps/igor/edit"`
+	const editLink = `href="/dashboard/sprites/igor/edit"`
 	cases := []struct {
 		name, email string
 		wantLink    bool
@@ -192,7 +192,7 @@ func TestAppCrumbLinksToEditForAdminsOnly(t *testing.T) {
 	}
 
 	// The edit form is where that link goes, so it must not link to itself.
-	req := httptest.NewRequest("GET", "https://sprites.example.com/dashboard/apps/igor/edit", nil)
+	req := httptest.NewRequest("GET", "https://sprites.example.com/dashboard/sprites/igor/edit", nil)
 	req.AddCookie(sessionCookie(t, cfg, "allowed@example.com"))
 	rec := httptest.NewRecorder()
 	server.ServeHTTP(rec, req)
@@ -201,14 +201,14 @@ func TestAppCrumbLinksToEditForAdminsOnly(t *testing.T) {
 	}
 }
 
-func TestAppFormSuggestsKnownEmails(t *testing.T) {
+func TestSpriteFormSuggestsKnownEmails(t *testing.T) {
 	cfg := baseConfig(t)
 	store := registry.NewMemStore()
-	registerApp(t, store, "igor", "https://igor-org.sprites.app", "zoe@example.com", "friend@example.com")
-	registerApp(t, store, "keeper", "https://keeper-org.sprites.app", "friend@example.com")
+	registerSprite(t, store, "igor", "https://igor-org.sprites.app", "zoe@example.com", "friend@example.com")
+	registerSprite(t, store, "keeper", "https://keeper-org.sprites.app", "friend@example.com")
 	server := newServer(cfg, store, apikey.NewMemStore())
 
-	req := httptest.NewRequest("GET", "https://sprites.example.com/dashboard/apps/igor/edit", nil)
+	req := httptest.NewRequest("GET", "https://sprites.example.com/dashboard/sprites/igor/edit", nil)
 	req.AddCookie(sessionCookie(t, cfg, "allowed@example.com"))
 	rec := httptest.NewRecorder()
 	server.ServeHTTP(rec, req)

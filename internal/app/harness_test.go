@@ -55,9 +55,9 @@ func newServer(cfg *config.Config, store registry.Store, keys apikey.Store) http
 	return New(cfg, approveAll, store, keys, console.NewFakeClient())
 }
 
-func issueKey(t *testing.T, store apikey.Store, appName, email string) (string, string) {
+func issueKey(t *testing.T, store apikey.Store, spriteName, email string) (string, string) {
 	t.Helper()
-	key, plaintext, err := apikey.Generate(appName, email, "user-123", "Test User", "test", nil)
+	key, plaintext, err := apikey.Generate(spriteName, email, "user-123", "Test User", "test", nil)
 	if err != nil {
 		t.Fatalf("Generate() error = %v", err)
 	}
@@ -112,9 +112,9 @@ func postForm(t *testing.T, server http.Handler, cfg *config.Config, cookie *htt
 	return rec
 }
 
-func registerApp(t *testing.T, store registry.Store, name, upstream string, emails ...string) {
+func registerSprite(t *testing.T, store registry.Store, name, upstream string, emails ...string) {
 	t.Helper()
-	if err := store.Upsert(context.Background(), &registry.App{
+	if err := store.Upsert(context.Background(), &registry.Sprite{
 		Name:          name,
 		UpstreamURL:   upstream,
 		AllowedEmails: registry.NormalizeEmails(emails),

@@ -13,11 +13,11 @@ import (
 	"fly-auth/internal/registry"
 )
 
-func TestDashboardScopesAppsAndAdminControls(t *testing.T) {
+func TestDashboardScopesSpritesAndAdminControls(t *testing.T) {
 	cfg := baseConfig(t)
 	store := registry.NewMemStore()
-	registerApp(t, store, "igor", "https://igor-org.sprites.app", "member@example.com")
-	registerApp(t, store, "keeper", "https://keeper-org.sprites.app", "someone-else@example.com")
+	registerSprite(t, store, "igor", "https://igor-org.sprites.app", "member@example.com")
+	registerSprite(t, store, "keeper", "https://keeper-org.sprites.app", "someone-else@example.com")
 	server := newServer(cfg, store, apikey.NewMemStore())
 
 	cases := []struct {
@@ -54,7 +54,7 @@ func TestDashboardScopesAppsAndAdminControls(t *testing.T) {
 				}
 			}
 			// Admin-only affordances: create, edit, delete, and the allowlist.
-			for _, marker := range []string{"/dashboard/new", "/dashboard/apps/igor/edit", "Allowed emails"} {
+			for _, marker := range []string{"/dashboard/sprites/new", "/dashboard/sprites/igor/edit", "Allowed emails"} {
 				if got := strings.Contains(body, marker); got != tc.wantAdmin {
 					t.Fatalf("%q present = %v, want %v", marker, got, tc.wantAdmin)
 				}
@@ -66,7 +66,7 @@ func TestDashboardScopesAppsAndAdminControls(t *testing.T) {
 	}
 }
 
-func TestAppSaveValidatesAndDerivesUpstream(t *testing.T) {
+func TestSpriteSaveValidatesAndDerivesUpstream(t *testing.T) {
 	cfg := baseConfig(t)
 	cfg.SpriteOrgID = "abc12"
 	store := registry.NewMemStore()
@@ -103,12 +103,12 @@ func TestAppSaveValidatesAndDerivesUpstream(t *testing.T) {
 			name:     "console access without app access",
 			form:     url.Values{"name": {"igor"}, "allowed_emails": {"friend@example.com"}, "console_emails": {"stranger@example.com"}},
 			want:     http.StatusBadRequest,
-			wantBody: "console access requires app access: stranger@example.com",
+			wantBody: "console access requires sprite access: stranger@example.com",
 		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			rec := postForm(t, server, cfg, cookie, "/dashboard/new", tc.form)
+			rec := postForm(t, server, cfg, cookie, "/dashboard/sprites/new", tc.form)
 			if rec.Code != tc.want {
 				t.Fatalf("got %d, want %d (%s)", rec.Code, tc.want, rec.Body.String())
 			}
@@ -132,7 +132,7 @@ func TestAppSaveValidatesAndDerivesUpstream(t *testing.T) {
 	}
 }
 
-func TestAppSaveStoresConsoleGrants(t *testing.T) {
+func TestSpriteSaveStoresConsoleGrants(t *testing.T) {
 	cfg := baseConfig(t)
 	store := registry.NewMemStore()
 	server := newServer(cfg, store, apikey.NewMemStore())
@@ -144,7 +144,7 @@ func TestAppSaveStoresConsoleGrants(t *testing.T) {
 		"allowed_emails": {"friend@example.com, Ops@Example.com"},
 		"console_emails": {"OPS@example.com"},
 	}
-	if rec := postForm(t, server, cfg, cookie, "/dashboard/new", form); rec.Code != http.StatusSeeOther {
+	if rec := postForm(t, server, cfg, cookie, "/dashboard/sprites/new", form); rec.Code != http.StatusSeeOther {
 		t.Fatalf("expected 303, got %d (%s)", rec.Code, rec.Body.String())
 	}
 	entry, err := store.Get(context.Background(), "igor")
@@ -159,7 +159,7 @@ func TestAppSaveStoresConsoleGrants(t *testing.T) {
 	}
 
 	form.Set("console_emails", "")
-	if rec := postForm(t, server, cfg, cookie, "/dashboard/apps/igor/edit", form); rec.Code != http.StatusSeeOther {
+	if rec := postForm(t, server, cfg, cookie, "/dashboard/sprites/igor/edit", form); rec.Code != http.StatusSeeOther {
 		t.Fatalf("expected 303, got %d (%s)", rec.Code, rec.Body.String())
 	}
 	entry, _ = store.Get(context.Background(), "igor")
