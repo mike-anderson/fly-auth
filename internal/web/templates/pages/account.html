@@ -1,58 +1,116 @@
 {{define "title"}}Account{{end}}
 {{define "content"}}
-<div class="flex w-full max-w-[660px] flex-col gap-5 lg:gap-7">
+<div class="flex w-full max-w-[660px] flex-col gap-5 lg:gap-7" x-data="account">
 
   <div class="flex flex-wrap items-center justify-between gap-4">
     <h1 class="font-display text-[21px] font-extrabold lg:text-[28px]">Account</h1>
   </div>
 
-  <form id="profile-form" class="flex flex-col gap-[18px] rounded-3xl border border-base-300 bg-base-100 p-[26px]">
+  <form class="flex flex-col gap-[18px] rounded-3xl border border-base-300 bg-base-100 p-[26px]" x-on:submit.prevent="saveProfile">
     <h2 class="font-display flex items-center gap-3 text-base font-extrabold">
       <span class="tile tile-lg hue-primary">{{template "icon-user"}}</span>Profile</h2>
     <fieldset class="fieldset gap-[7px]">
       <legend class="fieldset-legend text-[12.5px] font-bold text-muted">Name</legend>
-      <input id="name" class="input w-full border-border-strong" type="text" autocomplete="name" value="{{.Name}}">
+      <input class="input w-full border-border-strong" type="text" autocomplete="name" x-model="name">
     </fieldset>
     <fieldset class="fieldset gap-[7px]">
       <legend class="fieldset-legend text-[12.5px] font-bold text-muted">Email</legend>
-      <input id="email" class="input w-full border-border-strong read-only:cursor-not-allowed read-only:bg-base-200 read-only:text-muted"
+      <input class="input w-full border-border-strong read-only:cursor-not-allowed read-only:bg-base-200 read-only:text-muted"
              type="email" value="{{.Email}}" readonly>
       <span class="text-xs text-faint">Contact an admin to change your email.</span>
     </fieldset>
-    <button class="btn btn-primary btn-chunky self-start" type="submit">Save</button>
+    <button class="btn btn-primary btn-chunky self-start" type="submit" x-bind:disabled="loading">Save</button>
   </form>
 
-  <form id="password-form" class="flex flex-col gap-[18px] rounded-3xl border border-base-300 bg-base-100 p-[26px]">
+  <form class="flex flex-col gap-[18px] rounded-3xl border border-base-300 bg-base-100 p-[26px]" x-on:submit.prevent="changePassword">
     <h2 class="font-display flex items-center gap-3 text-base font-extrabold">
       <span class="tile tile-lg hue-primary">{{template "icon-lock"}}</span>Update password</h2>
     <fieldset class="fieldset gap-[7px]">
       <legend class="fieldset-legend text-[12.5px] font-bold text-muted">Current password</legend>
-      <input id="current-password" class="input w-full border-border-strong" type="password" autocomplete="current-password" required>
+      <input class="input w-full border-border-strong" type="password" autocomplete="current-password" required x-model="currentPassword">
     </fieldset>
     <div class="flex flex-col gap-[18px] sm:flex-row sm:gap-4">
       <fieldset class="fieldset flex-1 gap-[7px]">
         <legend class="fieldset-legend text-[12.5px] font-bold text-muted">New password</legend>
-        <input id="new-password" class="input w-full border-border-strong" type="password" autocomplete="new-password" required minlength="8">
+        <input class="input w-full border-border-strong" type="password" autocomplete="new-password" required minlength="8" x-model="newPassword">
       </fieldset>
       <fieldset class="fieldset flex-1 gap-[7px]">
         <legend class="fieldset-legend text-[12.5px] font-bold text-muted">Confirm new password</legend>
-        <input id="confirm-password" class="input w-full border-border-strong" type="password" autocomplete="new-password" required minlength="8">
+        <input class="input w-full border-border-strong" type="password" autocomplete="new-password" required minlength="8" x-model="confirmPassword">
       </fieldset>
     </div>
-    <button class="btn btn-primary btn-chunky self-start" type="submit">Update password</button>
+    <button class="btn btn-primary btn-chunky self-start" type="submit" x-bind:disabled="loading">Update password</button>
   </form>
 
-  <form id="phone-form" class="flex flex-col gap-[18px] rounded-3xl border border-base-300 bg-base-100 p-[26px]">
+  <form class="flex flex-col gap-[18px] rounded-3xl border border-base-300 bg-base-100 p-[26px]" x-on:submit.prevent="savePhone">
     <h2 class="font-display flex items-center gap-3 text-base font-extrabold">
       <span class="tile tile-lg hue-teal">{{template "icon-phone"}}</span>Update phone number</h2>
     <fieldset class="fieldset gap-[7px]">
       <legend class="fieldset-legend text-[12.5px] font-bold text-muted">Phone number</legend>
-      <input id="phone" class="input w-full border-border-strong" type="tel" autocomplete="tel" placeholder="+15555550123" value="{{.Phone}}">
+      <input class="input w-full border-border-strong" type="tel" autocomplete="tel" placeholder="+15555550123" x-model="phone">
     </fieldset>
-    <button class="btn btn-primary btn-chunky self-start" type="submit">Save phone number</button>
+    <button class="btn btn-primary btn-chunky self-start" type="submit" x-bind:disabled="loading">Save phone number</button>
   </form>
 
-  <p id="status" class="form-status text-[13.5px] text-muted"></p>
+  <p class="form-status text-[13.5px] text-muted" x-text="status" x-bind:class="statusClass"></p>
 </div>
 {{end}}
-{{define "scripts"}}<script type="module" src="/static/account.js"></script>{{end}}
+{{define "scripts"}}<script nonce="{{.Nonce}}">
+document.addEventListener("alpine:init", () => {
+  /** Profile, password and phone forms (x-data="account"), backed by the Neon auth SDK. */
+  Alpine.data("account", () => ({
+    auth: null,
+    name: {{.Name}},
+    phone: "",
+    currentPassword: "",
+    newPassword: "",
+    confirmPassword: "",
+    status: "",
+    statusError: false,
+    async init() {
+      const { createAuthClient } = await import("https://esm.sh/@neondatabase/neon-js@0.6.2-beta/auth");
+      this.auth = createAuthClient(new URL("/api/auth", location.origin).href, { fetchOptions: { credentials: "include" } });
+    },
+    get loading() {
+      return !this.auth;
+    },
+    get statusClass() {
+      return this.statusError ? "error" : "";
+    },
+    say(message, isError) {
+      this.status = message;
+      this.statusError = Boolean(isError);
+    },
+    /**
+     * @param {() => Promise<{error?: {message?: string}}>} request an SDK call
+     * @param {string} ok status on success
+     * @param {string} fail status when the SDK gives no message
+     * @returns {Promise<boolean>}
+     */
+    async run(request, ok, fail) {
+      try {
+        const result = await request();
+        if (result?.error) throw new Error(result.error.message || fail);
+        this.say(ok);
+        return true;
+      } catch (error) {
+        this.say(error.message || fail, true);
+        return false;
+      }
+    },
+    saveProfile() {
+      return this.run(() => this.auth.updateUser({ name: this.name.trim() }), "Profile updated successfully.", "Unable to update your name.");
+    },
+    async changePassword() {
+      if (this.newPassword !== this.confirmPassword) return this.say("New passwords do not match.", true);
+      const ok = await this.run(
+        () => this.auth.changePassword({ currentPassword: this.currentPassword, newPassword: this.newPassword }),
+        "Password updated successfully.", "Unable to update password.");
+      if (ok) this.currentPassword = this.newPassword = this.confirmPassword = "";
+    },
+    savePhone() {
+      return this.run(() => this.auth.updateUser({ phoneNumber: this.phone.trim() }), "Phone number updated successfully.", "Unable to update phone number.");
+    },
+  }));
+});
+</script>{{end}}

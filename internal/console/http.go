@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"log/slog"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -16,28 +15,30 @@ import (
 	"github.com/coder/websocket"
 )
 
+// Kill parameters. Interactive bash ignores TERM, so the escalation window is
+// short enough to keep the UI responsive.
+const (
+	killSignal  = "TERM"
+	killTimeout = 2 * time.Second
+)
+
 // HTTPClient talks to the Sprites API over HTTPS and WSS.
 type HTTPClient struct {
-	base   *url.URL
-	token  string
-	logger *slog.Logger
+	base  *url.URL
+	token string
 
 	// http serves the JSON endpoints; dialHTTP is pinned to HTTP/1.1 because
-	// a WebSocket upgrade cannot travel over an HTTP/2 connection (the SDK
-	// does the same).
+	// a WebSocket upgrade cannot travel over an HTTP/2 connection.
 	http     *http.Client
 	dialHTTP *http.Client
 }
 
 var _ Client = (*HTTPClient)(nil)
 
-// NewHTTPClient builds a client for base (typically https://api.sprites.dev).
-// The token is a Sprites API token; it is only ever sent to base's own
-// scheme+host.
-func NewHTTPClient(base *url.URL, token string, logger *slog.Logger) *HTTPClient {
-	if logger == nil {
-		logger = slog.Default()
-	}
+// NewHTTPClient builds a client for base. Every request URL is derived from
+// base and Go drops Authorization on a cross-host redirect, so the token never
+// leaves base's own host.
+func NewHTTPClient(base *url.URL, token string) *HTTPClient {
 	transport := http.DefaultTransport.(*http.Transport).Clone()
 	// An empty (non-nil) TLSNextProto disables HTTP/2 for this transport.
 	transport.TLSNextProto = map[string]func(string, *tls.Conn) http.RoundTripper{}
@@ -46,46 +47,11 @@ func NewHTTPClient(base *url.URL, token string, logger *slog.Logger) *HTTPClient
 	return &HTTPClient{
 		base:     &normalized,
 		token:    token,
-		logger:   logger,
 		http:     &http.Client{},
 		dialHTTP: &http.Client{Transport: transport},
 	}
 }
 
-// isAPIEndpoint reports whether u addresses the configured API. The token is
-// attached only when this is true, so a redirect or a mis-built URL can never
-// leak the credential to another host. ws/wss are compared as their http
-// equivalents because a WebSocket dial URL is the same endpoint.
-func (c *HTTPClient) isAPIEndpoint(u *url.URL) bool {
-	if u == nil || c.base == nil {
-		return false
-	}
-	return normalizeScheme(u.Scheme) == normalizeScheme(c.base.Scheme) &&
-		strings.EqualFold(u.Host, c.base.Host)
-}
-
-func normalizeScheme(scheme string) string {
-	switch strings.ToLower(scheme) {
-	case "ws":
-		return "http"
-	case "wss":
-		return "https"
-	default:
-		return strings.ToLower(scheme)
-	}
-}
-
-// authorize sets the bearer header when, and only when, the request targets
-// the API. It reports whether the header was set.
-func (c *HTTPClient) authorize(header http.Header, u *url.URL) bool {
-	if c.token == "" || !c.isAPIEndpoint(u) {
-		return false
-	}
-	header.Set("Authorization", "Bearer "+c.token)
-	return true
-}
-
-// apiURL builds an API URL with the given path and query.
 func (c *HTTPClient) apiURL(path string, query url.Values) *url.URL {
 	u := *c.base
 	u.Path = strings.TrimRight(c.base.Path, "/") + path
@@ -105,6 +71,12 @@ func (c *HTTPClient) wsURL(path string, query url.Values) *url.URL {
 	return u
 }
 
+func (c *HTTPClient) authorize(header http.Header) {
+	if c.token != "" {
+		header.Set("Authorization", "Bearer "+c.token)
+	}
+}
+
 // ListSessions returns the sprite's exec sessions. A cold sprite wakes on
 // this request, so the timeout is generous.
 func (c *HTTPClient) ListSessions(ctx context.Context, sprite string) ([]Session, error) {
@@ -116,7 +88,7 @@ func (c *HTTPClient) ListSessions(ctx context.Context, sprite string) ([]Session
 	if err != nil {
 		return nil, err
 	}
-	c.authorize(req.Header, target)
+	c.authorize(req.Header)
 	resp, err := c.http.Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("list sessions: %w", err)
@@ -141,63 +113,42 @@ func (c *HTTPClient) ListSessions(ctx context.Context, sprite string) ([]Session
 
 // Kill signals a session. 2xx means the signal was delivered; 410 means the
 // session had already exited, which is the same outcome for a caller.
-func (c *HTTPClient) Kill(ctx context.Context, sprite, id, signal string, timeout time.Duration) error {
+func (c *HTTPClient) Kill(ctx context.Context, sprite, id string) error {
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 
-	if signal == "" {
-		signal = "TERM"
-	}
-	query := url.Values{}
-	query.Set("signal", signal)
-	query.Set("timeout", timeout.String())
+	query := url.Values{"signal": {killSignal}, "timeout": {killTimeout.String()}}
 	target := c.apiURL("/v1/sprites/"+url.PathEscape(sprite)+"/exec/"+url.PathEscape(id)+"/kill", query)
-
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, target.String(), nil)
 	if err != nil {
 		return err
 	}
-	c.authorize(req.Header, target)
+	c.authorize(req.Header)
 	resp, err := c.http.Do(req)
 	if err != nil {
 		return fmt.Errorf("kill session: %w", err)
 	}
 	defer resp.Body.Close()
 	body, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<16))
-	switch {
-	case resp.StatusCode >= 200 && resp.StatusCode < 300:
+	if resp.StatusCode == http.StatusGone || (resp.StatusCode >= 200 && resp.StatusCode < 300) {
 		return nil
-	case resp.StatusCode == http.StatusGone:
-		return nil
-	default:
-		return fmt.Errorf("kill session: status %d: %s", resp.StatusCode, strings.TrimSpace(string(body)))
 	}
+	return fmt.Errorf("kill session: status %d: %s", resp.StatusCode, strings.TrimSpace(string(body)))
 }
 
 // Dial opens a new TTY session or attaches to an existing one and waits for
 // the server's session_info frame.
 func (c *HTTPClient) Dial(ctx context.Context, sprite string, opts DialOptions) (*Conn, error) {
-	rows, cols := opts.Rows, opts.Cols
-	if rows <= 0 {
-		rows = 24
+	target := c.newSessionURL(sprite, opts)
+	if opts.SessionID != "" {
+		target = c.attachURL(sprite, opts)
 	}
-	if cols <= 0 {
-		cols = 80
-	}
-
-	var conn *websocket.Conn
-	var err error
-	if opts.SessionID == "" {
-		conn, err = c.dial(ctx, c.newSessionURL(sprite, opts, rows, cols))
-	} else {
-		conn, err = c.attach(ctx, sprite, opts.SessionID, rows, cols)
-	}
+	ws, err := c.dial(ctx, target)
 	if err != nil {
 		return nil, err
 	}
-
-	session := newConn(conn)
-	if err := session.waitSessionInfo(ctx, sessionInfoTimeout); err != nil {
+	session := newConn(ws)
+	if err := session.waitSessionInfo(ctx); err != nil {
 		_ = session.Close(websocket.StatusInternalError, "no session_info")
 		return nil, err
 	}
@@ -209,7 +160,7 @@ func (c *HTTPClient) Dial(ctx context.Context, sprite string, opts DialOptions) 
 
 // newSessionURL builds the exec URL for a brand-new session. Every parameter
 // mirrors the SDK's buildWebSocketURL (docs/CONSOLE_PROTOCOL.md §1).
-func (c *HTTPClient) newSessionURL(sprite string, opts DialOptions, rows, cols int) *url.URL {
+func (c *HTTPClient) newSessionURL(sprite string, opts DialOptions) *url.URL {
 	query := url.Values{}
 	for i, arg := range opts.Cmd {
 		query.Add("cmd", arg)
@@ -225,27 +176,26 @@ func (c *HTTPClient) newSessionURL(sprite string, opts DialOptions, rows, cols i
 	}
 	query.Set("tty", "true")
 	query.Set("stdin", "true")
-	query.Set("rows", strconv.Itoa(rows))
-	query.Set("cols", strconv.Itoa(cols))
+	query.Set("rows", strconv.Itoa(opts.Rows))
+	query.Set("cols", strconv.Itoa(opts.Cols))
 	return c.wsURL("/v1/sprites/"+url.PathEscape(sprite)+"/exec", query)
 }
 
-// attach re-attaches to a running session. Only the path form is used: the
-// live spike showed that the legacy ?id= endpoint accepts the upgrade (101)
-// for a session that does not exist and then hangs silently, while the path
-// form fails the handshake outright. A failed handshake is a real error and
-// is surfaced to the browser.
-func (c *HTTPClient) attach(ctx context.Context, sprite, id string, rows, cols int) (*websocket.Conn, error) {
-	query := url.Values{}
-	query.Set("tty", "true")
-	query.Set("rows", strconv.Itoa(rows))
-	query.Set("cols", strconv.Itoa(cols))
-	return c.dial(ctx, c.wsURL("/v1/sprites/"+url.PathEscape(sprite)+"/exec/"+url.PathEscape(id), query))
+// attachURL re-attaches to a running session. The path form is used because
+// the ?id= endpoint accepts the upgrade for a session that does not exist and
+// then hangs silently.
+func (c *HTTPClient) attachURL(sprite string, opts DialOptions) *url.URL {
+	query := url.Values{
+		"tty":  {"true"},
+		"rows": {strconv.Itoa(opts.Rows)},
+		"cols": {strconv.Itoa(opts.Cols)},
+	}
+	return c.wsURL("/v1/sprites/"+url.PathEscape(sprite)+"/exec/"+url.PathEscape(opts.SessionID), query)
 }
 
 func (c *HTTPClient) dial(ctx context.Context, target *url.URL) (*websocket.Conn, error) {
 	header := http.Header{}
-	c.authorize(header, target)
+	c.authorize(header)
 	conn, resp, err := websocket.Dial(ctx, target.String(), &websocket.DialOptions{
 		HTTPClient: c.dialHTTP,
 		HTTPHeader: header,
@@ -259,23 +209,7 @@ func (c *HTTPClient) dial(ctx context.Context, target *url.URL) (*websocket.Conn
 		if resp != nil {
 			status = resp.StatusCode
 		}
-		return nil, &dialError{status: status, err: err}
+		return nil, fmt.Errorf("websocket dial failed (HTTP %d): %w", status, err)
 	}
 	return conn, nil
 }
-
-// dialError carries the handshake status into the error message, so a failed
-// attach says what the server answered.
-type dialError struct {
-	status int
-	err    error
-}
-
-func (e *dialError) Error() string {
-	if e.status != 0 {
-		return fmt.Sprintf("websocket dial failed (HTTP %d): %v", e.status, e.err)
-	}
-	return fmt.Sprintf("websocket dial failed: %v", e.err)
-}
-
-func (e *dialError) Unwrap() error { return e.err }

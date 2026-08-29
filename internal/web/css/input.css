@@ -1,12 +1,5 @@
-/* SPRITES design system — compiled with the Tailwind standalone CLI.
- *
- *   make css   ->  .tools/tailwindcss -i internal/web/css/input.css \
- *                    -o internal/web/static/app.css --minify
- *
- * The compiled internal/web/static/app.css is committed and go:embed'ed.
- * Tree-shaking is driven by the @source globs below: a class only ships if it
- * appears literally in a template or a static .js file. See docs/UI_CLASSES.md.
- */
+/* Compiled by `make css` into the committed static/app.css. A class only
+ * ships if it appears literally under one of the @source globs. */
 
 @import "tailwindcss" source(none);
 
@@ -16,15 +9,13 @@
 @plugin "./daisyui.mjs" {
   themes: false;
   logs: false;
+  /* Drops @property rules for unused components that the optimizer rejects inside @layer. */
+  exclude: properties;
 }
 
-/* --------------------------------------------------------------- themes --
- * Theme blocks carry both the daisyUI slots and the extra mockup tokens.
- * daisyUI's theme plugin forwards any unknown --custom-property verbatim into
- * the theme selector, and app.js always writes data-theme onto <html>, so both
- * sets land on the same element and the @theme inline aliases below resolve
- * per theme.
- */
+/* The extra --tokens sit inside the daisyUI theme blocks because the plugin
+ * forwards unknown custom properties into the theme selector, which puts
+ * them on the same element as the daisyUI slots. */
 
 @plugin "./daisyui-theme.mjs" {
   name: "light";
@@ -141,10 +132,8 @@
   --emboss: none;
 }
 
-/* ------------------------------------------------------------ utilities --
- * @theme inline emits no :root variables; each utility references the raw
- * token directly, so bg-surface-2 & co. follow the active theme.
- */
+/* `inline` so utilities reference the theme token directly and follow the
+ * active theme instead of a :root snapshot. */
 
 @theme inline {
   --color-canvas: var(--bg);
@@ -174,8 +163,6 @@
   --font-display: "Sora", ui-sans-serif, system-ui, sans-serif;
 }
 
-/* ----------------------------------------------------------------- base -- */
-
 @layer base {
   body {
     background-color: var(--bg);
@@ -187,8 +174,7 @@
   h3 {
     font-family: var(--font-display);
   }
-  /* Utilities that set display (flex, grid, …) sit in a later cascade layer
-     than base, so these two need the bang to keep winning. */
+  /* Display utilities live in a later layer than base. */
   [hidden] {
     display: none !important;
   }
@@ -197,19 +183,11 @@
   }
 }
 
-/* ----------------------------------------------------------- components --
- * Only what utilities cannot express.
- */
-
 @layer components {
-  /* Embossed icon tile. Light: filled hue, glyph a lighter tint with a
-     light-above/dark-below shadow duo. Dark: outline only, flat glyph. */
+  /* Height gives up the lift so the tile's footprint stays square. */
   .tile {
     --hue: var(--color-primary);
     --tile-size: 36px;
-    /* Light: same hard bottom shadow as .btn-chunky, in a darker shade of
-       --hue. Height gives up the lift so the tile's footprint stays square,
-       and the glyph is nudged down so it sits centred in the face. */
     --tile-lift: 3px;
     --tile-nudge: 0.5px;
     @apply inline-flex shrink-0 items-center justify-center rounded-[13px] border-0 p-0;
@@ -220,9 +198,8 @@
     color: color-mix(in oklch, var(--hue) 35%, white);
     box-shadow: 0 var(--tile-lift) 0 color-mix(in oklch, var(--hue) 78%, black);
   }
-  /* Dark: no fill, no lift, thick hue ring (inset shadow, so the box never
-     resizes). --hue only exists on .tile itself, so this cannot be folded into
-     a theme token — a var() inside a :root custom property resolves at :root. */
+  /* Not a theme token: --hue is set per .tile, and a var() inside a :root
+     property would resolve at :root. */
   [data-theme="dark"] .tile {
     --tile-lift: 0px;
     --tile-nudge: 0px;
@@ -277,22 +254,9 @@
   .tile-lg .icon {
     @apply size-[22px];
   }
-  .tile-xl {
-    --tile-size: 52px;
-    --tile-lift: 4px;
-    @apply rounded-[22px];
-  }
-  .tile-xl > .glyph {
-    @apply text-[28px];
-  }
-  .tile-xl .icon {
-    @apply size-8;
-  }
-
   .hue-primary { --hue: var(--color-primary); }
   .hue-pink    { --hue: oklch(60% 0.24 340); }
   .hue-teal    { --hue: oklch(55% 0.19 170); }
-  .hue-amber   { --hue: oklch(75% 0.16 80); }
   .hue-error   { --hue: var(--error-solid); }
   .hue-1 { --hue: var(--color-primary); }
   .hue-2 { --hue: oklch(60% 0.24 340); }
@@ -300,14 +264,12 @@
   .hue-4 { --hue: oklch(75% 0.16 80); }
   .hue-5 { --hue: oklch(58% 0.19 250); }
 
-  /* Icons size from the element, not the font, so they stay predictable
-     inside buttons and tiles. */
   .icon { @apply size-5 shrink-0; }
   .icon-sm { @apply size-4; }
   .icon-xs { @apply size-3.5; }
   .mascot { @apply h-[27px] w-[30px] shrink-0; }
 
-  /* Rows become cards under md. ::before + attr() has no utility equivalent. */
+  /* Rows become cards under md. */
   @media (width < 48rem) {
     .stack-table {
       @apply overflow-visible rounded-none border-0 bg-transparent shadow-none;
@@ -333,15 +295,9 @@
     }
   }
 
-  /* Console tab strip: the selected tab fuses with the terminal panel below,
-     so its bottom corners should flare outwards instead of stopping dead.
-     Both fillets are pseudo-elements outside the tab's box (absolute,
-     pointer-events-none), so they never reflow the strip; the tab's own z-10
-     lifts them over the neighbouring tabs. Each is a 10px square painted by a
-     single radial-gradient centred on its outer top corner: transparent
-     inside the arc, a hairline base-300 ring on it (continuing the tab's
-     border), tab fill beyond. 10px matches the tab's rounded-t-[10px], and
-     the fill is the same duskfox panel literal the selected tab uses. */
+  /* Outward fillets where the selected tab meets the terminal panel: a
+     radial gradient per corner, transparent inside the arc, a hairline of
+     border on it, panel fill beyond. */
   .console-tab-fused::before,
   .console-tab-fused::after {
     content: "";
@@ -366,11 +322,8 @@
     );
   }
 
-  /* xterm owns the console's scroll container. Two things it does not give
-     us: a visible scrollbar (macOS overlay scrollbars stay hidden, so there
-     is no hint that there is scrollback at all) and contained scrolling —
-     without it, hitting either end hands the momentum to the page, which
-     scrolls and springs back. Colours are duskfox, matching the panel. */
+  /* macOS overlay scrollbars would hide that there is scrollback, and
+     uncontained scrolling hands momentum to the page at either end. */
   .xterm .xterm-viewport {
     overscroll-behavior: contain;
     scrollbar-width: thin;
@@ -391,7 +344,6 @@
     background: #6e6a86;
   }
 
-  /* account.js / auth client.js toggle .error on the status line. */
   .form-status.error {
     @apply text-error-text;
   }
@@ -415,22 +367,13 @@
   }
 }
 
-/* ---------------------------------------------------- daisyUI overrides --
- * Tailwind v4 emits plugin components (daisyUI's .btn, .tab, …) in the
- * *utilities* layer, so nothing inside @layer components can beat them,
- * whatever its specificity. These few rules are deliberately unlayered:
- * unlayered author CSS wins over every layer. The cost is that per-instance
- * utilities cannot override these exact properties either, so keep this
- * block to the mockup's fixed decisions only.
- */
+/* Unlayered on purpose: daisyUI components are emitted in the utilities
+ * layer, so nothing in @layer components can override them. Per-instance
+ * utilities cannot override these properties either, so keep it short. */
 
-/* Buttons and inputs share --radius-field; the mockups give buttons a rounder
-   corner than fields. */
 .btn { @apply rounded-[17px]; }
 .btn-sm { @apply rounded-[13px]; }
 
-/* Secondary buttons: a soft hairline (border-strong), not daisyUI's
-   currentColor outline; destructive outlines keep the red. */
 .btn-outline:not(.btn-error, .btn-primary) {
   --btn-border: var(--border-strong);
 }
@@ -439,8 +382,6 @@
   --btn-rest-fg: var(--error-text);
 }
 
-/* The mockups' "chunky" pressable button. daisyUI runs with --depth:0, so the
-   whole effect is this shadow plus the press translate. */
 .btn-chunky {
   @apply pt-0.5 font-extrabold shadow-[0_4px_0_var(--primary-hover),0_10px_20px_oklch(30%_0.05_292/0.15)];
 }
@@ -454,7 +395,7 @@
   @apply translate-y-0.5 shadow-[0_2px_0_var(--primary-hover)];
 }
 
-/* auth/client.js toggles a plain "active" class, not daisyUI's tab-active. */
+/* The login page toggles "active", not daisyUI's tab-active. */
 .tabs .tab.active {
   @apply bg-base-100 shadow-[0_1px_3px_oklch(30%_0.03_292/0.1)];
   color: var(--color-base-content);

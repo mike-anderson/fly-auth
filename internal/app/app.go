@@ -8,7 +8,6 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
-	"io/fs"
 	"log/slog"
 	"net/http"
 	"net/http/httputil"
@@ -20,7 +19,6 @@ import (
 	"fly-auth/internal/auth"
 	"fly-auth/internal/config"
 	"fly-auth/internal/console"
-	"fly-auth/internal/proxy"
 	"fly-auth/internal/registry"
 	"fly-auth/internal/web"
 	"github.com/golang-jwt/jwt/v5"
@@ -31,20 +29,21 @@ type App struct {
 	verifier auth.Verifier
 	registry registry.Store
 	keys     apikey.Store
-	// console is the Sprites API client backing the browser terminal. It is
-	// nil when no API token is configured, which disables the feature.
-	console console.Client
-	views   *web.Views
-	logger  *slog.Logger
+	console  console.Client
+	views    *web.Views
+	logger   *slog.Logger
+	// protectedHeaders are stripped from every inbound request before it is
+	// proxied, so a client cannot present itself upstream as somebody else.
+	protectedHeaders []string
 }
 
-// headerAPIKey carries a gateway API key on requests from machine clients. It
-// is consumed at the gateway and never forwarded upstream.
+// headerAPIKey carries a gateway API key from a machine client. It is consumed
+// at the gateway and never forwarded upstream.
 const headerAPIKey = "X-API-Key"
 
-// authClientJS is the login page's module, served from the embedded tree.
-var authClientJS = must(fs.ReadFile(web.Static, "auth/client.js"))
-
+// New returns the gateway handler. It splits on host once: the health check
+// answers everywhere, an app subdomain proxies, and the base host gets the
+// admin mux.
 func New(cfg *config.Config, verifier auth.Verifier, store registry.Store, keys apikey.Store, consoleClient console.Client) http.Handler {
 	app := &App{
 		cfg:      cfg,
@@ -54,21 +53,32 @@ func New(cfg *config.Config, verifier auth.Verifier, store registry.Store, keys 
 		console:  consoleClient,
 		views:    views,
 		logger:   slog.Default(),
+		protectedHeaders: []string{
+			headerAPIKey,
+			http.CanonicalHeaderKey(cfg.HeaderUserEmail),
+			http.CanonicalHeaderKey(cfg.HeaderUserID),
+			http.CanonicalHeaderKey(cfg.HeaderUserName),
+			"X-Forwarded-User",
+			"X-Auth-Request-User",
+			"X-Auth-Request-Email",
+		},
 	}
+
 	mux := http.NewServeMux()
-	mux.HandleFunc(cfg.HealthPath, app.handleHealth)
 	mux.HandleFunc("/api/auth/", app.handleAuthProxy)
-	mux.HandleFunc("/auth/login", app.handleLogin)
-	mux.HandleFunc("/auth/complete", app.handleComplete)
-	mux.HandleFunc("/auth/client.js", app.handleAuthClient)
-	mux.HandleFunc("/auth/callback", app.handleCallback)
-	mux.HandleFunc("/auth/logout", app.handleLogout)
-	mux.HandleFunc("/dashboard", app.handleDashboard)
-	mux.HandleFunc("/dashboard/new", app.handleAppNew)
-	mux.HandleFunc("/dashboard/apps/{name}/edit", app.handleAppEdit)
+	mux.HandleFunc("GET /auth/login", app.handleLogin)
+	mux.HandleFunc("GET /auth/complete", app.handleComplete)
+	mux.HandleFunc("POST /auth/callback", app.handleCallback)
+	mux.HandleFunc("GET /auth/logout", app.handleLogout)
+	mux.HandleFunc("GET /dashboard", app.handleDashboard)
+	mux.HandleFunc("GET /dashboard/new", app.handleAppNew)
+	mux.HandleFunc("POST /dashboard/new", app.handleAppCreate)
+	mux.HandleFunc("GET /dashboard/apps/{name}/edit", app.handleAppEdit)
+	mux.HandleFunc("POST /dashboard/apps/{name}/edit", app.handleAppUpdate)
 	mux.HandleFunc("POST /dashboard/apps/{name}/delete", app.handleAppDelete)
-	mux.HandleFunc("/account", app.handleAccount)
-	mux.HandleFunc("/account/keys", app.handleAPIKeys)
+	mux.HandleFunc("GET /account", app.handleAccount)
+	mux.HandleFunc("GET /account/keys", app.handleAPIKeys)
+	mux.HandleFunc("POST /account/keys", app.handleAPIKeyCreate)
 	mux.HandleFunc("POST /account/keys/{id}/revoke", app.handleAPIKeyRevoke)
 	mux.HandleFunc("GET /console/{app}", app.handleConsole)
 	mux.HandleFunc("GET /console/{app}/ws", app.handleConsoleWS)
@@ -76,7 +86,17 @@ func New(cfg *config.Config, verifier auth.Verifier, store registry.Store, keys 
 	mux.HandleFunc("POST /console/{app}/sessions/{id}/kill", app.handleConsoleKill)
 	mux.HandleFunc("GET /static/", app.handleStatic)
 	mux.HandleFunc("/", app.handleRoot)
-	return mux
+
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.URL.Path == cfg.HealthPath:
+			writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+		case !cfg.IsBaseHost(r.Host):
+			app.handleProxy(w, r)
+		default:
+			mux.ServeHTTP(w, r)
+		}
+	})
 }
 
 func (a *App) handleLogin(w http.ResponseWriter, _ *http.Request) {
@@ -87,36 +107,31 @@ func (a *App) handleComplete(w http.ResponseWriter, _ *http.Request) {
 	a.writeAuthPage(w, "Completing sign-in", false)
 }
 
+// writeAuthPage renders the standalone login page, which loads the Neon auth
+// SDK from esm.sh and talks to the auth service directly.
 func (a *App) writeAuthPage(w http.ResponseWriter, title string, login bool) {
-	w.Header().Set("Content-Security-Policy", "default-src 'self'; script-src 'self' https://esm.sh; connect-src 'self' "+a.cfg.AuthBaseURL.Scheme+"://"+a.cfg.AuthBaseURL.Host+"; style-src 'self' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:")
-	w.Header().Set("Referrer-Policy", "no-referrer")
-	w.Header().Set("X-Content-Type-Options", "nosniff")
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	nonce := web.Nonce()
+	header := w.Header()
+	header.Set("Content-Security-Policy", web.CSP(
+		[]string{"'self'", "https://cdn.jsdelivr.net", "https://esm.sh", web.NonceSource(nonce)},
+		[]string{"'self'", a.cfg.AuthBaseURL.Scheme + "://" + a.cfg.AuthBaseURL.Host},
+	))
+	header.Set("Referrer-Policy", "no-referrer")
+	header.Set("X-Content-Type-Options", "nosniff")
+	header.Set("Content-Type", "text/html; charset=utf-8")
 	if err := a.views.Auth().Execute(w, struct {
 		Title string
 		Login bool
-	}{Title: title, Login: login}); err != nil {
+		Nonce string
+	}{Title: title, Login: login, Nonce: nonce}); err != nil {
 		a.logger.Error("render auth page", "err", err)
 	}
 }
 
-// handleStatic serves the embedded CSS/JS. App subdomains keep their own
-// /static/ paths: only the gateway's base host answers from the binary.
 func (a *App) handleStatic(w http.ResponseWriter, r *http.Request) {
-	if !a.cfg.IsBaseHost(r.Host) {
-		a.handleProxy(w, r)
-		return
-	}
 	w.Header().Set("Cache-Control", "public, max-age=300")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	http.StripPrefix("/static/", http.FileServerFS(web.Static)).ServeHTTP(w, r)
-}
-
-func (a *App) handleAuthClient(w http.ResponseWriter, _ *http.Request) {
-	w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
-	w.Header().Set("Cache-Control", "no-store")
-	w.Header().Set("X-Content-Type-Options", "nosniff")
-	_, _ = w.Write(authClientJS)
 }
 
 func (a *App) handleAuthProxy(w http.ResponseWriter, r *http.Request) {
@@ -128,15 +143,7 @@ func (a *App) handleAuthProxy(w http.ResponseWriter, r *http.Request) {
 			req.URL.Path = strings.TrimRight(target.Path, "/") + strings.TrimPrefix(req.URL.Path, "/api/auth")
 			req.Host = target.Host
 			stripCookie(req, a.cfg.SessionCookieName)
-			proxy.StripSpoofableIdentityHeaders(req.Header, []string{
-				headerAPIKey,
-				http.CanonicalHeaderKey(a.cfg.HeaderUserEmail),
-				http.CanonicalHeaderKey(a.cfg.HeaderUserID),
-				http.CanonicalHeaderKey(a.cfg.HeaderUserName),
-				"X-Forwarded-User",
-				"X-Auth-Request-User",
-				"X-Auth-Request-Email",
-			})
+			a.stripProtectedHeaders(req.Header)
 		},
 		Transport: http.DefaultTransport,
 		ErrorHandler: func(w http.ResponseWriter, _ *http.Request, err error) {
@@ -147,8 +154,10 @@ func (a *App) handleAuthProxy(w http.ResponseWriter, r *http.Request) {
 	reverse.ServeHTTP(w, r)
 }
 
-func (a *App) handleHealth(w http.ResponseWriter, _ *http.Request) {
-	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+func (a *App) stripProtectedHeaders(header http.Header) {
+	for _, key := range a.protectedHeaders {
+		header.Del(key)
+	}
 }
 
 func (a *App) handleLogout(w http.ResponseWriter, r *http.Request) {
@@ -210,10 +219,6 @@ func stripCookie(r *http.Request, name string) {
 }
 
 func (a *App) handleCallback(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		writeError(w, http.StatusMethodNotAllowed, "method_not_allowed", "POST is required")
-		return
-	}
 	origin, err := url.Parse(r.Header.Get("Origin"))
 	if err != nil || !sameOrigin(a.cfg.BaseURL, origin) {
 		writeError(w, http.StatusForbidden, "invalid_origin", "request origin is not allowed")
@@ -250,14 +255,13 @@ func (a *App) handleCallback(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusUnauthorized, "expired_token", "access token is expired")
 		return
 	}
-	session := auth.Session{
+	encoded, err := auth.EncodeSession(auth.Session{
 		AccessToken: request.AccessToken,
 		Email:       claims.Email,
 		UserID:      claims.Subject,
 		UserName:    claims.Name,
 		ExpiresAt:   expiresAt,
-	}
-	encoded, err := auth.EncodeSession(session, a.cfg.SessionSecret)
+	}, a.cfg.SessionSecret)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "session_encoding_failed", "unable to persist session")
 		return
@@ -275,24 +279,19 @@ func (a *App) handleCallback(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]string{"redirect_to": a.safeRedirectTarget(request.ReturnTo)})
 }
 
-// handleRoot serves the admin dashboard on the base domain and proxies
-// app subdomains to their registered sprite upstreams.
+// handleRoot serves the dashboard to admins and the account page to everyone
+// else who is signed in.
 func (a *App) handleRoot(w http.ResponseWriter, r *http.Request) {
-	if a.cfg.IsBaseHost(r.Host) {
-		session, err := a.requireSession(r)
-		if err != nil {
-			login := auth.BuildLoginURL(a.cfg.BaseURL, absoluteRequestURL(a.cfg, r))
-			http.Redirect(w, r, login, http.StatusFound)
-			return
-		}
-		if a.isAdmin(session.Email) {
-			a.handleDashboard(w, r)
-			return
-		}
-		a.handleAccount(w, r)
+	session, err := a.requireSession(r)
+	if err != nil {
+		a.redirectToLogin(w, r)
 		return
 	}
-	a.handleProxy(w, r)
+	if a.isAdmin(session.Email) {
+		a.handleDashboard(w, r)
+		return
+	}
+	a.handleAccount(w, r)
 }
 
 func (a *App) handleProxy(w http.ResponseWriter, r *http.Request) {
@@ -312,9 +311,9 @@ func (a *App) handleProxy(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// An API key identifies a machine client, so a failure must be a JSON 401
-	// rather than a redirect to an HTML login page. Never fall through to the
-	// cookie path: a presented key is a deliberate authentication attempt.
+	// A presented key is a deliberate authentication attempt by a machine
+	// client: it never falls through to the cookie path, and it fails with a
+	// JSON 401 rather than a redirect to an HTML login page.
 	var session *auth.Session
 	if presented := r.Header.Get(headerAPIKey); presented != "" {
 		session, err = a.authenticateAPIKey(r.Context(), presented, label)
@@ -325,13 +324,12 @@ func (a *App) handleProxy(w http.ResponseWriter, r *http.Request) {
 	} else {
 		session, err = a.requireSession(r)
 		if err != nil {
-			login := auth.BuildLoginURL(a.cfg.BaseURL, absoluteRequestURL(a.cfg, r))
-			http.Redirect(w, r, login, http.StatusFound)
+			http.Redirect(w, r, auth.BuildLoginURL(a.cfg.BaseURL, absoluteRequestURL(a.cfg, r)), http.StatusFound)
 			return
 		}
 	}
-	// Runs for keys too: this is what keeps a key no more powerful than its
-	// owner, so removing them from allowed_emails revokes their keys as well.
+	// Runs for keys too, so a key is never more powerful than its owner and
+	// dropping an email from allowed_emails revokes their keys with it.
 	if !appEntry.Allows(session.Email) {
 		writeError(w, http.StatusForbidden, "forbidden", "user is not allowed to access this app")
 		return
@@ -343,33 +341,22 @@ func (a *App) handleProxy(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadGateway, "bad_upstream", "registered upstream is invalid")
 		return
 	}
-	director := func(req *http.Request) {
-		req.URL.Scheme = target.Scheme
-		req.URL.Host = target.Host
-		req.Host = target.Host
-		req.URL.Path = strings.TrimRight(target.Path, "/") + req.URL.Path
-		protected := []string{
-			"Authorization",
-			headerAPIKey,
-			http.CanonicalHeaderKey(a.cfg.HeaderUserEmail),
-			http.CanonicalHeaderKey(a.cfg.HeaderUserID),
-			http.CanonicalHeaderKey(a.cfg.HeaderUserName),
-			"X-Forwarded-User",
-			"X-Auth-Request-User",
-			"X-Auth-Request-Email",
-		}
-		proxy.StripSpoofableIdentityHeaders(req.Header, protected)
-		req.Header.Del("Cookie")
-		req.Header.Set(a.cfg.HeaderUserEmail, session.Email)
-		req.Header.Set(a.cfg.HeaderUserID, session.UserID)
-		req.Header.Set(a.cfg.HeaderUserName, session.UserName)
-		if config.IsSpriteUpstream(target) {
-			req.Header.Set("Authorization", "Bearer "+a.cfg.SpriteToken)
-		}
-	}
-
 	reverse := &httputil.ReverseProxy{
-		Director:  director,
+		Director: func(req *http.Request) {
+			req.URL.Scheme = target.Scheme
+			req.URL.Host = target.Host
+			req.Host = target.Host
+			req.URL.Path = strings.TrimRight(target.Path, "/") + req.URL.Path
+			a.stripProtectedHeaders(req.Header)
+			req.Header.Del("Authorization")
+			req.Header.Del("Cookie")
+			req.Header.Set(a.cfg.HeaderUserEmail, session.Email)
+			req.Header.Set(a.cfg.HeaderUserID, session.UserID)
+			req.Header.Set(a.cfg.HeaderUserName, session.UserName)
+			if config.IsSpriteUpstream(target) {
+				req.Header.Set("Authorization", "Bearer "+a.cfg.SpriteToken)
+			}
+		},
 		Transport: http.DefaultTransport,
 		ErrorHandler: func(w http.ResponseWriter, _ *http.Request, err error) {
 			a.logger.Error("proxy error", "err", err)
@@ -415,9 +402,8 @@ func (a *App) requireSession(r *http.Request) (*auth.Session, error) {
 }
 
 // authenticateAPIKey verifies a presented key and returns the identity it was
-// minted for, so the proxy path downstream is identical to a cookie session.
-// Errors are deliberately undifferentiated: the caller reports a single
-// generic 401 so key ids are not enumerable.
+// minted for. Its errors are deliberately undifferentiated so the caller's
+// single generic 401 leaves key ids unenumerable.
 func (a *App) authenticateAPIKey(ctx context.Context, presented, appLabel string) (*auth.Session, error) {
 	if a.keys == nil {
 		return nil, errors.New("api keys are not configured")
@@ -538,8 +524,5 @@ func writeJSON(w http.ResponseWriter, status int, payload any) {
 }
 
 func writeError(w http.ResponseWriter, status int, code, message string) {
-	writeJSON(w, status, map[string]string{
-		"error":   code,
-		"message": message,
-	})
+	writeJSON(w, status, map[string]string{"error": code, "message": message})
 }

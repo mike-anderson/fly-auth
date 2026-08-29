@@ -1,105 +1,75 @@
-// Synchronous theme bootstrap: runs before first paint (script is in <head>,
-// not deferred) so there is no flash of the wrong theme.
+// Runs synchronously in <head> so the first paint has the right theme. Only
+// an explicit light/dark choice sets data-theme; "system" leaves it to daisyUI.
 (function () {
-  function preferred() {
-    try {
-      var stored = localStorage.getItem("theme");
-      if (stored === "light" || stored === "dark") return stored;
-    } catch (e) {
-      /* localStorage unavailable (private mode, etc.) */
-    }
-    return window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches
-      ? "dark"
-      : "light";
-  }
-
-  function apply() {
-    document.documentElement.dataset.theme = preferred();
-  }
-
-  apply();
-
-  if (window.matchMedia) {
-    var mq = window.matchMedia("(prefers-color-scheme: dark)");
-    var onChange = function () {
-      // Only auto-follow the OS when the user has not made an explicit choice.
-      try {
-        if (!localStorage.getItem("theme")) apply();
-      } catch (e) {
-        apply();
-      }
-    };
-    if (mq.addEventListener) mq.addEventListener("change", onChange);
-    else if (mq.addListener) mq.addListener(onChange);
+  try {
+    const mode = JSON.parse(localStorage.getItem("themeMode"));
+    if (mode === "light" || mode === "dark") document.documentElement.dataset.theme = mode;
+  } catch (e) {
+    /* unset or unavailable */
   }
 })();
 
-document.addEventListener("alpine:init", function () {
+document.addEventListener("alpine:init", () => {
+  /** Theme button (x-data="theme") cycling system → light → dark. */
   Alpine.data("theme", function () {
     return {
-      dark: document.documentElement.dataset.theme === "dark",
-      toggle: function () {
-        this.dark = !this.dark;
-        var next = this.dark ? "dark" : "light";
-        document.documentElement.dataset.theme = next;
-        try {
-          localStorage.setItem("theme", next);
-        } catch (e) {
-          /* ignore */
-        }
+      mode: this.$persist("system").as("themeMode"),
+      get isSystem() { return this.mode === "system"; },
+      get isLight() { return this.mode === "light"; },
+      get isDark() { return this.mode === "dark"; },
+      get title() { return `Theme: ${this.mode}`; },
+      cycle() {
+        this.mode = { system: "light", light: "dark", dark: "system" }[this.mode] || "system";
+        if (this.mode === "system") delete document.documentElement.dataset.theme;
+        else document.documentElement.dataset.theme = this.mode;
       },
     };
   });
 });
 
-// Shared confirm dialog for htmx actions (hx-confirm), since Alpine CSP mode
-// forbids inline expressions and the browser's window.confirm is blocked by
-// some embedders. No inline handlers: everything is wired here.
-// confirmAction opens the shared modal in layout.html and runs onConfirm if
-// the user accepts. It reports false when the dialog is unavailable (an old
-// browser, or a page without the layout), so callers can fall back to the
-// native confirm. Exposed as window.spritesConfirm for the pages that ask
-// outside of htmx — the console's tab strip is plain JS.
-function confirmAction(question, onConfirm) {
-  var dialog = document.getElementById("confirm");
+/**
+ * Open the shared <dialog id="confirm"> from layout.html.
+ * @param {string} question
+ * @param {() => void} onConfirm
+ * @returns {boolean} false when the dialog is unavailable, so callers can fall back to window.confirm
+ */
+const confirmAction = (question, onConfirm) => {
+  const dialog = document.getElementById("confirm");
   if (!dialog || typeof dialog.showModal !== "function") return false;
 
-  var message = document.getElementById("confirm-message");
-  if (message) message.textContent = question;
+  document.getElementById("confirm-message").textContent = question;
+  const okBtn = document.getElementById("confirm-ok");
+  const cancelBtn = document.getElementById("confirm-cancel");
 
-  var okBtn = document.getElementById("confirm-ok");
-  var cancelBtn = document.getElementById("confirm-cancel");
-
-  function cleanup() {
+  const cleanup = () => {
     okBtn.removeEventListener("click", onOk);
     cancelBtn.removeEventListener("click", onCancel);
     dialog.removeEventListener("cancel", onCancel);
-  }
-  function onOk() {
+  };
+  const onOk = () => {
     cleanup();
     dialog.close();
     onConfirm();
-  }
-  function onCancel() {
+  };
+  const onCancel = () => {
     cleanup();
     dialog.close();
-  }
+  };
 
   okBtn.addEventListener("click", onOk);
   cancelBtn.addEventListener("click", onCancel);
   dialog.addEventListener("cancel", onCancel);
-
   dialog.showModal();
   return true;
-}
+};
 
 window.spritesConfirm = confirmAction;
 
-document.addEventListener("htmx:confirm", function (evt) {
-  if (!evt.detail.question) return;
-  var opened = confirmAction(evt.detail.question, function () {
-    evt.detail.issueRequest(true);
-  });
-  // Without the dialog, let htmx fall back to the browser's own confirm.
-  if (opened) evt.preventDefault();
+document.addEventListener("submit", (event) => {
+  const form = event.target;
+  const question = form.dataset.confirm;
+  if (!question) return;
+  event.preventDefault();
+  const submit = () => form.submit();
+  if (!confirmAction(question, submit) && window.confirm(question)) submit();
 });

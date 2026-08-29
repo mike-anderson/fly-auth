@@ -14,7 +14,7 @@ Brand: name is **fly-auth**. Tone: quiet, technical, trustworthy. Primary colour
 ## Technical constraints that shape the design
 
 - Server-rendered HTML styled with **Tailwind CSS 4 + daisyUI 5**, compiled ahead of time by the standalone Tailwind CLI (no Node) from `internal/web/css/input.css`. Tailwind utilities and daisyUI components are both available; the custom theme, tokens and the few bespoke component classes are documented in `docs/UI_CLASSES.md`. The compiled CSS is tree-shaken, so class names must appear literally in templates.
-- No JavaScript framework. Small interactions use **htmx** (server returns updated HTML fragments) and **Alpine.js** (CSP build: no inline expressions). Anything that needs rich client state is out of scope.
+- No JavaScript framework. Forms post and redirect; local UI state uses **Alpine.js** (CSP build: no inline expressions). Anything that needs rich client state is out of scope.
 - No icon font. Icons are inline SVG (currently: hamburger, sun, moon).
 - Strict CSP: no inline `<script>` or `style=""` attributes.
 - Must work on mobile. Sidebar collapses to a hamburger under 1024 px; tables scroll horizontally inside their container.
@@ -59,7 +59,7 @@ Purpose: the registry of sprites the gateway knows about.
 - Header row: **Sprite apps** · primary button *Add app* (right-aligned)
 - Table (zebra): **Name** (link to `https://<name>.sprites.andersonapps.ca`) · **Upstream** (monospace URL) · **Allowed emails** (comma-separated) · actions: small *Edit* button, small red *Delete* button.
 - Empty state: muted "No apps registered yet."
-- *Delete* opens the confirm modal ("Delete app X? The sprite itself is not destroyed."); on confirm only the table re-renders (htmx), no full page reload.
+- *Delete* opens the confirm modal ("Delete app X? The sprite itself is not destroyed."); on confirm the form posts and the page reloads with a flash.
 
 ### 3. Add / Edit app — `/dashboard/new`, `/dashboard/apps/<name>/edit`, admin only
 

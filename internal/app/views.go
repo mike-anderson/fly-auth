@@ -11,14 +11,12 @@ import (
 )
 
 // views is parsed once at process start, so a broken template is a startup
-// panic rather than a request-time surprise. The render-every-page test keeps
-// that honest.
+// panic rather than a request-time surprise.
 var views = must(web.Load(web.Assets))
 
 func init() { views.Nav = navItems }
 
-// navItems is the sidebar registry. Adding a page means adding a template, a
-// view + handler, a mux line, and (optionally) an entry here.
+// navItems is the sidebar registry.
 var navItems = []web.NavItem{
 	{Label: "Apps", Path: "/dashboard", Icon: "apps", AdminOnly: true},
 	{Label: "API keys", Path: "/account/keys", Icon: "key"},
@@ -37,16 +35,14 @@ type appFormView struct {
 	Editing bool
 	OrgID   string
 	Error   string
-	// Suggestions feeds the form's <datalist>: every email already allowed on
-	// some app, so adding a teammate to a second sprite is a pick, not a
-	// retype.
+	// Suggestions feeds the form's <datalist> with every email already allowed
+	// on some app.
 	Suggestions []string
 }
 
 type accountView struct {
 	web.Page
-	Name  string
-	Phone string
+	Name string
 }
 
 type apiKeysView struct {
@@ -57,23 +53,16 @@ type apiKeysView struct {
 	Error  string
 }
 
-// consoleView drives the terminal page. Disabled marks a gateway built without
-// a console client: the page renders an explanation instead of a terminal.
+// consoleView drives the terminal page.
 type consoleView struct {
 	web.Page
-	App    *registry.App
-	Sprite string
-	// SessionsJSON is the session list as a JSON array, embedded in the page so
-	// the tab strip renders without a first round trip. It lands in an HTML
-	// attribute, so html/template escapes it: a plain string is correct here.
+	App *registry.App
+	// SessionsJSON is the session list as a JSON array, embedded so the tab
+	// strip renders without a first round trip. It lands in an HTML attribute,
+	// where html/template escapes a plain string correctly.
 	SessionsJSON string
-	// SessionsPath is the endpoint the strip refreshes itself from.
-	SessionsPath string
-	WSPath       string
-	Shell        string
-	IdleMinutes  int
-	Disabled     bool
-	Error        string
+	// Error explains a failed session list; the terminal still works.
+	Error string
 }
 
 type errorView struct {
@@ -82,28 +71,15 @@ type errorView struct {
 	Message string
 }
 
-// pageViews builds an empty view per page so tests can render every template
-// without a handler. A new page without an entry here fails that test.
-var pageViews = map[string]func() web.View{
-	"dashboard": func() web.View { return &dashboardView{} },
-	"app_form":  func() web.View { return &appFormView{App: &registry.App{}} },
-	"account":   func() web.View { return &accountView{} },
-	"api_keys":  func() web.View { return &apiKeysView{} },
-	"console":   func() web.View { return &consoleView{App: &registry.App{}, SessionsJSON: "[]"} },
-	"error":     func() web.View { return &errorView{} },
-}
-
-// flashCodes maps the only query-parameter codes a redirect may carry.
-// Anything else is ignored, so nothing user-controlled is ever reflected.
+// flashCodes maps the only query-parameter codes a redirect may carry, so
+// nothing user-controlled is ever reflected.
 var flashCodes = map[string]web.Flash{
 	"saved":   {Kind: "success", Text: "App saved."},
 	"deleted": {Kind: "success", Text: "App deleted."},
 	"revoked": {Kind: "success", Text: "API key revoked."},
-	"killed":  {Kind: "success", Text: "Session killed."},
 }
 
-// initial is the single character a breadcrumb's app tile shows, matching the
-// lettered tiles the dashboard draws for each app.
+// initial is the single character an app tile shows.
 func initial(name string) string {
 	for _, r := range name {
 		return strings.ToUpper(string(r))
@@ -140,18 +116,11 @@ func (a *App) render(w http.ResponseWriter, r *http.Request, page string, status
 	}
 }
 
-func (a *App) fragment(w http.ResponseWriter, r *http.Request, page, name string, status int, view web.View) {
-	if err := a.views.Fragment(w, r, page, name, status, view); err != nil {
-		a.logger.Error("render fragment", "page", page, "fragment", name, "err", err)
-		http.Error(w, "internal server error", http.StatusInternalServerError)
-	}
-}
-
 // writeHTMLError is the browser-facing counterpart of writeError: dashboard
 // and account routes are reached by people, so their failures are pages.
 func (a *App) writeHTMLError(w http.ResponseWriter, r *http.Request, status int, message string) {
 	// Best effort: an error page still shows the right nav when the caller is
-	// signed in, and degrades to a bare page when they are not.
+	// signed in, and a bare page when they are not.
 	session, _ := a.requireSession(r)
 	view := &errorView{
 		Page:    a.page(r, session, http.StatusText(status), ""),
@@ -164,16 +133,8 @@ func (a *App) writeHTMLError(w http.ResponseWriter, r *http.Request, status int,
 	}
 }
 
-// redirectToLogin sends the browser to the login page. htmx gets a 401 with
-// HX-Redirect instead, so it never swaps a login page into a table.
 func (a *App) redirectToLogin(w http.ResponseWriter, r *http.Request) {
-	login := auth.BuildLoginURL(a.cfg.BaseURL, absoluteRequestURL(a.cfg, r))
-	if web.IsHTMX(r) {
-		w.Header().Set("HX-Redirect", login)
-		w.WriteHeader(http.StatusUnauthorized)
-		return
-	}
-	http.Redirect(w, r, login, http.StatusFound)
+	http.Redirect(w, r, auth.BuildLoginURL(a.cfg.BaseURL, absoluteRequestURL(a.cfg, r)), http.StatusFound)
 }
 
 func must[T any](value T, err error) T {

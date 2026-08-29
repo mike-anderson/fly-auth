@@ -19,9 +19,8 @@ CREATE TABLE IF NOT EXISTS apps (
   updated_at     timestamptz NOT NULL DEFAULT now()
 )`
 
-// consoleColumn back-fills the console allowlist on registries created before
-// it existed. There is no migration tool, so the schema is applied additively
-// at startup.
+// consoleColumn is applied at startup alongside schema: there is no migration
+// tool, so columns added after the first release arrive additively.
 const consoleColumn = `
 ALTER TABLE apps ADD COLUMN IF NOT EXISTS console_emails text[] NOT NULL DEFAULT '{}'`
 

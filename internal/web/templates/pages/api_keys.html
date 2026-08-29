@@ -1,51 +1,3 @@
-{{/* Row tile hue, cycled 0..4 with the `mod` func. Every class name is written
-     out in full so the Tailwind source scan can see it. */}}
-{{define "key-hue"}}{{if eq . 1}}hue-2{{else if eq . 2}}hue-3{{else if eq . 3}}hue-4{{else if eq . 4}}hue-5{{else}}hue-1{{end}}{{end}}
-
-{{define "keys"}}<div id="keys">
-{{if .Keys}}
-<div class="stack-table overflow-hidden rounded-[26px] border border-base-300 bg-base-100 shadow-sm">
-  <table class="w-full border-collapse text-[13px]">
-    <thead><tr class="bg-base-200">
-      <th class="px-6 py-4 text-left text-[11.5px] font-extrabold tracking-[0.06em] text-muted uppercase">App</th>
-      <th class="px-6 py-4 text-left text-[11.5px] font-extrabold tracking-[0.06em] text-muted uppercase">Label</th>
-      <th class="px-6 py-4 text-left text-[11.5px] font-extrabold tracking-[0.06em] text-muted uppercase">ID</th>
-      <th class="px-6 py-4 text-left text-[11.5px] font-extrabold tracking-[0.06em] text-muted uppercase">Created</th>
-      <th class="px-6 py-4 text-left text-[11.5px] font-extrabold tracking-[0.06em] text-muted uppercase">Expires</th>
-      <th class="px-6 py-4"></th>
-    </tr></thead>
-    <tbody>
-    {{range $i, $key := .Keys}}
-    <tr class="border-t border-base-300 even:bg-surface-3">
-      <td class="px-6 py-[18px]" data-label="">
-        <span class="flex items-center gap-2.5 font-bold">
-          <span class="tile tile-xs {{template "key-hue" (mod $i 5)}}"><span class="glyph uppercase">{{if $key.AppName}}{{slice $key.AppName 0 1}}{{end}}</span></span>
-          {{$key.AppName}}
-        </span>
-      </td>
-      <td class="px-6 py-[18px] text-muted" data-label="Label">{{if $key.Label}}{{$key.Label}}{{else}}<span class="text-faint">—</span>{{end}}</td>
-      <td class="px-6 py-[18px] font-mono text-[12.5px] text-muted" data-label="ID">{{$key.ID}}</td>
-      <td class="px-6 py-[18px] text-[13px] text-muted" data-label="Created">{{$key.CreatedAt.Format "Jan 2, 2006"}}</td>
-      <td class="px-6 py-[18px] text-[13px] text-muted" data-label="Expires">{{if $key.ExpiresAt}}{{$key.ExpiresAt.Format "Jan 2, 2006"}}{{else}}<span class="text-faint">never</span>{{end}}</td>
-      <td class="px-6 py-[18px] text-right whitespace-nowrap" data-label="">
-        <form class="flex justify-end" method="post" action="/account/keys/{{$key.ID}}/revoke"
-              hx-post="/account/keys/{{$key.ID}}/revoke" hx-target="#keys" hx-swap="outerHTML"
-              hx-confirm="Revoke this key? Clients using it will stop working.">
-          <input type="hidden" name="csrf" value="{{$.CSRF}}">
-          <button class="btn btn-sm btn-outline btn-error max-md:w-full" type="submit">Revoke</button>
-        </form>
-      </td>
-    </tr>
-    {{end}}
-    </tbody>
-  </table>
-</div>
-{{else}}
-<div class="flex flex-col items-center gap-3 rounded-[18px] border-2 border-dashed border-border-strong p-9 text-center text-[13.5px] text-muted">
-  <span class="text-faint">{{template "icon-mascot"}}</span>No API keys yet.</div>
-{{end}}
-</div>{{end}}
-
 {{define "title"}}API keys{{end}}
 {{define "content"}}
 <div>
@@ -68,7 +20,48 @@
   </div>
 </div>
 {{end}}
-{{template "keys" .}}
+<div id="keys">
+{{if .Keys}}
+<div class="stack-table overflow-hidden rounded-[26px] border border-base-300 bg-base-100 shadow-sm">
+  <table class="w-full border-collapse text-[13px]">
+    <thead><tr class="bg-base-200">
+      <th class="px-6 py-4 text-left text-[11.5px] font-extrabold tracking-[0.06em] text-muted uppercase">App</th>
+      <th class="px-6 py-4 text-left text-[11.5px] font-extrabold tracking-[0.06em] text-muted uppercase">Label</th>
+      <th class="px-6 py-4 text-left text-[11.5px] font-extrabold tracking-[0.06em] text-muted uppercase">ID</th>
+      <th class="px-6 py-4 text-left text-[11.5px] font-extrabold tracking-[0.06em] text-muted uppercase">Created</th>
+      <th class="px-6 py-4 text-left text-[11.5px] font-extrabold tracking-[0.06em] text-muted uppercase">Expires</th>
+      <th class="px-6 py-4"></th>
+    </tr></thead>
+    <tbody>
+    {{range $i, $key := .Keys}}
+    <tr class="border-t border-base-300 even:bg-surface-3">
+      <td class="px-6 py-[18px]" data-label="">
+        <span class="flex items-center gap-2.5 font-bold">
+          <span class="tile tile-xs {{template "tile-hue" $i}}"><span class="glyph uppercase">{{if $key.AppName}}{{slice $key.AppName 0 1}}{{end}}</span></span>
+          {{$key.AppName}}
+        </span>
+      </td>
+      <td class="px-6 py-[18px] text-muted" data-label="Label">{{if $key.Label}}{{$key.Label}}{{else}}<span class="text-faint">—</span>{{end}}</td>
+      <td class="px-6 py-[18px] font-mono text-[12.5px] text-muted" data-label="ID">{{$key.ID}}</td>
+      <td class="px-6 py-[18px] text-[13px] text-muted" data-label="Created">{{$key.CreatedAt.Format "Jan 2, 2006"}}</td>
+      <td class="px-6 py-[18px] text-[13px] text-muted" data-label="Expires">{{if $key.ExpiresAt}}{{$key.ExpiresAt.Format "Jan 2, 2006"}}{{else}}<span class="text-faint">never</span>{{end}}</td>
+      <td class="px-6 py-[18px] text-right whitespace-nowrap" data-label="">
+        <form class="flex justify-end" method="post" action="/account/keys/{{$key.ID}}/revoke"
+              data-confirm="Revoke this key? Clients using it will stop working.">
+          <input type="hidden" name="csrf" value="{{$.CSRF}}">
+          <button class="btn btn-sm btn-outline btn-error max-md:w-full" type="submit">Revoke</button>
+        </form>
+      </td>
+    </tr>
+    {{end}}
+    </tbody>
+  </table>
+</div>
+{{else}}
+<div class="flex flex-col items-center gap-3 rounded-[18px] border-2 border-dashed border-border-strong p-9 text-center text-[13.5px] text-muted">
+  <span class="text-faint">{{template "icon-mascot"}}</span>No API keys yet.</div>
+{{end}}
+</div>
 {{if .Apps}}
 <form class="flex max-w-[540px] flex-col gap-[18px] rounded-3xl border border-base-300 bg-base-100 p-[26px]" method="post" action="/account/keys">
   <h2 class="font-display text-base font-extrabold">Create a key</h2>
@@ -98,4 +91,20 @@
 <p class="max-w-[660px] text-[14.5px] text-muted">You do not have access to any apps yet, so there is nothing to create a key for.</p>
 {{end}}
 {{end}}
-{{define "scripts"}}<script src="/static/api_keys.js"></script>{{end}}
+{{define "scripts"}}<script nonce="{{.Nonce}}">
+document.addEventListener("alpine:init", () => {
+  /** Copy button for the one-time key banner (x-data="copyKey"). */
+  Alpine.data("copyKey", () => ({
+    label: "Copy",
+    async copy() {
+      try {
+        await navigator.clipboard.writeText(this.$refs.key.textContent.trim());
+        this.label = "Copied";
+      } catch (e) {
+        this.label = "Press ⌘C";
+      }
+      setTimeout(() => { this.label = "Copy"; }, 2000);
+    },
+  }));
+});
+</script>{{end}}

@@ -1,8 +1,7 @@
 // Package apikey issues and verifies long-lived credentials that let
 // non-browser clients reach a registered sprite through the gateway. A key is
-// scoped to exactly one (user, app) pair and is never more powerful than the
-// user who minted it: the proxy still re-checks the app's allowed_emails on
-// every request.
+// scoped to one (user, app) pair and is never more powerful than the user who
+// minted it: the proxy re-checks the app's allowed_emails on every request.
 package apikey
 
 import (
@@ -14,6 +13,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -27,10 +27,9 @@ const (
 	secretBytes = 32
 )
 
-// Key is an issued credential. The secret itself is never stored; only its
-// SHA-256 digest is. UserID and UserName are snapshots taken at issuance and
-// feed the upstream identity headers; UserEmail is the field re-authorized
-// against the app registry on every request.
+// Key is an issued credential. Only the secret's SHA-256 digest is stored.
+// UserID and UserName are snapshots taken at issuance; UserEmail is the field
+// re-authorized against the app registry on every request.
 type Key struct {
 	ID        string
 	AppName   string
@@ -46,8 +45,7 @@ type Key struct {
 var ErrNotFound = errors.New("api key not found")
 
 // Generate mints a key for the given (user, app) pair. The returned plaintext
-// is the only time the secret exists; it must be shown to the user and
-// discarded.
+// is the only copy of the secret and is not recoverable afterwards.
 func Generate(appName, userEmail, userID, userName, label string, expiresAt *time.Time) (*Key, string, error) {
 	id, err := randomHex(idBytes)
 	if err != nil {
@@ -72,10 +70,8 @@ func Generate(appName, userEmail, userID, userName, label string, expiresAt *tim
 	return key, Prefix + "_" + id + "_" + secret, nil
 }
 
-// Parse splits a presented credential into its lookup id and secret. The id is
-// safe to log; the secret never is. The id is hex so it cannot contain the
-// separator, and SplitN keeps the secret intact even though base64url includes
-// "_" in its alphabet.
+// Parse splits a presented credential into its lookup id and secret. SplitN
+// keeps the secret intact even though base64url includes "_" in its alphabet.
 func Parse(presented string) (id, secret string, ok bool) {
 	parts := strings.SplitN(strings.TrimSpace(presented), "_", 3)
 	if len(parts) != 3 || parts[0] != Prefix || parts[1] == "" || parts[2] == "" {
@@ -88,9 +84,8 @@ func Parse(presented string) (id, secret string, ok bool) {
 }
 
 // Matches reports whether secret is the one this key was minted with. The
-// secret is 256 bits of CSPRNG output, so a plain digest comparison is
-// sufficient — no password-hashing KDF, which would also be far too slow on
-// the proxy hot path.
+// secret is 256 bits of CSPRNG output, so a digest comparison is sufficient
+// and no password-hashing KDF is needed on the proxy hot path.
 func (k *Key) Matches(secret string) bool {
 	sum := sha256.Sum256([]byte(secret))
 	return subtle.ConstantTimeCompare(sum[:], k.TokenHash) == 1
@@ -117,7 +112,7 @@ type cacheEntry struct {
 
 // CachedStore wraps a Store with a short-TTL in-memory cache so the proxy path
 // avoids a database round-trip per request. Revocation invalidates the entry
-// on the machine that served it.
+// only on the machine that served it.
 type CachedStore struct {
 	inner Store
 	ttl   time.Duration
@@ -194,4 +189,55 @@ func randomBytes(n int) ([]byte, error) {
 		return nil, err
 	}
 	return buf, nil
+}
+
+// MemStore is an in-memory Store for the preview server and tests.
+type MemStore struct {
+	mu   sync.RWMutex
+	keys map[string]*Key
+}
+
+var _ Store = (*MemStore)(nil)
+
+func NewMemStore() *MemStore { return &MemStore{keys: map[string]*Key{}} }
+
+func (m *MemStore) Get(_ context.Context, id string) (*Key, error) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	key, ok := m.keys[id]
+	if !ok {
+		return nil, ErrNotFound
+	}
+	return key, nil
+}
+
+// ListForUser returns the user's keys, newest first.
+func (m *MemStore) ListForUser(_ context.Context, userEmail string) ([]Key, error) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	out := []Key{}
+	for _, key := range m.keys {
+		if strings.EqualFold(key.UserEmail, userEmail) {
+			out = append(out, *key)
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].CreatedAt.After(out[j].CreatedAt) })
+	return out, nil
+}
+
+func (m *MemStore) Create(_ context.Context, key *Key) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.keys[key.ID] = key
+	return nil
+}
+
+func (m *MemStore) Delete(_ context.Context, id string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if _, ok := m.keys[id]; !ok {
+		return ErrNotFound
+	}
+	delete(m.keys, id)
+	return nil
 }

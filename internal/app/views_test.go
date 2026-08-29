@@ -1,16 +1,30 @@
 package app
 
 import (
+	"context"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"strings"
 	"testing"
+
+	"fly-auth/internal/apikey"
+	"fly-auth/internal/registry"
+	"fly-auth/internal/web"
 )
 
-// Every template must render from an empty view, so a page cannot ship with a
-// nil-dereferencing field or a typo in a name the handler never exercises.
+// pageViews builds an empty view per page; a page missing an entry here fails
+// the test below.
+var pageViews = map[string]func() web.View{
+	"dashboard": func() web.View { return &dashboardView{} },
+	"app_form":  func() web.View { return &appFormView{App: &registry.App{}} },
+	"account":   func() web.View { return &accountView{} },
+	"api_keys":  func() web.View { return &apiKeysView{} },
+	"console":   func() web.View { return &consoleView{App: &registry.App{}, SessionsJSON: "[]"} },
+	"error":     func() web.View { return &errorView{} },
+}
+
 func TestEveryPageRendersWithZeroValueView(t *testing.T) {
 	a := &App{cfg: baseConfig(t), views: views, logger: slog.Default()}
 	for _, name := range views.Names() {
@@ -35,24 +49,16 @@ func TestEveryPageRendersWithZeroValueView(t *testing.T) {
 	}
 }
 
-func TestRenderSetsHeadersBeforeStatus(t *testing.T) {
+func TestRenderSetsSecurityHeadersOnAReRenderedForm(t *testing.T) {
 	cfg := baseConfig(t)
-	server := New(cfg, stubVerifier{}, newMemStore(), newMemKeyStore(), nil)
+	server := newServer(cfg, registry.NewMemStore(), apikey.NewMemStore())
 	cookie := sessionCookie(t, cfg, "allowed@example.com")
-	a := &App{cfg: cfg}
 
-	// A non-sprites upstream re-renders the form with a 400.
-	form := url.Values{
+	rec := postForm(t, server, cfg, cookie, "/dashboard/new", url.Values{
 		"name":           {"bad"},
 		"upstream_url":   {"https://evil.example.com"},
 		"allowed_emails": {"friend@example.com"},
-		"csrf":           {a.csrfToken(cookie.Value)},
-	}
-	req := httptest.NewRequest("POST", "https://sprites.example.com/dashboard/new", strings.NewReader(form.Encode()))
-	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	req.AddCookie(cookie)
-	rec := httptest.NewRecorder()
-	server.ServeHTTP(rec, req)
+	})
 
 	if rec.Code != http.StatusBadRequest {
 		t.Fatalf("expected 400, got %d", rec.Code)
@@ -67,14 +73,14 @@ func TestRenderSetsHeadersBeforeStatus(t *testing.T) {
 	if csp == "" {
 		t.Fatal("expected a CSP on an admin page")
 	}
-	if strings.Contains(csp, "unsafe-eval") {
-		t.Fatalf("CSP must not allow unsafe-eval: %q", csp)
+	if strings.Contains(csp, "unsafe-eval") || strings.Contains(csp, "unsafe-inline") {
+		t.Fatalf("CSP must not relax script execution: %q", csp)
 	}
 }
 
 func TestDashboardErrorsAreHTML(t *testing.T) {
 	cfg := baseConfig(t)
-	server := New(cfg, stubVerifier{}, newMemStore(), newMemKeyStore(), nil)
+	server := newServer(cfg, registry.NewMemStore(), apikey.NewMemStore())
 
 	req := httptest.NewRequest("GET", "https://sprites.example.com/dashboard", nil)
 	req.AddCookie(sessionCookie(t, cfg, "blocked@example.com"))
@@ -94,109 +100,68 @@ func TestDashboardErrorsAreHTML(t *testing.T) {
 
 func TestStaticAssetsServed(t *testing.T) {
 	cfg := baseConfig(t)
-	server := New(cfg, stubVerifier{}, newMemStore(), newMemKeyStore(), nil)
+	server := newServer(cfg, registry.NewMemStore(), apikey.NewMemStore())
 
-	req := httptest.NewRequest("GET", "https://sprites.example.com/static/app.css", nil)
-	rec := httptest.NewRecorder()
-	server.ServeHTTP(rec, req)
+	for path, wantType := range map[string]string{
+		"/static/app.css": "text/css",
+		"/static/app.js":  "javascript",
+	} {
+		req := httptest.NewRequest("GET", "https://sprites.example.com"+path, nil)
+		rec := httptest.NewRecorder()
+		server.ServeHTTP(rec, req)
 
-	if rec.Code != http.StatusOK {
-		t.Fatalf("expected 200, got %d", rec.Code)
-	}
-	if got := rec.Header().Get("Content-Type"); !strings.HasPrefix(got, "text/css") {
-		t.Fatalf("expected CSS content type, got %q", got)
-	}
-	if got := rec.Header().Get("Cache-Control"); got != "public, max-age=300" {
-		t.Fatalf("unexpected cache-control %q", got)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("%s: expected 200, got %d", path, rec.Code)
+		}
+		if got := rec.Header().Get("Content-Type"); !strings.Contains(got, wantType) {
+			t.Fatalf("%s: expected %s, got %q", path, wantType, got)
+		}
+		if got := rec.Header().Get("Cache-Control"); got != "public, max-age=300" {
+			t.Fatalf("%s: unexpected cache-control %q", path, got)
+		}
 	}
 }
 
-func TestAppDeleteViaHTMXReturnsFragment(t *testing.T) {
+func TestDeleteAndRevokeRedirectWithAFlash(t *testing.T) {
 	cfg := baseConfig(t)
-	store := newMemStore()
-	registerApp(t, store, "igor", "https://igor-org.sprites.app", "friend@example.com")
-	registerApp(t, store, "keeper", "https://keeper-org.sprites.app", "friend@example.com")
-	server := New(cfg, stubVerifier{}, store, newMemKeyStore(), nil)
+	store := registry.NewMemStore()
+	registerApp(t, store, "igor", "https://igor-org.sprites.app", "owner@example.com")
+	keys := apikey.NewMemStore()
+	id, _ := issueKey(t, keys, "igor", "owner@example.com")
+	server := newServer(cfg, store, keys)
 
-	cookie := sessionCookie(t, cfg, "allowed@example.com")
-	a := &App{cfg: cfg}
-	form := url.Values{"csrf": {a.csrfToken(cookie.Value)}}
-	req := httptest.NewRequest("POST", "https://sprites.example.com/dashboard/apps/igor/delete", strings.NewReader(form.Encode()))
-	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	req.Header.Set("HX-Request", "true")
-	req.AddCookie(cookie)
-	rec := httptest.NewRecorder()
-	server.ServeHTTP(rec, req)
-
-	if rec.Code != http.StatusOK {
-		t.Fatalf("expected 200 fragment, got %d", rec.Code)
+	cases := []struct{ name, email, path, location string }{
+		{"app delete", "allowed@example.com", "/dashboard/apps/igor/delete", "/dashboard?ok=deleted"},
+		{"key revoke", "owner@example.com", "/account/keys/" + id + "/revoke", "/account/keys?ok=revoked"},
 	}
-	body := rec.Body.String()
-	if !strings.Contains(body, `id="apps"`) {
-		t.Fatalf("expected the apps fragment, got %q", body)
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			cookie := sessionCookie(t, cfg, tc.email)
+			form := url.Values{"csrf": {csrfToken(cfg, cookie)}}
+			req := httptest.NewRequest("POST", "https://sprites.example.com"+tc.path, strings.NewReader(form.Encode()))
+			req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+			req.AddCookie(cookie)
+			rec := httptest.NewRecorder()
+			server.ServeHTTP(rec, req)
+			if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != tc.location {
+				t.Fatalf("got %d %q, want 303 %q", rec.Code, rec.Header().Get("Location"), tc.location)
+			}
+		})
 	}
-	if strings.Contains(body, "<html") {
-		t.Fatalf("expected a fragment, not a document: %q", body)
-	}
-	if strings.Contains(body, "igor") {
-		t.Fatalf("deleted app still listed: %q", body)
-	}
-	if !strings.Contains(body, "keeper") {
-		t.Fatalf("remaining app missing from the fragment: %q", body)
-	}
-	if _, ok := store.apps["igor"]; ok {
+	if _, err := store.Get(context.Background(), "igor"); err == nil {
 		t.Fatal("app was not deleted")
 	}
-}
-
-func TestAPIKeyRevokeViaHTMXReturnsFragment(t *testing.T) {
-	cfg := baseConfig(t)
-	store := newMemStore()
-	registerApp(t, store, "igor", "https://igor-org.sprites.app", "owner@example.com")
-	keys := newMemKeyStore()
-	issueKey(t, keys, "igor", "owner@example.com")
-	var id string
-	for keyID := range keys.keys {
-		id = keyID
-	}
-	server := New(cfg, stubVerifier{}, store, keys, nil)
-
-	cookie := sessionCookie(t, cfg, "owner@example.com")
-	a := &App{cfg: cfg}
-	form := url.Values{"csrf": {a.csrfToken(cookie.Value)}}
-	req := httptest.NewRequest("POST", "https://sprites.example.com/account/keys/"+id+"/revoke", strings.NewReader(form.Encode()))
-	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	req.Header.Set("HX-Request", "true")
-	req.AddCookie(cookie)
-	rec := httptest.NewRecorder()
-	server.ServeHTTP(rec, req)
-
-	if rec.Code != http.StatusOK {
-		t.Fatalf("expected 200 fragment, got %d", rec.Code)
-	}
-	body := rec.Body.String()
-	if !strings.Contains(body, `id="keys"`) {
-		t.Fatalf("expected the keys fragment, got %q", body)
-	}
-	if strings.Contains(body, "<html") {
-		t.Fatalf("expected a fragment, not a document: %q", body)
-	}
-	if strings.Contains(body, id) {
-		t.Fatalf("revoked key still listed: %q", body)
-	}
-	if len(keys.keys) != 0 {
+	if _, err := keys.Get(context.Background(), id); err == nil {
 		t.Fatal("key was not revoked")
 	}
 }
 
-// The form's datalist is the union of every app's allowlist, sorted and
-// de-duplicated, so adding a teammate to a second sprite is a pick.
 func TestAppFormSuggestsKnownEmails(t *testing.T) {
 	cfg := baseConfig(t)
-	store := newMemStore()
+	store := registry.NewMemStore()
 	registerApp(t, store, "igor", "https://igor-org.sprites.app", "zoe@example.com", "friend@example.com")
 	registerApp(t, store, "keeper", "https://keeper-org.sprites.app", "friend@example.com")
-	server := New(cfg, stubVerifier{}, store, newMemKeyStore(), nil)
+	server := newServer(cfg, store, apikey.NewMemStore())
 
 	req := httptest.NewRequest("GET", "https://sprites.example.com/dashboard/apps/igor/edit", nil)
 	req.AddCookie(sessionCookie(t, cfg, "allowed@example.com"))
@@ -207,96 +172,18 @@ func TestAppFormSuggestsKnownEmails(t *testing.T) {
 		t.Fatalf("expected 200, got %d", rec.Code)
 	}
 	body := rec.Body.String()
-	want := `<datalist id="email-suggestions"><option value="friend@example.com"></option><option value="zoe@example.com"></option></datalist>`
-	if !strings.Contains(body, want) {
-		t.Fatalf("expected sorted, de-duplicated suggestions %q in:\n%s", want, body)
+	suggestions := body[strings.Index(body, `id="email-suggestions"`):]
+	first := strings.Index(suggestions, `<option value="friend@example.com">`)
+	second := strings.Index(suggestions, `<option value="zoe@example.com">`)
+	if first < 0 || second < 0 || second < first {
+		t.Fatalf("expected sorted, de-duplicated suggestions, got %q", body)
 	}
-	// The comma-separated input is the field the form actually submits, with
-	// or without JavaScript.
-	if !strings.Contains(body, `name="allowed_emails" value="zoe@example.com, friend@example.com"`) {
-		t.Fatalf("expected the plain allowed_emails input, got %q", body)
+	if strings.Count(body, `<option value="friend@example.com">`) != 1 {
+		t.Fatalf("expected one option per address, got %q", body)
 	}
-}
-
-// The dashboard's letter tiles cycle the five row hues, written out as whole
-// class names so the tree-shaken CSS keeps them.
-func TestDashboardRowsCycleTileHues(t *testing.T) {
-	cfg := baseConfig(t)
-	store := newMemStore()
-	for _, name := range []string{"aa", "bb", "cc", "dd", "ee", "ff"} {
-		registerApp(t, store, name, "https://"+name+"-org.sprites.app", "friend@example.com")
-	}
-	server := New(cfg, stubVerifier{}, store, newMemKeyStore(), nil)
-
-	req := httptest.NewRequest("GET", "https://sprites.example.com/dashboard", nil)
-	req.AddCookie(sessionCookie(t, cfg, "allowed@example.com"))
-	rec := httptest.NewRecorder()
-	server.ServeHTTP(rec, req)
-
-	if rec.Code != http.StatusOK {
-		t.Fatalf("expected 200, got %d", rec.Code)
-	}
-	body := rec.Body.String()
-	for _, hue := range []string{"hue-1", "hue-2", "hue-3", "hue-4", "hue-5"} {
-		if !strings.Contains(body, "tile tile-sm "+hue) {
-			t.Fatalf("expected a %s row tile, got %q", hue, body)
+	for _, field := range []string{`name="allowed_emails"`, `name="console_emails"`} {
+		if !strings.Contains(body, field) {
+			t.Fatalf("expected %s on the form, got %q", field, body)
 		}
-	}
-	// Six rows over five hues: the sixth wraps back to the first.
-	if got := strings.Count(body, "tile tile-sm hue-1"); got != 2 {
-		t.Fatalf("expected hue-1 to repeat on the sixth row, saw it %d times", got)
-	}
-}
-
-// The account page's profile card is wired to session.UserName and its script
-// is the copy of account.js the static handler serves.
-func TestAccountPageRendersProfileCard(t *testing.T) {
-	cfg := baseConfig(t)
-	server := New(cfg, stubVerifier{}, newMemStore(), newMemKeyStore(), nil)
-
-	req := httptest.NewRequest("GET", "https://sprites.example.com/account", nil)
-	req.AddCookie(sessionCookie(t, cfg, "member@example.com"))
-	rec := httptest.NewRecorder()
-	server.ServeHTTP(rec, req)
-
-	body := rec.Body.String()
-	for _, marker := range []string{`id="profile-form"`, `id="name"`, "Contact an admin to change your email.", "member@example.com"} {
-		if !strings.Contains(body, marker) {
-			t.Fatalf("account page missing %s", marker)
-		}
-	}
-}
-
-func TestAPIKeysPageScriptIsServed(t *testing.T) {
-	cfg := baseConfig(t)
-	server := New(cfg, stubVerifier{}, newMemStore(), newMemKeyStore(), nil)
-
-	req := httptest.NewRequest("GET", "https://sprites.example.com/static/api_keys.js", nil)
-	rec := httptest.NewRecorder()
-	server.ServeHTTP(rec, req)
-
-	if rec.Code != http.StatusOK {
-		t.Fatalf("expected 200 for the copy-key script, got %d", rec.Code)
-	}
-	if !strings.Contains(rec.Body.String(), `Alpine.data("copyKey"`) {
-		t.Fatal("api_keys.js does not register the copyKey component")
-	}
-}
-
-// htmx must never be handed a login page to swap into a table.
-func TestHTMXUnauthenticatedGetsHXRedirect(t *testing.T) {
-	cfg := baseConfig(t)
-	server := New(cfg, stubVerifier{}, newMemStore(), newMemKeyStore(), nil)
-
-	req := httptest.NewRequest("GET", "https://sprites.example.com/dashboard", nil)
-	req.Header.Set("HX-Request", "true")
-	rec := httptest.NewRecorder()
-	server.ServeHTTP(rec, req)
-
-	if rec.Code != http.StatusUnauthorized {
-		t.Fatalf("expected 401, got %d", rec.Code)
-	}
-	if got := rec.Header().Get("HX-Redirect"); !strings.Contains(got, "/auth/login") {
-		t.Fatalf("expected an HX-Redirect to login, got %q", got)
 	}
 }

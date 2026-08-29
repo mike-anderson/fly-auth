@@ -11,12 +11,12 @@ import (
 	"github.com/coder/websocket"
 )
 
-// defaultMaxFrame bounds a single browser frame. Terminal input is keystrokes
-// and pastes; anything larger is not a terminal.
-const defaultMaxFrame = 64 << 10
+// maxFrame bounds a single browser frame; terminal input is keystrokes and
+// pastes, so anything larger is not a terminal.
+const maxFrame = 64 << 10
 
-// allowedSignals is the set a browser may send. It is an allowlist because a
-// signal name goes straight to the remote process.
+// allowedSignals is an allowlist because a signal name goes straight to the
+// remote process.
 var allowedSignals = map[string]bool{
 	"INT": true, "TERM": true, "HUP": true, "QUIT": true, "KILL": true, "WINCH": true,
 }
@@ -36,42 +36,27 @@ type BridgeOptions struct {
 	// both the sprite and the gateway machine can go idle. Zero disables it.
 	IdleTimeout time.Duration
 	Logger      *slog.Logger
-	// MaxFrame is the largest browser frame accepted, in bytes.
-	MaxFrame int
 }
 
 // BridgeResult is what the handler logs when the relay ends.
 type BridgeResult struct {
 	BytesToUpstream int64
 	BytesToBrowser  int64
-	// Dropped counts browser frames rejected by control validation.
-	Dropped int64
-	Reason  string
+	Reason          string
 	// ExitCode is -1 unless the server sent an exit message.
 	ExitCode int
 }
 
 // Bridge relays frames between a browser socket and an attached upstream
 // session until one side closes, the process exits, or the browser goes idle.
-//
-// TTY framing is raw: binary frames pass through verbatim in both directions.
-// Text frames are control messages — the browser's are validated and
-// re-serialised (so nothing unrecognised reaches the sprite), and the
-// server's are forwarded only for the three types the page understands.
+// Binary frames pass through verbatim; text frames are control messages, and
+// the browser's are validated before they reach the sprite.
 func Bridge(ctx context.Context, browser *websocket.Conn, upstream *Conn, opts BridgeOptions) BridgeResult {
 	logger := opts.Logger
 	if logger == nil {
 		logger = slog.Default()
 	}
-	maxFrame := opts.MaxFrame
-	if maxFrame <= 0 {
-		maxFrame = defaultMaxFrame
-	}
-	// An oversized frame fails the read outright rather than being truncated
-	// or counted: terminal input is keystrokes and pastes, so anything past
-	// the limit is not a terminal and the session is better ended than
-	// half-delivered.
-	browser.SetReadLimit(int64(maxFrame))
+	browser.SetReadLimit(maxFrame)
 
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
@@ -79,19 +64,12 @@ func Bridge(ctx context.Context, browser *websocket.Conn, upstream *Conn, opts B
 	var (
 		toUpstream atomic.Int64
 		toBrowser  atomic.Int64
-		dropped    atomic.Int64
 		exitCode   atomic.Int64
-		reasonMu   sync.Mutex
-		reason     string
+		reason     atomic.Value
 	)
 	exitCode.Store(-1)
-	setReason := func(r string) {
-		reasonMu.Lock()
-		if reason == "" {
-			reason = r
-		}
-		reasonMu.Unlock()
-	}
+	// First reason wins: whichever side really ended the session names it.
+	setReason := func(r string) { reason.CompareAndSwap(nil, r) }
 
 	writeBrowser := func(binary bool, data []byte) error {
 		typ := websocket.MessageText
@@ -103,12 +81,8 @@ func Bridge(ctx context.Context, browser *websocket.Conn, upstream *Conn, opts B
 		return browser.Write(writeCtx, typ, data)
 	}
 
-	// The page learns its session id from the upstream session_info, replayed
-	// here as the very first frame it sees. The server's own bytes are used
-	// when available so fields the gateway does not model (command, created,
-	// cols, rows, is_owner) still reach the page. On a path-form attach the
-	// server then replays the session's scrollback as ordinary binary frames;
-	// those need no special handling, they are relayed like any other output.
+	// The page learns its session id from session_info, so it is replayed as
+	// the first frame the browser sees.
 	info := upstream.SessionInfo
 	if len(info) == 0 {
 		info, _ = json.Marshal(serverMessage{Type: msgSessionInfo, SessionID: upstream.SessionID, TTY: true})
@@ -130,7 +104,6 @@ func Bridge(ctx context.Context, browser *websocket.Conn, upstream *Conn, opts B
 	var wg sync.WaitGroup
 	wg.Add(2)
 
-	// Browser -> upstream: keystrokes verbatim, control messages validated.
 	go func() {
 		defer wg.Done()
 		defer func() {
@@ -139,9 +112,6 @@ func Bridge(ctx context.Context, browser *websocket.Conn, upstream *Conn, opts B
 		for {
 			typ, data, err := browser.Read(ctx)
 			if err != nil {
-				// Only claim the browser ended the session if it did: closing
-				// the upstream first makes this read fail too, and the reason
-				// the caller logs should name whichever side really went.
 				setReason(ReasonBrowser)
 				return
 			}
@@ -155,7 +125,6 @@ func Bridge(ctx context.Context, browser *websocket.Conn, upstream *Conn, opts B
 			}
 			control, ok := validateControl(data)
 			if !ok {
-				dropped.Add(1)
 				continue
 			}
 			if err := upstream.Write(ctx, Frame{Data: control}); err != nil {
@@ -164,7 +133,6 @@ func Bridge(ctx context.Context, browser *websocket.Conn, upstream *Conn, opts B
 		}
 	}()
 
-	// Upstream -> browser: output verbatim, known control frames forwarded.
 	go func() {
 		defer wg.Done()
 		defer func() {
@@ -173,8 +141,6 @@ func Bridge(ctx context.Context, browser *websocket.Conn, upstream *Conn, opts B
 		for {
 			frame, err := upstream.Read(ctx)
 			if err != nil {
-				// Same as the browser pump: name this side only when its own
-				// read failed, not when it was torn down by the other one.
 				setReason(ReasonUpstream)
 				return
 			}
@@ -198,9 +164,6 @@ func Bridge(ctx context.Context, browser *websocket.Conn, upstream *Conn, opts B
 				_ = writeBrowser(false, frame.Data)
 				_ = browser.Close(websocket.StatusNormalClosure, "exited")
 				return
-			default:
-				// Port notifications and anything else the page has no use
-				// for stop here.
 			}
 		}
 	}()
@@ -235,8 +198,8 @@ func Bridge(ctx context.Context, browser *websocket.Conn, upstream *Conn, opts B
 					_ = writeBrowser(false, detached)
 				}
 				_ = browser.Close(websocket.StatusNormalClosure, "idle")
-				// The upstream socket closes, the session does not: a TTY
-				// session survives a detached client and can be re-attached.
+				// Closing the socket does not end the session: a TTY session
+				// survives a detached client and can be re-attached.
 				_ = upstream.Close(websocket.StatusNormalClosure, "idle")
 				break idle
 			}
@@ -248,22 +211,17 @@ func Bridge(ctx context.Context, browser *websocket.Conn, upstream *Conn, opts B
 	_ = browser.Close(websocket.StatusNormalClosure, "closed")
 	_ = upstream.Close(websocket.StatusNormalClosure, "closed")
 
-	reasonMu.Lock()
-	final := reason
-	reasonMu.Unlock()
+	final, _ := reason.Load().(string)
 	return BridgeResult{
 		BytesToUpstream: toUpstream.Load(),
 		BytesToBrowser:  toBrowser.Load(),
-		Dropped:         dropped.Load(),
 		Reason:          final,
 		ExitCode:        int(exitCode.Load()),
 	}
 }
 
-// validateControl parses a browser text frame and returns a canonical
-// re-serialisation of it. Anything malformed, out of range, or outside the
-// two supported types is rejected: the sprite only ever sees fields the
-// gateway itself wrote.
+// validateControl re-serialises a browser text frame canonically, so the
+// sprite only ever sees fields the gateway itself wrote.
 func validateControl(data []byte) ([]byte, bool) {
 	var msg controlMessage
 	if err := json.Unmarshal(data, &msg); err != nil {

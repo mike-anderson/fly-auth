@@ -3,72 +3,433 @@
 {{define "head"}}<link rel="stylesheet" href="/static/xterm.css">{{end}}
 
 {{define "content"}}
-{{/* The terminal is the page, so the chrome above it is one breadcrumb line.
-     The sprite/shell/idle detail that used to sit here is the "Console"
-     crumb's tooltip. "Apps" is only a link for admins — the dashboard is
-     admin-only, and a console user would just get a 403. */}}
 <div class="flex flex-wrap items-center justify-between gap-3">
   {{template "breadcrumbs" .}}
   {{if .IsAdmin}}<span class="badge badge-soft rounded-[8px] text-[11px] font-extrabold uppercase">Admin</span>{{end}}
 </div>
 
-{{if .Disabled}}
-<div role="alert" class="flex w-fit items-center gap-2.5 rounded-2xl border border-warn-border bg-warn-bg px-[18px] py-3 text-[13.5px] font-bold text-warn-text">
-  {{template "icon-warn"}}<span>{{if .Error}}{{.Error}}{{else}}The console is not configured on this gateway; no terminal is available.{{end}}</span>
-</div>
-{{else}}
 {{if .Error}}
 <div role="alert" class="flex w-fit items-center gap-2.5 rounded-2xl border border-warn-border bg-warn-bg px-[18px] py-3 text-[13.5px] font-bold text-warn-text">
   {{template "icon-warn"}}<span>{{.Error}}</span>
 </div>
 {{end}}
 
-<div class="flex flex-col gap-4" x-data="consoleTerm" data-ws-path="{{.WSPath}}" data-app="{{.App.Name}}" data-idle-minutes="{{.IdleMinutes}}" data-sessions-path="{{.SessionsPath}}" data-sessions="{{.SessionsJSON}}" data-csrf="{{.CSRF}}">
-  {{/* Tab strip + terminal share one rounded/bordered shell so they read as a
-       single widget; console.js builds the tabs (session list is dynamic,
-       fetched live — see .SessionsJSON below) and clones the icon <template>s
-       for the × and + glyphs. The connection state rides on the right of the
-       strip, and doubles as the reconnect control once a session detaches. */}}
+<div id="console" class="flex flex-col gap-4" x-data="consoleTerm" data-sessions="{{.SessionsJSON}}" data-csrf="{{.CSRF}}">
   <div class="w-full overflow-hidden rounded-[26px] border border-base-300 bg-base-100 shadow-sm">
     <div class="flex items-end gap-2 bg-base-200 px-2 pt-2">
-      {{/* -ml-2 pl-2 keeps the strip's tabs where the parent's padding puts them
-           while moving that padding *inside* the scroll box, so the selected
-           tab's left fillet (.console-tab-fused) has room instead of being
-           clipped by overflow-x-auto when it is the leftmost tab. */}}
-      <div id="console-tabs" class="-ml-2 flex min-w-0 flex-1 flex-nowrap items-stretch gap-1 overflow-x-auto pl-2"></div>
-      {{/* Failures that are not about the connection (a kill that did not
-           take) surface here, so the status beside it keeps describing the
-           terminal. Hidden until there is something to say. */}}
-      <span class="mb-2 max-w-[18rem] shrink truncate self-center text-[12px] font-semibold text-error-text"
-            x-text="notice" x-bind:class="noticeClass"></span>
+      {{/* -ml-2 pl-2 moves the padding inside the scroll box so the selected
+           tab's left fillet is not clipped by overflow-x-auto. */}}
+      <div class="-ml-2 flex min-w-0 flex-1 flex-nowrap items-stretch gap-1 overflow-x-auto pl-2">
+        <template x-for="session in sortedSessions" x-bind:key="session.id">
+          <div role="tab" x-bind:class="tabClass(session)" x-bind:title="tabTitle(session)" x-on:click="selectTab(session)">
+            <span class="max-w-[10rem] truncate" x-text="sessionLabel(session)"></span>
+            <button type="button" class="flex size-4 shrink-0 items-center justify-center rounded-full text-inherit opacity-60 hover:bg-error-bg hover:text-error-text hover:opacity-100"
+                    x-bind:aria-label="'Kill session ' + session.id" x-on:click.stop="killSession(session)">{{template "icon-x"}}</button>
+          </div>
+        </template>
+        <div class="console-tab-fused group relative z-10 flex shrink-0 cursor-pointer items-center gap-2 rounded-t-[10px] border border-b-0 border-base-300 bg-[#232136] px-3 py-2 text-[12.5px] font-semibold whitespace-nowrap text-[#e0def4] select-none"
+             x-show="pending" title="Starting a new session…">
+          <span class="loading loading-spinner loading-xs shrink-0"></span>
+          <span class="max-w-[10rem] truncate">starting…</span>
+        </div>
+        <button type="button" class="flex shrink-0 items-center justify-center gap-1 self-center rounded-[10px] px-2.5 py-[7px] text-muted hover:bg-base-300/50 hover:text-base-content"
+                aria-label="New session" x-on:click="fresh">{{template "icon-plus"}}</button>
+      </div>
+      <span class="mb-2 max-w-[18rem] shrink truncate self-center text-[12px] font-semibold text-error-text" x-show="notice" x-text="notice"></span>
       <button type="button" title="Reconnect"
               class="mb-2 flex shrink-0 cursor-pointer items-center gap-2 rounded-[10px] px-2 py-1 text-[12px] font-semibold text-muted hover:bg-base-300/60 hover:text-base-content"
               x-on:click="reconnect">
         <span class="inline-block size-2.5 rounded-full" x-bind:class="dotClass"></span>
-        <span x-text="statusLabel">connecting</span>
+        <span x-text="statusLabel"></span>
       </button>
     </div>
-    {{/* The padding sits on the wrapper, never on #terminal: the fit addon
-         sizes the terminal from its parent's computed height, which under
-         border-box includes padding, so padding here would buy rows that do
-         not fit and clip the last one. */}}
+    {{/* Padding on #terminal itself would be counted by the fit addon and
+         clip the last row. */}}
     <div class="w-full bg-[#232136] p-3">
-      <div id="terminal" class="h-[calc(100dvh-274px)] max-h-[70vh] min-h-[360px] w-full"></div>
+      <div id="terminal" x-ref="terminal" x-resize="fitNow" class="h-[calc(100dvh-274px)] max-h-[70vh] min-h-[360px] w-full"></div>
     </div>
   </div>
-
-  <template id="tab-icon-x">{{template "icon-x"}}</template>
-  <template id="tab-icon-plus">{{template "icon-plus"}}</template>
 </div>
-{{end}}
 {{end}}
 
 {{define "scripts"}}
 <script src="https://cdn.jsdelivr.net/npm/@xterm/xterm@5.5.0/lib/xterm.js" integrity="sha384-M169f14mRZOXm3hD/v2Ti0ThIT/RnAQagXA9nlE15yHAtrW19gdePJh/HaTzUOe/" crossorigin="anonymous"></script>
 <script src="https://cdn.jsdelivr.net/npm/@xterm/addon-fit@0.10.0/lib/addon-fit.js" integrity="sha384-iF+jqbuti4XlB64clWgFWYEscb+UnSRv3VgVikGYZu+otNFnSHr7y7NcKfBnGizn" crossorigin="anonymous"></script>
-{{/* The canvas renderer is what lets this page keep a strict style-src: it
-     paints glyphs from the theme in JS, where xterm's DOM renderer instead
-     needs a stylesheet it generates at runtime, which CSP drops. */}}
 <script src="https://cdn.jsdelivr.net/npm/@xterm/addon-canvas@0.7.0/lib/addon-canvas.js" integrity="sha384-NiQxEwzgZwxfdmonmpBzYd6t4XVlrRhyJyK14uhj/+QxRxLbG5giPTMEk4bL2qhp" crossorigin="anonymous"></script>
-<script src="/static/console.js"></script>
+<script nonce="{{.Nonce}}">
+/** Browser terminal over the gateway's websocket; protocol in docs/CONSOLE_PROTOCOL.md. */
+const DOT_BASE = "inline-block size-2.5 rounded-full ";
+const DOT = { connecting: "bg-warn-text animate-pulse", waking: "bg-warn-text animate-pulse", connected: "bg-success-text", detached: "bg-muted", exited: "bg-muted", error: "bg-error-text" };
+const LABEL = { connecting: "connecting", waking: "waking sprite…", detached: "detached" };
+const TAB_SELECTED = "console-tab-fused group relative z-10 flex shrink-0 cursor-pointer items-center gap-2 rounded-t-[10px] border border-b-0 border-base-300 bg-[#232136] px-3 py-2 text-[12.5px] font-semibold whitespace-nowrap text-[#e0def4] select-none";
+const TAB_LIVE = "group relative flex shrink-0 cursor-pointer items-center gap-2 rounded-t-[10px] border border-b-0 border-transparent px-3 py-2 text-[12.5px] font-semibold whitespace-nowrap text-base-content hover:bg-base-300/50 select-none";
+const TAB_IDLE = "group relative flex shrink-0 cursor-pointer items-center gap-2 rounded-t-[10px] border border-b-0 border-transparent px-3 py-2 text-[12.5px] font-semibold whitespace-nowrap text-faint hover:bg-base-300/40 select-none";
+
+/** duskfox palette. The panel is always dark regardless of page theme. */
+const THEME = {
+  background: "#232136", foreground: "#e0def4", cursor: "#e0def4", cursorAccent: "#232136", selectionBackground: "#433c59",
+  black: "#393552", red: "#eb6f92", green: "#a3be8c", yellow: "#f6c177", blue: "#569fba", magenta: "#c4a7e7", cyan: "#9ccfd8", white: "#e0def4",
+  brightBlack: "#47407d", brightRed: "#f083a2", brightGreen: "#b1d196", brightYellow: "#f9cb8c", brightBlue: "#65b1cd", brightMagenta: "#ccb1ed", brightCyan: "#a6dae3", brightWhite: "#e2e0f7",
+};
+
+/**
+ * POSIX basename: trailing slashes stripped, last segment returned.
+ * @param {string} path
+ * @returns {string} "" for "" or "/"
+ */
+const basename = (path) => {
+  const trimmed = (path || "").replace(/\/+$/, "");
+  return trimmed.slice(trimmed.lastIndexOf("/") + 1);
+};
+
+/**
+ * @param {string} path
+ * @returns {boolean} whether path is a user's home directory itself
+ */
+const isHomeDir = (path) => path === "~" || /\/home\/[^/]+$/.test(path);
+
+/**
+ * Working directory from a bash window title ("user@host: /etc/apt").
+ * @param {string} title
+ * @returns {string} "" when the title is not a prompt title
+ */
+const promptPath = (title) => {
+  const at = (title || "").lastIndexOf(": ");
+  if (at === -1 || title.slice(0, at).indexOf("@") === -1) return "";
+  return title.slice(at + 2).trim();
+};
+
+/**
+ * @typedef {Object} Session
+ * @property {string} id
+ * @property {string} command
+ * @property {string} workdir
+ * @property {boolean} is_active
+ */
+
+/**
+ * @param {Session[]} sessions
+ * @param {string} id
+ * @returns {boolean}
+ */
+const sessionExists = (sessions, id) => sessions.some((s) => s.id === id);
+
+/** Alpine component for the console page (x-data="consoleTerm"). */
+const consoleTerm = function () {
+  return {
+    status: "connecting",
+    exitCode: null,
+    errorText: "",
+    sessionID: this.$persist("").as(`console:${location.pathname}:session`).using(sessionStorage),
+    sessions: [],
+    liveTitle: "",
+    notice: "",
+    /** True while a new shell has been requested but not yet named by session_info. */
+    pending: false,
+
+    init() {
+      const root = this.$el;
+      this.base = location.pathname.replace(/\/+$/, "");
+      this.sessionsPath = `${this.base}/sessions`;
+      this.csrf = root.dataset.csrf || "";
+      try {
+        this.sessions = JSON.parse(root.dataset.sessions || "[]") || [];
+      } catch (e) {
+        this.sessions = [];
+      }
+
+      document.addEventListener("visibilitychange", () => {
+        if (document.visibilityState === "visible") this.fetchSessions();
+      });
+
+      this.termEl = this.$refs.terminal;
+      if (!this.termEl || typeof window.Terminal !== "function") return;
+
+      this.term = new window.Terminal({
+        cursorBlink: true,
+        fontFamily: "ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace",
+        fontSize: 13,
+        theme: THEME,
+      });
+      this.fit = new window.FitAddon.FitAddon();
+      this.term.loadAddon(this.fit);
+      this.term.open(this.termEl);
+      // The DOM renderer injects a per-cell colour stylesheet at runtime,
+      // which style-src blocks; the canvas renderer paints from THEME.
+      // (static/xterm.css is the layout stylesheet and is needed either way.)
+      try {
+        this.term.loadAddon(new window.CanvasAddon.CanvasAddon());
+      } catch (e) {
+        /* addon unavailable: xterm falls back to its DOM renderer */
+      }
+      this.fitNow();
+
+      this.term.onData((data) => this.onData(data));
+      this.term.onResize((size) => {
+        this.sendResize(size.cols, size.rows);
+      });
+      this.term.onTitleChange((title) => {
+        this.liveTitle = title || "";
+      });
+
+      // The first fit may have measured a fallback font.
+      document.fonts?.ready?.then(() => this.fitNow());
+
+      this.connect(sessionExists(this.sessions, this.sessionID) ? this.sessionID : "");
+    },
+
+    /** Sessions ordered by id so tabs keep their position; the API orders by activity. */
+    get sortedSessions() {
+      return this.sessions.slice().sort((a, b) => Number(a.id) - Number(b.id));
+    },
+
+    tabClass(session) {
+      return session.id === this.sessionID ? TAB_SELECTED : session.is_active ? TAB_LIVE : TAB_IDLE;
+    },
+
+    selectTab(session) {
+      if (session.id !== this.sessionID) this.connect(session.id);
+    },
+
+    tabTitle(session) {
+      return `workdir: ${session.workdir || "(unknown)"}\ncommand: ${session.command || ""}\nsession: ${session.id}`;
+    },
+
+    /**
+     * Tab label: the attached session's live prompt directory wins over the
+     * API's workdir, which only updates on the next list refresh.
+     * @param {Session} session
+     * @returns {string}
+     */
+    sessionLabel(session) {
+      const path = (session.id === this.sessionID && this.status === "connected" && promptPath(this.liveTitle)) || session.workdir || "";
+      if (!path) return basename(session.command) || "shell";
+      if (path === "/") return "/";
+      if (isHomeDir(path)) return "~";
+      return basename(path) || "shell";
+    },
+
+    get dotClass() {
+      return DOT_BASE + (DOT[this.status] || DOT.connecting);
+    },
+
+    get statusLabel() {
+      if (this.status === "connected") return this.sessionID ? `connected · session ${this.sessionID}` : "connected";
+      if (this.status === "exited") return this.exitCode === null ? "exited" : `exited (${this.exitCode})`;
+      if (this.status === "error") return this.errorText ? `error: ${this.errorText}` : "error";
+      return LABEL[this.status] || this.status;
+    },
+
+    /** @param {string} text shown for six seconds beside the status */
+    showNotice(text) {
+      this.notice = text;
+      clearTimeout(this.noticeTimer);
+      this.noticeTimer = setTimeout(() => {
+        this.notice = "";
+      }, 6000);
+    },
+
+    fitNow() {
+      if (!this.fit) return;
+      try {
+        this.fit.fit();
+      } catch (e) {
+        /* not laid out yet; x-resize will retry */
+      }
+    },
+
+    sendResize(cols, rows) {
+      if (!this.ws || this.ws.readyState !== WebSocket.OPEN || !this.term) return;
+      this.ws.send(JSON.stringify({ type: "resize", cols: cols || this.term.cols, rows: rows || this.term.rows }));
+    },
+
+    closeSocket() {
+      if (!this.ws) return;
+      const old = this.ws;
+      this.ws = null;
+      try {
+        old.close();
+      } catch (e) {
+        /* ignore */
+      }
+    },
+
+    /**
+     * Open a websocket: a fresh shell for "", otherwise an attach to that
+     * session (its scrollback replays as ordinary output).
+     * @param {string} sessionID
+     */
+    connect(sessionID) {
+      if (!this.term) return;
+      this.closeSocket();
+      this.term.reset();
+      this.status = sessionID ? "waking" : "connecting";
+      this.errorText = "";
+      this.exitCode = null;
+      this.pending = !sessionID;
+      this.liveTitle = "";
+      this.sessionID = sessionID || "";
+
+      const proto = location.protocol === "https:" ? "wss:" : "ws:";
+      let url = `${proto}//${location.host}${this.base}/ws?rows=${this.term.rows || 24}&cols=${this.term.cols || 80}`;
+      if (sessionID) url += `&session=${encodeURIComponent(sessionID)}`;
+
+      let socket;
+      try {
+        socket = new WebSocket(url);
+      } catch (e) {
+        this.status = "error";
+        this.errorText = "could not open a socket";
+        this.pending = false;
+        return;
+      }
+      socket.binaryType = "arraybuffer";
+      this.ws = socket;
+
+      socket.addEventListener("open", () => {
+        if (this.ws !== socket) return;
+        // The URL carried whatever size was current when the socket was
+        // dialled; attaching inherits the session's own size, so re-state
+        // the real one now or a full-screen program draws into the wrong
+        // viewport.
+        this.fitNow();
+        this.sendResize();
+      });
+
+      socket.addEventListener("message", (event) => {
+        if (this.ws !== socket) return;
+        if (typeof event.data === "string") return this.onText(event.data);
+        if (event.data instanceof ArrayBuffer) this.term.write(new Uint8Array(event.data));
+      });
+
+      socket.addEventListener("close", (event) => {
+        if (this.ws !== socket) return;
+        this.ws = null;
+        this.pending = false;
+        if (this.status === "exited") return;
+        const reason = event.reason || "";
+        if (reason === "exited") {
+          this.status = "exited";
+          this.sessionID = "";
+        } else if (reason === "idle" || event.code === 1000) {
+          this.status = "detached";
+        } else {
+          this.status = "error";
+          this.errorText = reason || "connection closed";
+        }
+      });
+
+      socket.addEventListener("error", () => {
+        if (this.ws !== socket) return;
+        this.status = "error";
+        this.errorText = this.errorText || "websocket error";
+        this.pending = false;
+      });
+    },
+
+    /** @param {string} raw a JSON control frame from the gateway */
+    onText(raw) {
+      let msg;
+      try {
+        msg = JSON.parse(raw);
+      } catch (e) {
+        return;
+      }
+      switch (msg.type) {
+        case "session_info": {
+          this.liveTitle = "";
+          this.pending = false;
+          const newID = String(msg.session_id || "");
+          this.sessionID = newID;
+          // Adopt the session now so the placeholder tab becomes real in
+          // one step; the refresh fills in the workdir.
+          if (newID && !sessionExists(this.sessions, newID)) {
+            this.sessions = this.sessions.concat([{ id: newID, command: msg.command || "", workdir: "", is_active: true }]);
+          }
+          this.status = "connected";
+          this.fetchSessions();
+          break;
+        }
+        case "exit":
+          this.exitCode = typeof msg.exit_code === "number" ? msg.exit_code : null;
+          this.status = "exited";
+          this.sessionID = "";
+          break;
+        case "error":
+          this.errorText = msg.error || "";
+          this.status = "error";
+          break;
+        case "detached":
+          this.status = "detached";
+          break;
+      }
+    },
+
+    onData(data) {
+      if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return;
+      this.ws.send(new TextEncoder().encode(data));
+    },
+
+    /** Refresh the tab strip; a failed fetch leaves the current tabs in place. */
+    async fetchSessions() {
+      try {
+        const resp = await fetch(this.sessionsPath, { credentials: "same-origin", headers: { Accept: "application/json" } });
+        if (!resp.ok) throw new Error("bad status");
+        const data = await resp.json();
+        if (data && Array.isArray(data.sessions)) this.sessions = data.sessions;
+      } catch (e) {
+        /* leave current tabs in place */
+      }
+    },
+
+    killSession(session) {
+      const label = this.sessionLabel(session);
+      const question = `Kill the ${label ? `“${label}” ` : ""}session? Anything running in it stops.`;
+      const run = () => this.performKill(session.id);
+      if (window.spritesConfirm?.(question, run)) return;
+      if (window.confirm(question)) run();
+    },
+
+    /**
+     * Drop the tab immediately — the kill takes ~2s while the sprite waits
+     * out SIGTERM — then resync from the live list either way.
+     * @param {string} id
+     */
+    async performKill(id) {
+      const wasAttached = id === this.sessionID;
+      this.sessions = this.sessions.filter((s) => s.id !== id);
+      if (wasAttached) {
+        const next = this.sortedSessions[0];
+        this.connect(next ? next.id : "");
+      }
+
+      try {
+        const resp = await fetch(`${this.sessionsPath}/${encodeURIComponent(id)}/kill`, {
+          method: "POST",
+          credentials: "same-origin",
+          headers: { Accept: "application/json", "Content-Type": "application/x-www-form-urlencoded" },
+          body: `csrf=${encodeURIComponent(this.csrf)}`,
+        });
+        if (!resp.ok) this.showNotice("Could not kill that session — it is still running.");
+      } catch (e) {
+        this.showNotice("Could not kill that session — it is still running.");
+      } finally {
+        this.fetchSessions();
+      }
+    },
+
+    reconnect() {
+      this.connect(this.sessionID);
+    },
+
+    fresh() {
+      this.connect("");
+    },
+  };
+};
+
+document.addEventListener("alpine:init", () => {
+  window.Alpine.data("consoleTerm", consoleTerm);
+});
+</script>
 {{end}}
