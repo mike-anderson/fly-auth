@@ -33,9 +33,9 @@ All methods funnel through `/auth/complete`, which exchanges the Neon session fo
 
 The registry lives in the existing Neon Postgres project (table `apps`, auto-created at boot). The dashboard on the base domain lets admins (the `ALLOWED_EMAILS` list) add, edit, and delete apps: name (subdomain label), upstream URL (auto-derived from `SPRITE_ORG_ID` when blank), and per-app allowed emails.
 
-All HTML lives in `internal/web/templates`, embedded in the binary: `layout.html` (drawer, navbar, flash), `partials/`, one file per page under `pages/`, and the standalone `auth.html` for the login flow. CSS and browser JS are embedded too, under `internal/web/static`, and served from `/static/` with a 5-minute cache. Styling is Tailwind CSS 4 with the [daisyUI 5.7.22](https://daisyui.com) plugin, compiled ahead of time by the standalone Tailwind CLI (no Node) from `internal/web/css/input.css` into the committed `internal/web/static/app.css` — see "CSS build" below and `docs/UI_CLASSES.md` for the design tokens and component recipes. Interactivity is plain forms plus the [Alpine 3.16.3 CSP build](https://alpinejs.dev/advanced/csp) with its Persist and Resize plugins for local UI state (theme picker, allowed-email chips, copy-key button, the console terminal), from jsDelivr. The CSP build keeps `'unsafe-eval'` off pages that mint API keys. Each page's Alpine components are registered in a `<script nonce="{{.Nonce}}">` block at the bottom of its own template (the nonce is minted per response and is the only inline script the CSP admits), so a page is one file: markup plus the component behind it. `static/app.js` holds only what every page shares — the pre-paint theme bootstrap, the theme button, and the confirm dialog. The Go build itself remains plain `go build`; the CSS step only runs when `input.css` or templates change.
+All HTML lives in `internal/web/templates`, embedded in the binary: `layout.html` (header, flash), `partials/`, one file per page under `pages/`, and the standalone `auth.html` for the login flow. CSS and browser JS are embedded too, under `internal/web/static`, and served from `/static/` with a 5-minute cache. Styling is Tailwind CSS 4 with the [daisyUI 5.7.22](https://daisyui.com) plugin, compiled ahead of time by the standalone Tailwind CLI (no Node) from `internal/web/css/input.css` into the committed `internal/web/static/app.css` — see "CSS build" below and `docs/UI_CLASSES.md` for the design tokens and component recipes. Interactivity is plain forms plus the [Alpine 3.16.3 CSP build](https://alpinejs.dev/advanced/csp) with its Persist and Resize plugins for local UI state (theme picker, allowed-email chips, copy-key button, the console terminal), from jsDelivr. The CSP build keeps `'unsafe-eval'` off pages that mint API keys. Each page's Alpine components are registered in a `<script nonce="{{.Nonce}}">` block at the bottom of its own template (the nonce is minted per response and is the only inline script the CSP admits), so a page is one file: markup plus the component behind it. `static/app.js` holds what every page shares — the pre-paint theme bootstrap, the theme button, the confirm dialog, and the `emailCombobox` component behind the reusable `combobox` partial. The Go build itself remains plain `go build`; the CSS step only runs when `input.css` or templates change.
 
-Adding a page is four touches: a template in `internal/web/templates/pages/`, a view struct plus handler, a `mux` line in `internal/app/app.go`, and a `web.NavItem` in `internal/app/views.go`.
+Adding a page is three touches: a template in `internal/web/templates/pages/`, a view struct plus handler, and a `mux` line in `internal/app/app.go`. There is no site menu — pages are reached from the header brand link, the account dropdown, or the apps list, and locate themselves with `web.Crumb` breadcrumbs.
 
 Sprites themselves are created out-of-band with the `sprite` CLI (see the `private-sprite-service` skill); the dashboard only records routing and access. A user must be an admin or hold at least one app grant to sign in at all.
 
@@ -47,13 +47,13 @@ Machine clients reach an app with a key instead of a browser session:
 curl -H "X-API-Key: sk_<id>_<secret>" https://<app>.sprites.andersonapps.ca/
 ```
 
-Any signed-in user mints their own keys at `/account/keys`, choosing one app they already have access to, an optional label, and an expiry (30/90/365 days, or never). The secret is shown exactly once at creation and is never recoverable — only its SHA-256 digest is stored, in the `api_keys` table (auto-created at boot, foreign-keyed to `apps` so deleting an app drops its keys).
+Any signed-in user mints their own keys at `/keys/<app>`, for an app they already have access to, with an optional label, and an expiry (30/90/365 days, or never). The secret is shown exactly once at creation and is never recoverable — only its SHA-256 digest is stored, in the `api_keys` table (auto-created at boot, foreign-keyed to `apps` so deleting an app drops its keys).
 
 A key is scoped to one `(user, app)` pair and is never more powerful than the user who minted it: every request still re-checks that app's `allowed_emails`. There are three ways to kill one:
 
 | Action | Takes effect |
 | --- | --- |
-| Revoke the key at `/account/keys` | Immediately on the machine serving the revoke; see the caveat below |
+| Revoke the key at `/keys/<app>` | Immediately on the machine serving the revoke; see the caveat below |
 | Remove the user from the app's allowed emails | Within 30s (registry cache TTL), on every machine |
 | Delete the app | Immediately (cascades) |
 
@@ -63,7 +63,7 @@ Keys authenticate app subdomains only. They do nothing on the dashboard, the acc
 
 ## Console
 
-Users with the **console** permission on an app can open an interactive shell on its sprite from the dashboard host at `/console/<app>` (the Apps table links each row there). Console access is a second per-app list, `console_emails`, edited on the same form as `allowed_emails`; it must be a subset of the allowed emails, and admins always have it. The permission gates only the console routes — proxying never consults it.
+Users with the **console** permission on an app can open an interactive shell on its sprite from the dashboard host at `/console/<app>` (the Apps table links each row there). Console access is a second per-app list, `console_emails`. Because it can only ever be a subset of `allowed_emails`, the app form edits it as a *Console* checkbox on each allowed-email row rather than as its own list; the two comma-separated fields still go over the wire, and the server re-checks the subset rule on save. Admins always have console access. The permission gates only the console routes — proxying never consults it.
 
 The page is an [xterm.js](https://xtermjs.org) terminal. The browser opens a same-origin websocket to `/console/<app>/ws`, and the gateway bridges it to a TTY session on the sprite through the Sprites API (`wss://api.sprites.dev/v1/sprites/<sprite>/exec`). Binary frames are raw terminal bytes in both directions; text frames are JSON control messages (`resize`, `signal` from the browser; `session_info`, `exit`, `error`, `detached` to it). The browser never sees the API token, and the websocket route checks the `Origin` header because a websocket carries no CSRF token.
 
@@ -196,7 +196,9 @@ a session cookie gets one minted for it, so no login round-trip is needed.
 
 - `?as=<email>` switches the signed-in user and redirects back to the same path,
   e.g. `http://localhost:3001/account?as=guest@andersonapps.ca` to preview the
-  non-admin views. Non-admins get 403 on `/dashboard`, as in production.
+  non-admin views. The apps list is visible to everyone, scoped to the apps that
+  user may reach, with the admin-only controls (add/edit/delete, the allowed
+  emails column) hidden - as in production.
 - `/auth/login` still renders the real login page rather than auto-signing-in,
   so it can be screenshotted. Because auto-sign-in runs on every request,
   `/auth/logout` clears the cookie but the next request simply mints a new one -
@@ -204,7 +206,7 @@ a session cookie gets one minted for it, so no login round-trip is needed.
 - `PORT` overrides the default `3001`.
 
 Pages worth looking at (the server prints these on start): `/dashboard`,
-`/dashboard/new`, `/dashboard/apps/sandbox/edit`, `/account/keys`, `/account`,
+`/dashboard/new`, `/dashboard/apps/sandbox/edit`, `/keys/sandbox`, `/account`,
 `/auth/login`, and `/dashboard/apps/does-not-exist/edit` for the 404 page.
 
 The preview binary is a development tool only - the `Dockerfile` builds

@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -157,14 +158,14 @@ func TestBaseHostRoutesByRole(t *testing.T) {
 		path     string
 		email    string
 		wantCode int
-		// wantApps is whether the admin dashboard rendered rather than the
-		// account page.
+		// wantApps is whether the apps list rendered rather than another page.
 		wantApps bool
 	}{
 		{"admin root", "/", "allowed@example.com", http.StatusOK, true},
-		{"member root", "/", "member@example.com", http.StatusOK, false},
+		{"member root", "/", "member@example.com", http.StatusOK, true},
 		{"admin account", "/account", "allowed@example.com", http.StatusOK, false},
 		{"anonymous root", "/", "", http.StatusFound, false},
+		{"unknown path", "/nope", "allowed@example.com", http.StatusNotFound, false},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -179,7 +180,7 @@ func TestBaseHostRoutesByRole(t *testing.T) {
 				t.Fatalf("got %d, want %d", rec.Code, tc.wantCode)
 			}
 			if got := strings.Contains(rec.Body.String(), `id="apps"`); got != tc.wantApps {
-				t.Fatalf("dashboard rendered = %v, want %v", got, tc.wantApps)
+				t.Fatalf("apps list rendered = %v, want %v", got, tc.wantApps)
 			}
 		})
 	}
@@ -485,11 +486,10 @@ func TestAPIKeyCreateRejectsAppWithoutGrant(t *testing.T) {
 	server := newServer(cfg, store, keys)
 
 	cookie := sessionCookie(t, cfg, "outsider@example.com")
-	form := url.Values{"app": {"igor"}, "expires_in_days": {"90"}}
-	rec := postForm(t, server, cfg, cookie, "/account/keys", form)
+	rec := postForm(t, server, cfg, cookie, "/keys/igor", url.Values{"expires_in_days": {"90"}})
 
-	if rec.Code != http.StatusBadRequest {
-		t.Fatalf("expected 400, got %d", rec.Code)
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("expected 403, got %d", rec.Code)
 	}
 	if got := countKeys(t, keys, "outsider@example.com"); got != 0 {
 		t.Fatalf("expected no key to be created, got %d", got)
@@ -504,7 +504,7 @@ func TestAPIKeyRevokeRejectsAnotherUsersKey(t *testing.T) {
 	id, _ := issueKey(t, keys, "igor", "owner@example.com")
 	server := newServer(cfg, store, keys)
 
-	rec := postForm(t, server, cfg, sessionCookie(t, cfg, "other@example.com"), "/account/keys/"+id+"/revoke", url.Values{})
+	rec := postForm(t, server, cfg, sessionCookie(t, cfg, "other@example.com"), "/keys/igor/"+id+"/revoke", url.Values{})
 	if rec.Code != http.StatusNotFound {
 		t.Fatalf("expected 404 for another user's key, got %d", rec.Code)
 	}
@@ -523,8 +523,8 @@ func TestPostRoutesRequireCSRF(t *testing.T) {
 	cookie := sessionCookie(t, cfg, "allowed@example.com")
 
 	paths := []string{
-		"/account/keys",
-		"/account/keys/" + id + "/revoke",
+		"/keys/igor",
+		"/keys/igor/" + id + "/revoke",
 		"/dashboard/new",
 		"/dashboard/apps/igor/edit",
 		"/dashboard/apps/igor/delete",
@@ -641,18 +641,24 @@ func TestSafeRedirectTargetRejectsBackslashAuthorityBypass(t *testing.T) {
 	}
 }
 
-func TestDashboardRequiresAdmin(t *testing.T) {
+func TestDashboardScopesAppsAndAdminControls(t *testing.T) {
 	cfg := baseConfig(t)
-	server := newServer(cfg, registry.NewMemStore(), apikey.NewMemStore())
+	store := registry.NewMemStore()
+	registerApp(t, store, "igor", "https://igor-org.sprites.app", "member@example.com")
+	registerApp(t, store, "keeper", "https://keeper-org.sprites.app", "someone-else@example.com")
+	server := newServer(cfg, store, apikey.NewMemStore())
 
 	cases := []struct {
-		name  string
-		email string
-		want  int
+		name      string
+		email     string
+		want      int
+		wantApps  []string
+		wantAdmin bool
 	}{
-		{"anonymous", "", http.StatusFound},
-		{"non-admin", "blocked@example.com", http.StatusForbidden},
-		{"admin", "allowed@example.com", http.StatusOK},
+		{"anonymous", "", http.StatusFound, nil, false},
+		{"member sees only their apps", "member@example.com", http.StatusOK, []string{"igor"}, false},
+		{"stranger sees none", "blocked@example.com", http.StatusOK, nil, false},
+		{"admin sees all", "allowed@example.com", http.StatusOK, []string{"igor", "keeper"}, true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -664,6 +670,25 @@ func TestDashboardRequiresAdmin(t *testing.T) {
 			server.ServeHTTP(rec, req)
 			if rec.Code != tc.want {
 				t.Fatalf("got %d, want %d", rec.Code, tc.want)
+			}
+			if tc.want != http.StatusOK {
+				return
+			}
+			body := rec.Body.String()
+			for _, name := range []string{"igor", "keeper"} {
+				want := slices.Contains(tc.wantApps, name)
+				if got := strings.Contains(body, "/keys/"+name); got != want {
+					t.Fatalf("app %q listed = %v, want %v", name, got, want)
+				}
+			}
+			// Admin-only affordances: create, edit, delete, and the allowlist.
+			for _, marker := range []string{"/dashboard/new", "/dashboard/apps/igor/edit", "Allowed emails"} {
+				if got := strings.Contains(body, marker); got != tc.wantAdmin {
+					t.Fatalf("%q present = %v, want %v", marker, got, tc.wantAdmin)
+				}
+			}
+			if strings.Contains(body, "sprites.app") {
+				t.Fatalf("the upstream URL must not appear on the list: %q", body)
 			}
 		})
 	}

@@ -40,7 +40,7 @@ Extra mockup tokens, usable as `bg-*`, `text-*` and `border-*`: `canvas` (page
 background, already on `<body>`) · `surface-2` `surface-3` (subtle fill, zebra
 stripe) · `border-strong` (input / secondary-button border) · `muted` `faint`
 (secondary, tertiary text) · `code-bg` · `primary-soft` `primary-soft-text`
-(soft chip, active nav, avatar) · `primary-hover` (under a chunky button) ·
+(soft chip, avatar) · `primary-hover` (under a chunky button) ·
 `success-bg` `success-text` · `warn-bg` `warn-border` `warn-text` (key banner) ·
 `error-bg` `error-text` `error-border` (destructive outline, error pill) ·
 `error-solid` `error-solid-hover` (filled destructive).
@@ -59,13 +59,15 @@ drop-shadow duo.
 - `.icon` (1.25rem) `.icon-sm` `.icon-xs` `.mascot` — carried by the icon templates.
 - `.btn-chunky` — the pressable shadow on primary/filled-error buttons.
 - `.stack-table` — table rows become cards under `md`; add `data-label` per `<td>`.
+  Its `md` block is unlayered in `input.css`, since it has to undo the card
+  utilities the recipe below puts on the same elements.
 - `.invader` — bobbing login mascot (`--r` rotates it). `.form-status.error` and
   `.tabs .tab.active` back the states the static JS toggles.
 
 ## Icon templates
 
 `{{template "icon-X"}}` for X in `mascot apps key user console edit external
-plus check warn chevron back copy lock phone mail x menu monitor sun moon
+plus check warn chevron back copy lock phone mail x monitor sun moon
 github google`.
 
 ## Recipes
@@ -152,12 +154,27 @@ Read-only inputs: `read-only:bg-base-200 read-only:text-muted read-only:cursor-n
 
 Themed daisyUI classes worth reaching for: `btn-primary btn-outline btn-error
 btn-soft btn-sm btn-block btn-square btn-ghost`, `badge badge-soft badge-error`,
-`alert alert-soft`, `input select textarea fieldset fieldset-legend`, `table`,
-`menu dropdown dropdown-end`, `modal modal-box modal-action`, `swap swap-rotate`,
-`drawer lg:drawer-open`, `tabs tabs-box tab`, `join`, `divider`.
+`alert alert-soft`, `input select textarea checkbox fieldset fieldset-legend`, `table`,
+`menu dropdown dropdown-open dropdown-end`, `modal modal-box modal-action`, `swap swap-rotate`,
+`tabs tabs-box tab`, `join`, `divider`.
+
+## Shared partials
+
+`{{template "combobox" (dict "id" ... "model" ... "placeholder" ... "options" ...)}}`
+(`partials/forms.html`) draws a suggestion combobox: a daisyUI dropdown for the
+popup, the WAI-ARIA combobox roles, arrow/Enter/Escape keys, and click-to-pick.
+Behaviour is `Alpine.data("emailCombobox")` in `static/app.js`, which is why its
+option classes are spelled out there — `static/` is a Tailwind `@source`, so a
+class only assembled at runtime would be tree-shaken.
+
+It owns no form field. `value` is exposed with `x-modelable`, so the host binds
+`x-model` to its own property and listens for `combobox-submit` (dispatched on
+Enter, on a picked option, and once more if the form is submitted with text
+still in the box). `id` must be unique on the page: it names the input, its
+listbox, and each option for `aria-activedescendant`.
 
 ## Do not rename
 
-Element ids `nav-drawer`, `content`, `confirm`, `confirm-message`,
+Element ids `content`, `confirm`, `confirm-message`,
 `confirm-cancel`, `confirm-ok`, and the ids on the auth/account pages.
 `auth.html` is standalone (no layout) but loads this same `app.css`.

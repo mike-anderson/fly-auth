@@ -107,11 +107,11 @@ func printRoutes(cfg *config.Config) {
 	base := "http://localhost:" + cfg.Port
 	log.Printf("preview server on %s — fake data, auto-signed-in as %s", base, previewEmail)
 	for _, line := range []struct{ path, note string }{
-		{"/dashboard", "admin app list"},
+		{"/dashboard", "app list"},
 		{"/dashboard/new", "register an app"},
 		{"/dashboard/apps/sandbox/edit", "edit an app"},
 		{"/console/sandbox", "browser console"},
-		{"/account/keys", "API keys"},
+		{"/keys/sandbox", "API keys for one app"},
 		{"/account", "account settings"},
 		{"/auth/login", "real login page (not auto-signed-in)"},
 		{"/dashboard/apps/does-not-exist/edit", "404 example"},

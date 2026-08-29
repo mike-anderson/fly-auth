@@ -1,31 +1,33 @@
-{{/* Chip editor over a plain comma-separated input, which stays the submitted field. */}}
-{{define "email-list"}}
-<div class="flex flex-col gap-[18px]" x-data="emailList" data-initial="{{join .emails ", "}}">
-  <div class="flex flex-col gap-[7px]" x-show="false">
-    <input class="input w-full border-border-strong" name="{{.name}}" value="{{join .emails ", "}}" list="email-suggestions" x-bind:value="value">
-    <span class="text-xs text-faint">Comma-separated.</span>
-  </div>
+{{/* Reusable suggestion combobox. A daisyUI dropdown for the popup, the
+     WAI-ARIA combobox roles for assistive tech, and Alpine's x-modelable so
+     the host owns the value: the host binds x-model to its own property and
+     listens for "combobox-submit". Behaviour is in static/app.js.
 
-  <div class="flex flex-col gap-[18px]" x-cloak>
-    <div class="flex items-center gap-2.5">
-      <div class="relative flex-1">
-        <span class="tile hue-primary absolute top-1/2 left-1.5 z-10 size-[30px] -translate-y-1/2 rounded-[11px]">{{template "icon-mail"}}</span>
-        <input class="input w-full border-border-strong pl-[50px]" type="email" placeholder="name@company.com"
-               list="email-suggestions" autocomplete="off" x-ref="entry" x-model="entry" x-on:keydown.enter.prevent="add">
-      </div>
-      <button class="btn btn-primary btn-chunky shrink-0" type="button" x-on:click="add">{{template "icon-plus"}}Add</button>
-    </div>
-    <div class="flex flex-col gap-2.5" x-show="emails.length">
-      <template x-for="email in emails" x-bind:key="email">
-        <div class="flex items-center gap-3 rounded-[14px] bg-surface-2 px-4 py-3 text-sm font-semibold">
-          <span class="min-w-0 flex-1 break-all" x-text="email"></span>
-          <button class="tile tile-xs hue-error" type="button" aria-label="Remove" x-on:click="remove(email)">{{template "icon-x"}}</button>
-        </div>
-      </template>
-    </div>
-    <div class="flex flex-col items-center gap-3 rounded-[18px] border-2 border-dashed border-border-strong p-9 text-center text-[13.5px] text-muted" x-show="!emails.length">
-      <span class="text-faint">{{template "icon-mascot"}}</span>No one added yet — start typing an email above.
-    </div>
-  </div>
+     dict keys: id (unique, ids the input and its options) · model (the host
+     property to bind) · placeholder · options (suggestions). */}}
+{{define "combobox"}}
+<div class="dropdown w-full" x-bind:class="openClass" x-data="emailCombobox" x-modelable="value" x-model="{{.model}}"
+     data-options="{{join .options ", "}}">
+  <span class="tile hue-primary absolute top-1/2 left-1.5 z-10 size-[30px] -translate-y-1/2 rounded-[11px]">{{template "icon-mail"}}</span>
+  {{/* No tabindex: daisyUI gives a .dropdown's first tabindex child
+       pointer-events:none while open, which would kill typing. */}}
+  <input class="input w-full border-border-strong pl-[50px]" id="{{.id}}" type="email"
+         placeholder="{{.placeholder}}" autocomplete="off" spellcheck="false"
+         role="combobox" aria-autocomplete="list" aria-controls="{{.id}}-listbox"
+         x-bind:aria-expanded="expanded" x-bind:aria-activedescendant="activeID"
+         x-ref="entry" x-model="value"
+         x-on:focus="onFocus" x-on:blur="onBlur" x-on:input="onInput"
+         x-on:keydown.arrow-down.prevent="next" x-on:keydown.arrow-up.prevent="prev"
+         x-on:keydown.enter.prevent="commit" x-on:keydown.escape="close" x-on:keydown.tab="close">
+  <ul class="dropdown-content menu z-30 max-h-64 w-full flex-nowrap overflow-y-auto rounded-[18px] border border-base-300 bg-base-100 p-2 mt-2 shadow-lg"
+      id="{{.id}}-listbox" role="listbox" aria-label="Suggestions" x-show="open" x-cloak>
+    <template x-for="option in matches" x-bind:key="option.value">
+      <li role="presentation">
+        {{/* mousedown, not click: it fires before the input's blur would close the list. */}}
+        <button type="button" role="option" x-bind:id="option.id" x-bind:aria-selected="option.selected"
+                x-bind:class="option.class" x-on:mousedown.prevent="pick(option)" x-text="option.value"></button>
+      </li>
+    </template>
+  </ul>
 </div>
 {{end}}

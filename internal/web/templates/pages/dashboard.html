@@ -3,9 +3,9 @@
 <div class="flex flex-wrap items-start justify-between gap-4">
   <div>
     <h1 class="font-display text-[21px] font-extrabold lg:text-[28px]">Sprite apps</h1>
-    <p class="mt-2 text-[14.5px] text-muted">Sprites the gateway knows about, and who can reach them.</p>
+    <p class="mt-2 text-[14.5px] text-muted">{{if .IsAdmin}}Sprites the gateway knows about, and who can reach them.{{else}}Sprites you can reach through the gateway.{{end}}</p>
   </div>
-  <a class="btn btn-primary btn-chunky" href="/dashboard/new">{{template "icon-plus"}}Add app</a>
+  {{if .IsAdmin}}<a class="btn btn-primary btn-chunky" href="/dashboard/new">{{template "icon-plus"}}Add app</a>{{end}}
 </div>
 <div id="apps">
 {{if .Apps}}
@@ -14,8 +14,7 @@
     <thead>
       <tr class="bg-base-200">
         <th class="px-6 py-4 text-left text-[11.5px] font-extrabold tracking-[0.06em] text-muted uppercase">Name</th>
-        <th class="px-6 py-4 text-left text-[11.5px] font-extrabold tracking-[0.06em] text-muted uppercase">Upstream</th>
-        <th class="px-6 py-4 text-left text-[11.5px] font-extrabold tracking-[0.06em] text-muted uppercase">Allowed emails</th>
+        {{if .IsAdmin}}<th class="px-6 py-4 text-left text-[11.5px] font-extrabold tracking-[0.06em] text-muted uppercase">Allowed emails</th>{{end}}
         <th class="px-6 py-4"></th>
       </tr>
     </thead>
@@ -28,17 +27,19 @@
             <a class="inline-flex items-center gap-1.5 text-[14px] font-bold text-primary hover:underline" href="https://{{$app.Name}}.{{$.Domain}}">{{$app.Name}}<span class="text-muted">{{template "icon-external"}}</span></a>
           </span>
         </td>
-        <td class="px-6 py-[18px] font-mono text-[12.5px] break-all text-muted" data-label="Upstream">{{$app.UpstreamURL}}</td>
-        <td class="px-6 py-[18px] text-[13px] text-muted" data-label="Allowed emails">{{join $app.AllowedEmails ", "}}</td>
+        {{if $.IsAdmin}}<td class="px-6 py-[18px] text-[13px] text-muted" data-label="Allowed emails">{{join $app.AllowedEmails ", "}}</td>{{end}}
         <td class="px-6 py-[18px] text-right whitespace-nowrap">
           <span class="flex justify-end gap-2 max-md:mt-1.5 max-md:justify-stretch [&>*]:max-md:flex-1">
-            <a class="btn btn-sm btn-outline" href="/dashboard/apps/{{$app.Name}}/edit">Edit</a>
-            <a class="btn btn-sm btn-outline" href="/console/{{$app.Name}}">{{template "icon-console"}}Console</a>
+            {{if $.IsAdmin}}<a class="btn btn-sm btn-outline" href="/dashboard/apps/{{$app.Name}}/edit">Edit</a>{{end}}
+            {{if $app.CanConsole}}<a class="btn btn-sm btn-outline" href="/console/{{$app.Name}}">{{template "icon-console"}}Console</a>{{end}}
+            <a class="btn btn-sm btn-outline" href="/keys/{{$app.Name}}">{{template "icon-key"}}API keys</a>
+            {{if $.IsAdmin}}
             <form method="post" action="/dashboard/apps/{{$app.Name}}/delete"
                   data-confirm="Delete app {{$app.Name}}? The sprite itself is not destroyed.">
               <input type="hidden" name="csrf" value="{{$.CSRF}}">
               <button class="btn btn-sm btn-outline btn-error max-md:w-full" type="submit">Delete</button>
             </form>
+            {{end}}
           </span>
         </td>
       </tr>
@@ -48,7 +49,7 @@
 </div>
 {{else}}
 <div class="flex flex-col items-center gap-3 rounded-[18px] border-2 border-dashed border-border-strong p-9 text-center text-[13.5px] text-muted">
-  <span class="text-faint">{{template "icon-mascot"}}</span>No apps registered yet.
+  <span class="text-faint">{{template "icon-mascot"}}</span>{{if .IsAdmin}}No apps registered yet.{{else}}You do not have access to any apps yet.{{end}}
 </div>
 {{end}}
 </div>

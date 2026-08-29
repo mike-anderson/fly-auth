@@ -23,16 +23,6 @@ var Assets embed.FS
 // Static is the embedded asset tree rooted at static/.
 var Static fs.FS = mustSub(Assets, "static")
 
-// NavItem is one entry in the sidebar menu. Icon selects the glyph the nav
-// partials draw: "apps", "key" or "user", defaulting to "apps".
-type NavItem struct {
-	Label     string
-	Path      string
-	Icon      string
-	AdminOnly bool
-	Active    bool
-}
-
 // Crumb is one step in a page's breadcrumb trail. Tile, when set, draws a
 // lettered app tile instead of Icon's glyph ("apps", "console", "key",
 // "user"), and an empty Href renders the crumb as plain text.
@@ -53,12 +43,10 @@ type Flash struct {
 // Page carries everything the layout needs; every view embeds it.
 type Page struct {
 	Title   string
-	Current string
 	Email   string
 	IsAdmin bool
 	CSRF    string
 	Flash   *Flash
-	Nav     []NavItem // filled in by Render from Views.Nav
 	Crumbs  []Crumb
 
 	// ScriptSrc and ConnectSrc add page-specific origins to the CSP.
@@ -85,28 +73,6 @@ func (p *Page) Initial() string {
 		}
 	}
 	return "?"
-}
-
-// finish filters the nav for the caller and marks the active entry. The
-// longest matching path wins, so /account/keys does not also light up
-// /account.
-func (p *Page) finish(items []NavItem) {
-	nav := make([]NavItem, 0, len(items))
-	active, activeLen := -1, -1
-	for _, item := range items {
-		if item.AdminOnly && !p.IsAdmin {
-			continue
-		}
-		if (p.Current == item.Path || strings.HasPrefix(p.Current, item.Path+"/")) && len(item.Path) > activeLen {
-			active, activeLen = len(nav), len(item.Path)
-		}
-		item.Active = false
-		nav = append(nav, item)
-	}
-	if active >= 0 {
-		nav[active].Active = true
-	}
-	p.Nav = nav
 }
 
 // CSP builds a Content-Security-Policy from complete script and connect
@@ -146,9 +112,6 @@ func NonceSource(nonce string) string { return "'nonce-" + nonce + "'" }
 
 // Views holds one parsed template set per page, plus the standalone auth page.
 type Views struct {
-	// Nav is the site-wide menu registry, set by the app package.
-	Nav []NavItem
-
 	pages map[string]*template.Template
 	auth  *template.Template
 }
@@ -263,7 +226,6 @@ func (v *Views) execute(w http.ResponseWriter, _ *http.Request, page string, sta
 		return fmt.Errorf("unknown page %q", page)
 	}
 	p := data.base()
-	p.finish(v.Nav)
 	p.Nonce = Nonce()
 
 	var buf bytes.Buffer

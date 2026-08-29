@@ -27,20 +27,56 @@
     </fieldset>
   </div>
 
-  <div class="flex flex-col gap-5 rounded-3xl border border-base-300 bg-base-100 p-[26px]">
+  {{/* Chip editor over two plain comma-separated inputs, which stay the
+       submitted fields. Console is a per-row flag rather than a second list:
+       it is only ever a subset of this one, which the server re-checks. */}}
+  <div class="flex flex-col gap-5 rounded-3xl border border-base-300 bg-base-100 p-[26px]"
+       x-data="emailList" data-allowed="{{join .App.AllowedEmails ", "}}" data-console="{{join .App.ConsoleEmails ", "}}">
     <div>
       <h2 class="font-display text-base font-extrabold">Allowed emails</h2>
-      <p class="mt-1.5 text-[12.5px] text-faint">People who can sign in to this app.</p>
+      <p class="mt-1.5 text-[12.5px] text-faint">People who can sign in to this app. Tick <span class="font-bold">Console</span> to also let them open a terminal on the sprite.</p>
     </div>
-    {{template "email-list" (dict "name" "allowed_emails" "emails" .App.AllowedEmails)}}
-  </div>
 
-  <div class="flex flex-col gap-5 rounded-3xl border border-base-300 bg-base-100 p-[26px]">
-    <div>
-      <h2 class="font-display text-base font-extrabold">Console access</h2>
-      <p class="mt-1.5 text-[12.5px] text-faint">People who can open a terminal on this sprite. Must already be an allowed email.</p>
+    {{/* The no-JS view of the same two fields; Alpine hides it once it boots. */}}
+    <div class="flex flex-col gap-[7px]" x-show="false">
+      <label class="text-[12.5px] font-bold text-muted" for="allowed-emails">Allowed</label>
+      <input class="input w-full border-border-strong" id="allowed-emails" name="allowed_emails" value="{{join .App.AllowedEmails ", "}}" list="email-suggestions" x-bind:value="allowedValue">
+      <label class="mt-2 text-[12.5px] font-bold text-muted" for="console-emails">Console</label>
+      <input class="input w-full border-border-strong" id="console-emails" name="console_emails" value="{{join .App.ConsoleEmails ", "}}" list="email-suggestions" x-bind:value="consoleValue">
+      <span class="text-xs text-faint">Comma-separated; every console address must also appear above.</span>
     </div>
-    {{template "email-list" (dict "name" "console_emails" "emails" .App.ConsoleEmails)}}
+
+    <div class="flex flex-col gap-[18px]" x-cloak x-on:combobox-submit="add">
+      <div class="flex items-start gap-2.5">
+        {{template "combobox" (dict "id" "allowed-entry" "model" "entry" "placeholder" "name@company.com" "options" .Suggestions)}}
+        <button class="btn btn-primary btn-chunky shrink-0" type="button" x-on:click="add">{{template "icon-plus"}}Add</button>
+      </div>
+      <table class="w-full border-collapse text-[13px]" x-show="emails.length">
+        <thead>
+          <tr class="border-b border-base-300">
+            <th class="pb-3 text-left text-[11.5px] font-extrabold tracking-[0.06em] text-muted uppercase">Email</th>
+            <th class="w-px pb-3 pl-4 text-left text-[11.5px] font-extrabold tracking-[0.06em] text-muted uppercase">Console</th>
+            <th class="w-px pb-3"></th>
+          </tr>
+        </thead>
+        <tbody>
+          <template x-for="row in emails" x-bind:key="row.email">
+            <tr class="border-b border-base-300 last:border-0">
+              <td class="py-3.5 pr-4 font-semibold break-all" x-text="row.email"></td>
+              <td class="py-3.5 pl-4">
+                <input type="checkbox" class="checkbox checkbox-sm checkbox-primary block" x-model="row.console" x-bind:aria-label="row.consoleLabel">
+              </td>
+              <td class="py-3.5 pl-4 text-right">
+                <button class="tile tile-xs hue-error" type="button" x-bind:aria-label="row.removeLabel" x-on:click="remove(row)">{{template "icon-x"}}</button>
+              </td>
+            </tr>
+          </template>
+        </tbody>
+      </table>
+      <div class="flex flex-col items-center gap-3 rounded-[18px] border-2 border-dashed border-border-strong p-9 text-center text-[13.5px] text-muted" x-show="!emails.length">
+        <span class="text-faint">{{template "icon-mascot"}}</span>No one added yet — start typing an email above.
+      </div>
+    </div>
   </div>
 
   <button class="btn btn-primary btn-chunky self-start" type="submit">Save</button>
@@ -52,41 +88,42 @@ document.addEventListener("alpine:init", () => {
   /** @param {string} value comma-separated emails @returns {string[]} normalized, de-duplicated */
   const parse = (value) => [...new Set(value.split(",").map((s) => s.trim().toLowerCase()).filter(Boolean))];
 
+  /** One table row. The labels are precomputed: the CSP build cannot concatenate in an attribute. */
+  const row = (email, granted) => ({
+    email,
+    console: granted,
+    consoleLabel: "Console access for " + email,
+    removeLabel: "Remove " + email,
+  });
+
   /**
-   * Chip editor (x-data="emailList", partials/forms.html). The plain
-   * comma-separated input stays the submitted field; the chips only write to it.
+   * Chip editor (x-data="emailList") over the two hidden comma-separated
+   * inputs, which stay the submitted fields. One row per person; its console
+   * flag is what feeds console_emails, so that list cannot drift out of the
+   * allowlist.
    */
   Alpine.data("emailList", () => ({
     emails: [],
     entry: "",
     init() {
-      this.emails = parse(this.$el.dataset.initial || "");
-      // A half-typed address would otherwise be lost: the entry box is not the submitted field.
-      this.$el.closest("form")?.addEventListener("submit", (event) => {
-        if (!this.entry.trim()) return;
-        if (!this.$refs.entry.checkValidity()) {
-          event.preventDefault();
-          this.$refs.entry.reportValidity();
-          return;
-        }
-        this.add();
-      });
+      const granted = new Set(parse(this.$el.dataset.console || ""));
+      this.emails = parse(this.$el.dataset.allowed || "").map((email) => row(email, granted.has(email)));
     },
-    get value() {
-      return this.emails.join(", ");
+    get allowedValue() {
+      return this.emails.map((row) => row.email).join(", ");
     },
+    get consoleValue() {
+      return this.emails.filter((row) => row.console).map((row) => row.email).join(", ");
+    },
+    /** Called by the combobox on Enter, a picked suggestion, or the Add button. */
     add() {
       const email = this.entry.trim().toLowerCase();
-      if (!email || !this.$refs.entry.checkValidity()) {
-        if (email) this.$refs.entry.reportValidity();
-        return;
-      }
-      if (!this.emails.includes(email)) this.emails.push(email);
+      if (!email) return;
+      if (!this.emails.some((r) => r.email === email)) this.emails.push(row(email, false));
       this.entry = "";
-      this.$refs.entry.focus();
     },
-    remove(email) {
-      this.emails = this.emails.filter((e) => e !== email);
+    remove(row) {
+      this.emails = this.emails.filter((r) => r.email !== row.email);
     },
   }));
 });

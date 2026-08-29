@@ -20,7 +20,7 @@ var pageViews = map[string]func() web.View{
 	"dashboard": func() web.View { return &dashboardView{} },
 	"app_form":  func() web.View { return &appFormView{App: &registry.App{}} },
 	"account":   func() web.View { return &accountView{} },
-	"api_keys":  func() web.View { return &apiKeysView{} },
+	"api_keys":  func() web.View { return &apiKeysView{App: &registry.App{}} },
 	"console":   func() web.View { return &consoleView{App: &registry.App{}, SessionsJSON: "[]"} },
 	"error":     func() web.View { return &errorView{} },
 }
@@ -82,7 +82,7 @@ func TestDashboardErrorsAreHTML(t *testing.T) {
 	cfg := baseConfig(t)
 	server := newServer(cfg, registry.NewMemStore(), apikey.NewMemStore())
 
-	req := httptest.NewRequest("GET", "https://sprites.example.com/dashboard", nil)
+	req := httptest.NewRequest("GET", "https://sprites.example.com/dashboard/new", nil)
 	req.AddCookie(sessionCookie(t, cfg, "blocked@example.com"))
 	rec := httptest.NewRecorder()
 	server.ServeHTTP(rec, req)
@@ -130,9 +130,10 @@ func TestDeleteAndRevokeRedirectWithAFlash(t *testing.T) {
 	id, _ := issueKey(t, keys, "igor", "owner@example.com")
 	server := newServer(cfg, store, keys)
 
+	// Revoke first: the key routes resolve the app, which the delete removes.
 	cases := []struct{ name, email, path, location string }{
+		{"key revoke", "owner@example.com", "/keys/igor/" + id + "/revoke", "/keys/igor?ok=revoked"},
 		{"app delete", "allowed@example.com", "/dashboard/apps/igor/delete", "/dashboard?ok=deleted"},
-		{"key revoke", "owner@example.com", "/account/keys/" + id + "/revoke", "/account/keys?ok=revoked"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
