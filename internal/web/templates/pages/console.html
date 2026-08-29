@@ -66,5 +66,9 @@
 {{define "scripts"}}
 <script src="https://cdn.jsdelivr.net/npm/@xterm/xterm@5.5.0/lib/xterm.js" integrity="sha384-M169f14mRZOXm3hD/v2Ti0ThIT/RnAQagXA9nlE15yHAtrW19gdePJh/HaTzUOe/" crossorigin="anonymous"></script>
 <script src="https://cdn.jsdelivr.net/npm/@xterm/addon-fit@0.10.0/lib/addon-fit.js" integrity="sha384-iF+jqbuti4XlB64clWgFWYEscb+UnSRv3VgVikGYZu+otNFnSHr7y7NcKfBnGizn" crossorigin="anonymous"></script>
+{{/* The canvas renderer is what lets this page keep a strict style-src: it
+     paints glyphs from the theme in JS, where xterm's DOM renderer instead
+     needs a stylesheet it generates at runtime, which CSP drops. */}}
+<script src="https://cdn.jsdelivr.net/npm/@xterm/addon-canvas@0.7.0/lib/addon-canvas.js" integrity="sha384-NiQxEwzgZwxfdmonmpBzYd6t4XVlrRhyJyK14uhj/+QxRxLbG5giPTMEk4bL2qhp" crossorigin="anonymous"></script>
 <script src="/static/console.js"></script>
 {{end}}

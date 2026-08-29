@@ -79,7 +79,7 @@ Sessions live on the sprite, not in the gateway, which is what makes them surviv
 
 The session list on the page is always fetched live from the Sprites API, so it is the source of truth; the gateway stores nothing. The findings behind these rules are in `docs/CONSOLE_SPIKE.md`, and the wire protocol in `docs/CONSOLE_PROTOCOL.md`.
 
-The console page is the one page that relaxes `style-src` with `'unsafe-inline'`: xterm.js renders the terminal through a stylesheet it generates at runtime plus inline `style` attributes on every row, and a strict `style-src` drops both without raising an error, leaving the terminal painted in the page's own font and text colour. The relaxation is scoped to `/console/<app>` via `Page.StyleSrc`; `script-src` stays strict there and on every other page.
+The terminal renders to a **canvas** ([`@xterm/addon-canvas`](https://www.npmjs.com/package/@xterm/addon-canvas)) rather than to per-cell DOM. That is a CSP decision, not a performance one: xterm's default DOM renderer takes its colours and font from a stylesheet it generates at runtime, which the site-wide `style-src` drops without raising an error — the terminal then paints in the page's own font and text colour, unreadable on the dark panel. Buying that back with `'unsafe-inline'` would weaken every style on the page, so the console keeps the same strict CSP as everywhere else and lets the canvas renderer take its colours from the theme in JavaScript instead.
 
 **Credential.** The console reuses `SPRITE_TOKEN`: a scoped Sprites organization token authenticates both the private `*.sprites.app` upstreams and the Sprites API. It is only ever sent server-side, to those two hosts, and never reaches a browser.
 

@@ -179,6 +179,17 @@
         this.fit = new window.FitAddon.FitAddon();
         this.term.loadAddon(this.fit);
         this.term.open(this.termEl);
+        // Render to a canvas rather than to per-cell DOM. The DOM renderer
+        // gets its colours and font from a stylesheet xterm generates at
+        // runtime, which this page's style-src drops — the terminal then
+        // paints in the page's own font and text colour, unreadable on the
+        // dark panel. The canvas renderer takes them from the theme above, so
+        // the strict policy costs nothing.
+        try {
+          this.term.loadAddon(new window.CanvasAddon.CanvasAddon());
+        } catch (e) {
+          /* addon unavailable: xterm falls back to its DOM renderer */
+        }
         try {
           this.fit.fit();
         } catch (e) {

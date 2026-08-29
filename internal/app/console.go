@@ -222,12 +222,6 @@ func (a *App) consoleViewFor(r *http.Request, session *auth.Session, entry *regi
 		Shell:        a.cfg.ConsoleShell,
 		IdleMinutes:  int(a.cfg.ConsoleIdleTimeout.Minutes()),
 	}
-	// xterm.js builds the terminal out of a generated stylesheet plus inline
-	// style attributes on every row. Under the site-wide style-src both are
-	// dropped without an error, and the terminal renders in the page's font
-	// and text colour — unreadable on the dark panel. This relaxation is
-	// scoped to this page; script-src stays strict here and everywhere else.
-	view.StyleSrc = []string{"'unsafe-inline'"}
 	return view
 }
 
