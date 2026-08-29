@@ -1,9 +1,8 @@
 {{define "title"}}Sprites{{end}}
 {{define "content"}}
-<div class="flex flex-wrap items-start justify-between gap-4">
+<div class="flex flex-wrap items-center justify-between gap-4">
   <div>
-    <h1 class="font-display text-[21px] font-extrabold lg:text-[28px]">Sprites</h1>
-    <p class="mt-2 text-[14.5px] text-muted">{{if .IsAdmin}}Sprites the gateway knows about, and who can reach them.{{else}}Sprites you can reach through the gateway.{{end}}</p>
+    <p class="text-[14.5px] text-muted">{{if .IsAdmin}}Sprites the gateway knows about, and who can reach them.{{else}}Sprites you can reach through the gateway.{{end}}</p>
   </div>
   {{if .IsAdmin}}<a class="btn btn-primary btn-chunky" href="/dashboard/sprites/new">{{template "icon-plus"}}Add sprite</a>{{end}}
 </div>
