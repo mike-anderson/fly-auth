@@ -68,6 +68,19 @@
   // sessionLabel implements the label rule from the console tabs contract:
   // connected-session live title (text after the last ": ") wins over the
   // static workdir; then home/root/basename/command/"shell" in that order.
+  // promptPath returns the working directory out of the shell's own window
+  // title ("user@host: /etc/apt"), and "" for any other title. bash re-emits
+  // that title every time it draws a prompt, which is what tells us a command
+  // has finished; a program that sets its own title (vim, less, top) does not
+  // match, so it does not look like a prompt.
+  function promptPath(title) {
+    if (!title) return "";
+    var at = title.lastIndexOf(": ");
+    if (at === -1) return "";
+    if (title.slice(0, at).indexOf("@") === -1) return "";
+    return title.slice(at + 2).trim();
+  }
+
   function sessionLabel(path, command) {
     if (!path) return basename(command) || "shell";
     if (path === "/") return "/";
@@ -117,6 +130,12 @@
       // no id until session_info arrives, which can take a couple of seconds
       // on a paused sprite. Without a tab for it, clicking + looks inert.
       pending: false,
+      // The API only ever reports the session's launch command, so a running
+      // program has to be recognised here: what was typed at the prompt, held
+      // until the shell draws the next prompt.
+      typedLine: "",
+      runningPending: "",
+      runningLabel: "",
 
       init: function () {
         var root = this.$el;
@@ -200,6 +219,8 @@
         this.term.onResize(this.onResize.bind(this));
         this.term.onTitleChange(function (title) {
           self.liveTitle = title || "";
+          // A prompt title means the shell is back and whatever ran is done.
+          if (promptPath(self.liveTitle)) self.endRunning();
           self.renderTabs();
         });
 
@@ -300,6 +321,8 @@
         // A new shell gets a placeholder tab until the sprite names it; an
         // attach can highlight its real tab straight away.
         this.pending = !sessionID;
+        this.endRunning();
+        this.liveTitle = "";
         if (sessionID) this.sessionID = sessionID;
         this.renderTabs();
 
@@ -427,8 +450,61 @@
 
       onData: function (data) {
         if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return;
+        this.noteTyped(data);
         var bytes = new TextEncoder().encode(data);
         this.ws.send(bytes);
+      },
+
+      // noteTyped follows the line being typed at the prompt so the tab can
+      // name what is running. It deliberately does nothing once something is
+      // running, or on the alternate screen: those keystrokes belong to the
+      // program, not to a command line.
+      noteTyped: function (data) {
+        if (this.runningPending || this.runningLabel) return;
+        if (this.term && this.term.buffer && this.term.buffer.active.type === "alternate") return;
+        for (var i = 0; i < data.length; i++) {
+          var ch = data[i];
+          if (ch === "\r" || ch === "\n") {
+            var word = this.typedLine.trim().split(/\s+/)[0] || "";
+            this.typedLine = "";
+            // "FOO=1 vim" starts with an assignment rather than the command;
+            // rather than parse a shell line, leave the tab on its directory.
+            if (word.indexOf("=") !== -1) word = "";
+            if (word) this.startRunning(basename(word));
+          } else if (ch === "\x7f" || ch === "\b") {
+            this.typedLine = this.typedLine.slice(0, -1);
+          } else if (ch < " ") {
+            // Ctrl-C, Ctrl-D, arrows and the like: the line is no longer ours
+            // to reconstruct, so drop it rather than guess.
+            this.typedLine = "";
+          } else {
+            this.typedLine += ch;
+          }
+        }
+      },
+
+      // startRunning waits before relabelling: `ls` finishes long before the
+      // delay is up, and a tab that flickers on every command is worse than
+      // one that only names what actually lingers.
+      startRunning: function (command) {
+        var self = this;
+        this.runningPending = command;
+        clearTimeout(this.runningTimer);
+        this.runningTimer = setTimeout(function () {
+          if (!self.runningPending) return;
+          self.runningLabel = self.runningPending;
+          self.renderTabs();
+        }, 400);
+      },
+
+      endRunning: function () {
+        clearTimeout(this.runningTimer);
+        this.runningPending = "";
+        this.typedLine = "";
+        if (this.runningLabel) {
+          this.runningLabel = "";
+          this.renderTabs();
+        }
       },
 
       onResize: function (size) {
@@ -602,13 +678,14 @@
         // tab keeps its position for as long as it exists.
         sortSessions(this.sessions).forEach(function (session) {
           var isSelected = session.id === self.sessionID;
+          // A running program names the tab; otherwise it is the directory,
+          // taken from the shell's live title when this is the tab we are
+          // attached to and from the API's (also live) workdir when it is not.
           var path = "";
-          if (isSelected && self.status === "connected" && self.liveTitle) {
-            var at = self.liveTitle.lastIndexOf(": ");
-            if (at !== -1) path = self.liveTitle.slice(at + 2);
-          }
+          if (isSelected && self.status === "connected") path = promptPath(self.liveTitle);
           if (!path) path = session.workdir || "";
           var label = sessionLabel(path, session.command);
+          if (isSelected && self.runningLabel) label = self.runningLabel;
 
           var tab = document.createElement("div");
           tab.setAttribute("role", "tab");
