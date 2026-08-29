@@ -1,12 +1,10 @@
 package app
 
 import (
-	"bytes"
 	"context"
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/base64"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io"
@@ -109,23 +107,9 @@ func (a *App) handleStatic(w http.ResponseWriter, r *http.Request) {
 		a.handleProxy(w, r)
 		return
 	}
-	name := strings.TrimPrefix(r.URL.Path, "/static/")
-	if !fs.ValidPath(name) || strings.HasSuffix(name, "/") {
-		http.NotFound(w, r)
-		return
-	}
-	data, err := fs.ReadFile(web.Static, name)
-	if err != nil {
-		http.NotFound(w, r)
-		return
-	}
-	sum := sha256.Sum256(data)
-	w.Header().Set("ETag", `"`+hex.EncodeToString(sum[:16])+`"`)
-	w.Header().Set("Cache-Control", "no-cache")
+	w.Header().Set("Cache-Control", "public, max-age=300")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
-	// ServeContent fills in Content-Type from the extension and answers a
-	// matching If-None-Match with 304 using the ETag set above.
-	http.ServeContent(w, r, name, time.Time{}, bytes.NewReader(data))
+	http.StripPrefix("/static/", http.FileServerFS(web.Static)).ServeHTTP(w, r)
 }
 
 func (a *App) handleAuthClient(w http.ResponseWriter, _ *http.Request) {
