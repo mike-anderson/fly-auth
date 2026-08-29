@@ -48,7 +48,7 @@
 
     <div class="flex flex-col gap-[18px]" x-cloak x-on:combobox-submit="add">
       <div class="flex items-start gap-2.5">
-        {{template "combobox" (dict "id" "allowed-entry" "model" "entry" "placeholder" "name@company.com" "options" .Suggestions)}}
+        {{template "combobox" (dict "id" "allowed-entry" "model" "entry" "type" "email" "icon" "mail" "placeholder" "name@company.com" "options" .Suggestions "label" "Email suggestions")}}
         <button class="btn btn-primary btn-chunky shrink-0" type="button" x-on:click="add">{{template "icon-plus"}}Add</button>
       </div>
       <table class="w-full border-collapse text-[13px]" x-show="emails.length">
