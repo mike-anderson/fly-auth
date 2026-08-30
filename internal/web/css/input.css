@@ -184,10 +184,6 @@
 }
 
 @layer components {
-  .th-label {
-    @apply text-left text-[11.5px] font-extrabold tracking-[0.06em] text-muted uppercase;
-  }
-
   /* Height gives up the lift so the tile's footprint stays square. */
   .tile {
     --hue: var(--color-primary);
