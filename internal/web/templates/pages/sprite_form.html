@@ -52,7 +52,8 @@
         {{template "combobox" (dict "id" "allowed-entry" "model" "entry" "type" "email" "icon" "mail" "placeholder" "name@company.com" "options" .Suggestions "label" "Email suggestions")}}
         <button class="btn btn-primary btn-chunky shrink-0" type="button" x-on:click="add">{{template "icon-sm" "plus"}}Add</button>
       </div>
-      <table class="table" x-show="emails.length">
+      <div class="overflow-x-auto" x-show="emails.length">
+      <table class="table min-w-sm">
         <thead>
           <tr>
             <th>Email</th>
@@ -64,7 +65,7 @@
         <tbody>
           <template x-for="row in emails" x-bind:key="row.email">
             <tr>
-              <td class="font-semibold break-all" x-text="row.email"></td>
+              <td class="font-semibold whitespace-nowrap" x-text="row.email"></td>
               <td>
                 <input type="checkbox" class="checkbox checkbox-sm checkbox-primary block" x-model="row.console" x-bind:aria-label="'Console access for ' + row.email">
               </td>
@@ -78,6 +79,7 @@
           </template>
         </tbody>
       </table>
+      </div>
       <div class="card card-dash" x-show="!emails.length">
         <div class="card-body items-center text-center text-sm text-muted">
           <span class="text-faint">{{template "icon-mascot"}}</span>No one added yet — start typing an email above.
