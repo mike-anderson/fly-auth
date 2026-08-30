@@ -68,7 +68,7 @@ drop-shadow duo.
 
 `{{template "icon-X"}}` for X in `mascot sprites key user console edit external
 plus check warn chevron back copy lock phone mail x monitor sun moon
-github google folder file files upload download refresh more`.
+github google folder file files upload download more`.
 
 ## Recipes
 

@@ -29,8 +29,9 @@
       </template>
     </div>
 
-    <button type="button" title="Live updates" class="flex items-center gap-2 rounded-[10px] px-2 py-1 text-[12px] font-semibold text-muted hover:bg-base-300/60 hover:text-base-content" x-on:click="reconnectLive">
-      <span class="inline-block size-2.5 rounded-full" x-bind:class="liveDotClass"></span>
+    <button type="button" title="Refresh the listing and reconnect live updates" class="flex items-center gap-2 rounded-[10px] px-2 py-1 text-[12px] font-semibold text-muted hover:bg-base-300/60 hover:text-base-content" x-on:click="reconnectLive">
+      <span class="inline-block size-2.5 rounded-full" x-bind:class="liveDotClass" x-show="notLoading"></span>
+      <span class="loading loading-spinner loading-xs" x-show="loading"></span>
       <span x-text="liveStatus"></span>
     </button>
 
@@ -38,11 +39,6 @@
       <input type="checkbox" class="checkbox checkbox-sm" x-model="showHidden">
       Show hidden
     </label>
-
-    <button type="button" class="btn btn-sm btn-outline" title="Reload" aria-label="Reload" x-on:click="refresh" x-bind:disabled="loading">
-      <span x-show="notLoading">{{template "icon-refresh"}}</span>
-      <span x-show="loading" class="loading loading-spinner loading-xs"></span>
-    </button>
 
     <button type="button" class="btn btn-sm btn-outline" x-on:click="newFolder">
       {{template "icon-plus"}}New folder
@@ -726,8 +722,10 @@ const fileExplorer = function () {
       this.reconnectTimer = setTimeout(() => this.watch(), delay);
     },
 
+    /** The one manual control: refetch the listing and re-open the watch. */
     reconnectLive() {
       this.retries = 0;
+      this.refresh();
       this.watch();
     },
   };
