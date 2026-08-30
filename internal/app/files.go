@@ -103,11 +103,7 @@ func (a *App) handleFiles(w http.ResponseWriter, r *http.Request) {
 
 func (a *App) filesPage(r *http.Request, session *auth.Session, entry *registry.Sprite) web.Page {
 	page := a.page(r, session, "Files — "+entry.Name)
-	page.Crumbs = []web.Crumb{
-		{Label: "Sprites", Href: "/dashboard", Icon: "sprites"},
-		a.spriteCrumb(session, entry),
-		{Label: "Files", Icon: "files"},
-	}
+	page.Crumbs = a.spriteTrail(r, session, entry, "files")
 	return page
 }
 

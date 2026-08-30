@@ -50,11 +50,7 @@ func (a *App) apiKeys(r *http.Request, session *auth.Session, entry *registry.Sp
 
 func (a *App) keysPage(r *http.Request, session *auth.Session, entry *registry.Sprite) web.Page {
 	page := a.page(r, session, "API keys — "+entry.Name)
-	page.Crumbs = []web.Crumb{
-		{Label: "Sprites", Href: "/dashboard", Icon: "sprites"},
-		a.spriteCrumb(session, entry),
-		{Label: "API keys", Icon: "key"},
-	}
+	page.Crumbs = a.spriteTrail(r, session, entry, "keys")
 	return page
 }
 

@@ -23,7 +23,7 @@ Brand: name is **fly-auth**. Tone: quiet, technical, trustworthy. Primary colour
 ## Global layout (all signed-in pages)
 
 - **Top bar**: brand "SPRITES" (links to the sprites list) · right side: theme toggle (system/sun/moon cycle) · user menu showing the signed-in email, dropdown with *Account* and *Log out*.
-- **No site menu.** Every page is reached from the brand link, the account dropdown, or the sprites list; sprite-scoped pages (console, API keys) carry breadcrumbs *Sprites › \<sprite\> › \<page\>* instead.
+- **No site menu.** Every page is reached from the brand link, the account dropdown, or the sprites list; sprite-scoped pages (console, files, API keys, sprite edit) carry a two-step trail instead, *\<sprite\> › \<page\>*, where both steps are menus: the first switches sprite, the second switches page. You see a sprite if you have any access to it, and a page if you hold it on any sprite — so a combination you do not hold is offered dimmed with a lock, and following it lands on a 403 that keeps both menus rather than dead-ending.
 - **Content area**: max-width ~64 rem, ~1.25 rem vertical rhythm between blocks.
 - **Flash banner** (optional, top of content): one-line success message after a redirect ("Sprite saved.", "Sprite deleted.", "API key revoked.").
 - **Confirm modal** (shared): title-less dialog with the question text and *Cancel* / *OK*; used before destructive actions.
@@ -78,7 +78,7 @@ Purpose: a single form to register or update a sprite.
 
 Purpose: mint and revoke long-lived keys so scripts/CI can reach one sprite without a browser login. The page is sprite-scoped, like the console, and lists only the viewer's own keys for that sprite.
 
-- Breadcrumbs: *Sprites › \<sprite\> › API keys*
+- Trail: *\<sprite\> › API keys*
 - Heading: **API keys**
 - Explanatory paragraph: "Send a key as the `X-API-Key` header to reach **<sprite>** without a browser sign-in. These keys work for this sprite only, and stop working if you lose access to it."
 - Error alert (red) if creation failed.
@@ -106,7 +106,7 @@ A permission-gated browser terminal (xterm.js) attached to a sprite. Expect: hea
 
 ### 8. Files — `/files/<sprite>`
 
-A permission-gated file browser for a sprite's filesystem, reached the same way as the console. Header row: breadcrumbs *Sprites › \<sprite\> › Files*, *admin* badge. A single card holds the whole component:
+A permission-gated file browser for a sprite's filesystem, reached the same way as the console. Header row: the trail *\<sprite\> › Files*, *admin* badge. A single card holds the whole component:
 
 - **Toolbar** (`bg-base-200`): the current path as clickable breadcrumb segments, a tiny live/connecting/paused/offline status dot with label — the one manual control: clicking it refetches the listing and reconnects, a *Show hidden* checkbox, *New folder*, and a primary *Upload* button (opens the file picker; the whole card also accepts drag-and-drop).
 - **Listing table**: Name (folder or file tile + name; folders open in place, files download), Size, Mode, Modified — the last three collapse under `md` so the page stays usable on a phone — plus a trailing per-row action menu (kebab button → dropdown): Download (files only), Rename, Copy to…, Permissions, and a red Delete, each confirmed or collected through one shared prompt dialog. A `..` row goes up a level; an empty folder shows the mascot and "This folder is empty."; a reload dims the existing rows rather than blanking them.

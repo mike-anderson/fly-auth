@@ -40,11 +40,13 @@ func (a *App) checkCSRF(w http.ResponseWriter, r *http.Request) bool {
 }
 
 // spriteAccess runs the checks every sprite-scoped route shares: a session, the
-// {sprite} path value, and one permission predicate. On failure it has written
-// the response and returns ok=false: an HTML page or login redirect when page
-// is true, a bare status otherwise, since the JSON and websocket routes are
-// opened by JavaScript that cannot follow a redirect to a login page.
-func (a *App) spriteAccess(w http.ResponseWriter, r *http.Request, page bool, allow func(*registry.Sprite, string) bool, denial string) (*auth.Session, *registry.Sprite, bool) {
+// {sprite} path value, and the named function's permission predicate. On failure
+// it has written the response and returns ok=false: an HTML page or login
+// redirect when page is true, a bare status otherwise, since the JSON and
+// websocket routes are opened by JavaScript that cannot follow a redirect to a
+// login page.
+func (a *App) spriteAccess(w http.ResponseWriter, r *http.Request, page bool, key string) (*auth.Session, *registry.Sprite, bool) {
+	fn := lookupFunc(key)
 	reject := func(status int, message string) {
 		switch {
 		case !page:
@@ -71,8 +73,17 @@ func (a *App) spriteAccess(w http.ResponseWriter, r *http.Request, page bool, al
 		}
 		return nil, nil, false
 	}
-	if !allow(entry, session.Email) {
-		reject(http.StatusForbidden, denial)
+	if !fn.Allow(a, entry, session.Email) {
+		// The switcher offers combinations the caller does not hold, so a
+		// denial here is an ordinary destination rather than an accident: give
+		// it a page that still carries the switchers. Only for a caller who may
+		// see the sprite, though — naming it to anyone else would confirm it
+		// exists.
+		if page && a.canAccessSprite(entry, session.Email) {
+			a.writeDenied(w, r, session, entry, key)
+		} else {
+			reject(http.StatusForbidden, fn.Denial)
+		}
 		return nil, nil, false
 	}
 	return session, entry, true
@@ -81,19 +92,19 @@ func (a *App) spriteAccess(w http.ResponseWriter, r *http.Request, page bool, al
 // consoleAccess gates the console routes: the caller must hold TTY access on
 // the sprite.
 func (a *App) consoleAccess(w http.ResponseWriter, r *http.Request, page bool) (*auth.Session, *registry.Sprite, bool) {
-	return a.spriteAccess(w, r, page, a.canConsole, "Console access is required for this sprite.")
+	return a.spriteAccess(w, r, page, "console")
 }
 
 // filesAccess gates the file explorer routes: the caller must hold file
 // access on the sprite.
 func (a *App) filesAccess(w http.ResponseWriter, r *http.Request, page bool) (*auth.Session, *registry.Sprite, bool) {
-	return a.spriteAccess(w, r, page, a.canFiles, "File access is required for this sprite.")
+	return a.spriteAccess(w, r, page, "files")
 }
 
 // keysAccess gates the per-sprite API key routes: a signed-in caller who may
 // reach the sprite may manage their own keys for it.
 func (a *App) keysAccess(w http.ResponseWriter, r *http.Request) (*auth.Session, *registry.Sprite, bool) {
-	return a.spriteAccess(w, r, true, a.canAccessSprite, "You do not have access to this sprite.")
+	return a.spriteAccess(w, r, true, "keys")
 }
 
 // permittedSprites returns the sprites the caller may see: everything for an
