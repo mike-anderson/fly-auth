@@ -1,0 +1,15 @@
+{{define "title"}}Not permitted{{end}}
+{{define "content"}}
+{{template "trail" .}}
+{{/* The empty-state card in a soft red: the trail above is the way out, so this
+     says what is missing without shouting about it.
+
+     Bordered by hand rather than with card-dash, whose `border` shorthand ties
+     on specificity with a border-color utility and wins on layer order. */}}
+<div class="card rounded-box border-2 border-dashed border-error-border">
+  <div class="card-body items-center gap-3 text-center text-sm text-error-text">
+    <span class="text-error-border">{{template "icon-mascot"}}</span>{{.Message}}
+    <span class="text-error-text/70">Pick another sprite or another page from the trail above.</span>
+  </div>
+</div>
+{{end}}

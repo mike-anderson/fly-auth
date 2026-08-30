@@ -166,3 +166,69 @@ func TestCanFiles(t *testing.T) {
 		})
 	}
 }
+
+// TestDeniedPageKeepsTheSwitchers covers the combination the breadcrumb itself
+// offers: member holds files on keeper but not on igor, so following the Files
+// entry from igor must land somewhere they can steer out of.
+func TestDeniedPageKeepsTheSwitchers(t *testing.T) {
+	cfg := baseConfig(t)
+	server := newServer(cfg, trailStore(t), apikey.NewMemStore())
+
+	req := httptest.NewRequest("GET", "https://sprites.example.com/files/igor", nil)
+	req.AddCookie(sessionCookie(t, cfg, "member@example.com"))
+	rec := httptest.NewRecorder()
+	server.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("got %d, want 403", rec.Code)
+	}
+	body := rec.Body.String()
+	if !strings.Contains(body, "File access is required for this sprite.") {
+		t.Fatalf("denial page did not say why: %q", body)
+	}
+	// The way out: the sprite where they do hold files, and the function they
+	// do hold here.
+	for _, want := range []string{`href="/files/keeper"`, `href="/console/igor"`} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("denial page is a dead end, missing %s", want)
+		}
+	}
+}
+
+// TestDeniedPageNeverNamesASpriteYouCannotSee keeps the switcher from turning a
+// 403 into an existence oracle.
+func TestDeniedPageNeverNamesASpriteYouCannotSee(t *testing.T) {
+	cfg := baseConfig(t)
+	server := newServer(cfg, trailStore(t), apikey.NewMemStore())
+
+	req := httptest.NewRequest("GET", "https://sprites.example.com/files/unseen", nil)
+	req.AddCookie(sessionCookie(t, cfg, "member@example.com"))
+	rec := httptest.NewRecorder()
+	server.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("got %d, want 403", rec.Code)
+	}
+	if body := rec.Body.String(); strings.Contains(body, "unseen") {
+		t.Fatalf("403 leaked a sprite the viewer cannot see: %q", body)
+	}
+}
+
+// TestDeniedJSONRoutesStayBare: the fetch and websocket routes keep their
+// plain-text rejection, since the JavaScript opening them cannot use a page.
+func TestDeniedJSONRoutesStayBare(t *testing.T) {
+	cfg := baseConfig(t)
+	server := newServer(cfg, trailStore(t), apikey.NewMemStore())
+
+	req := httptest.NewRequest("GET", "https://sprites.example.com/files/igor/list?path=/home/sprite", nil)
+	req.AddCookie(sessionCookie(t, cfg, "member@example.com"))
+	rec := httptest.NewRecorder()
+	server.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("got %d, want 403", rec.Code)
+	}
+	if body := rec.Body.String(); strings.Contains(body, "<!doctype html>") {
+		t.Fatalf("a JSON route answered with a page: %q", body)
+	}
+}

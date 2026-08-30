@@ -1,7 +1,7 @@
 {{define "title"}}{{.Title}}{{end}}
 {{define "content"}}
 <div class="flex flex-col gap-2.5">
-  {{template "breadcrumbs" .}}
+  {{template "trail" .}}
   <h1 class="font-display text-2xl font-extrabold lg:text-4xl">{{.Title}}</h1>
 </div>
 <form method="post" class="flex max-w-180 flex-col gap-6">

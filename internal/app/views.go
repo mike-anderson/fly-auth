@@ -76,6 +76,14 @@ type errorView struct {
 	Message string
 }
 
+// deniedView is the permission-denied page. It keeps the breadcrumb switchers,
+// so the reader can pick a combination they do hold without going back to the
+// dashboard.
+type deniedView struct {
+	web.Page
+	Message string
+}
+
 // flashCodes maps the only query-parameter codes a redirect may carry, so
 // nothing user-controlled is ever reflected.
 var flashCodes = map[string]web.Flash{
@@ -84,15 +92,129 @@ var flashCodes = map[string]web.Flash{
 	"revoked": {Kind: "success", Text: "API key revoked."},
 }
 
-// spriteCrumb is the lettered tile step in a sprite-scoped trail. Only an admin
-// can act on a sprite, so only an admin gets it as a link to the edit form; for
-// everyone else it is plain text.
-func (a *App) spriteCrumb(session *auth.Session, entry *registry.Sprite) web.Crumb {
-	crumb := web.Crumb{Label: entry.Name, Tile: initial(entry.Name)}
-	if session != nil && a.isAdmin(session.Email) {
-		crumb.Href = "/dashboard/sprites/" + entry.Name + "/edit"
+// spriteFunc is one sprite-scoped page: how it is labelled, where it lives for a
+// given sprite, and who may open it. The table below is the single source of
+// truth for the breadcrumb switcher, the access gates, and the denial copy.
+type spriteFunc struct {
+	Key   string
+	Label string
+	Icon  string
+	Path  func(sprite string) string
+	Allow func(*App, *registry.Sprite, string) bool
+	// Denial is the message a caller who fails Allow is shown.
+	Denial string
+}
+
+var spriteFuncs = []spriteFunc{{
+	Key:    "console",
+	Label:  "Console",
+	Icon:   "console",
+	Path:   func(sprite string) string { return "/console/" + sprite },
+	Allow:  (*App).canConsole,
+	Denial: "Console access is required for this sprite.",
+}, {
+	Key:    "files",
+	Label:  "Files",
+	Icon:   "files",
+	Path:   func(sprite string) string { return "/files/" + sprite },
+	Allow:  (*App).canFiles,
+	Denial: "File access is required for this sprite.",
+}, {
+	Key:    "keys",
+	Label:  "API keys",
+	Icon:   "key",
+	Path:   func(sprite string) string { return "/keys/" + sprite },
+	Allow:  (*App).canAccessSprite,
+	Denial: "You do not have access to this sprite.",
+}, {
+	Key:   "edit",
+	Label: "Edit sprite",
+	Icon:  "edit",
+	Path:  func(sprite string) string { return "/dashboard/sprites/" + sprite + "/edit" },
+	// Editing is a property of the viewer, not of one sprite: only an admin
+	// may act on the registry, and an admin may act on all of it.
+	Allow:  func(a *App, _ *registry.Sprite, email string) bool { return a.isAdmin(email) },
+	Denial: "Admin access is required for this page.",
+}}
+
+// lookupFunc returns the sprite function with this key. A missing key is a
+// programming error, so it panics at the call site rather than degrading.
+func lookupFunc(key string) *spriteFunc {
+	for i := range spriteFuncs {
+		if spriteFuncs[i].Key == key {
+			return &spriteFuncs[i]
+		}
 	}
-	return crumb
+	panic("unknown sprite function " + key)
+}
+
+// spriteTrail builds the two-step switcher for a sprite-scoped page: the sprite,
+// over every sprite the viewer may see, then the function, over every function
+// the viewer holds on some sprite. The two lists are independent, so a
+// combination the viewer does not hold is offered as Locked rather than hidden;
+// following it lands on the denial page, which draws this same trail.
+func (a *App) spriteTrail(r *http.Request, session *auth.Session, entry *registry.Sprite, key string) []web.Crumb {
+	current := lookupFunc(key)
+	email := ""
+	if session != nil {
+		email = session.Email
+	}
+
+	// A breadcrumb must never fail the page it sits on: without the list the
+	// switchers still work, they just offer nothing but where you already are.
+	sprites, err := a.permittedSprites(r, email)
+	if err != nil {
+		a.logger.Error("breadcrumb sprite list failed", "err", err)
+		sprites = []registry.Sprite{*entry}
+	}
+
+	spriteStep := web.Crumb{Label: entry.Name, Tile: initial(entry.Name)}
+	for _, other := range sprites {
+		spriteStep.Options = append(spriteStep.Options, web.Crumb{
+			Label:   other.Name,
+			Tile:    initial(other.Name),
+			Href:    current.Path(other.Name),
+			Current: other.Name == entry.Name,
+			Locked:  !current.Allow(a, &other, email),
+		})
+	}
+
+	funcStep := web.Crumb{Label: current.Label, Icon: current.Icon}
+	for i := range spriteFuncs {
+		fn := &spriteFuncs[i]
+		if !a.heldSomewhere(fn, sprites, email) {
+			continue
+		}
+		funcStep.Options = append(funcStep.Options, web.Crumb{
+			Label:   fn.Label,
+			Icon:    fn.Icon,
+			Href:    fn.Path(entry.Name),
+			Current: fn.Key == current.Key,
+			Locked:  !fn.Allow(a, entry, email),
+		})
+	}
+
+	return []web.Crumb{switcher(spriteStep), switcher(funcStep)}
+}
+
+// heldSomewhere reports whether the viewer holds fn on any sprite they can see.
+// This is what makes the function switcher independent of the current sprite.
+func (a *App) heldSomewhere(fn *spriteFunc, sprites []registry.Sprite, email string) bool {
+	for _, entry := range sprites {
+		if fn.Allow(a, &entry, email) {
+			return true
+		}
+	}
+	return false
+}
+
+// switcher drops the options from a step that can only lead back to itself, so
+// it renders as plain text instead of a menu that goes nowhere.
+func switcher(step web.Crumb) web.Crumb {
+	if len(step.Options) < 2 {
+		step.Options = nil
+	}
+	return step
 }
 
 // initial is the single character a sprite tile shows.
@@ -146,6 +268,20 @@ func (a *App) writeHTMLError(w http.ResponseWriter, r *http.Request, status int,
 	if err := a.views.Render(w, r, "error", status, view); err != nil {
 		a.logger.Error("render error page", "err", err)
 		http.Error(w, message, status)
+	}
+}
+
+// writeDenied draws the permission-denied page for a sprite-scoped function the
+// caller may not open. It names the sprite, so it is only for a caller who may
+// see that sprite; spriteAccess sends everyone else to writeHTMLError, which
+// says nothing about whether the sprite exists.
+func (a *App) writeDenied(w http.ResponseWriter, r *http.Request, session *auth.Session, entry *registry.Sprite, key string) {
+	page := a.page(r, session, "Not permitted")
+	page.Crumbs = a.spriteTrail(r, session, entry, key)
+	view := &deniedView{Page: page, Message: lookupFunc(key).Denial}
+	if err := a.views.Render(w, r, "denied", http.StatusForbidden, view); err != nil {
+		a.logger.Error("render denied page", "err", err)
+		http.Error(w, view.Message, http.StatusForbidden)
 	}
 }
 

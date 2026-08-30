@@ -47,7 +47,7 @@ A page that outgrows that becomes a **folder**, `pages/<name>/`, and is split by
 
 `static/app.js` holds only what the layout owns — the pre-paint theme bootstrap, the theme button, the confirm dialog, and the `combobox` component behind the reusable `combobox` partial. Logic two pages share gets a named module under `static/` (`neon.js` wraps the Neon auth SDK for the auth and account pages); it never lands in `app.js`. Components talk through an explicit contract: parent → child by `Alpine.$data(this.$refs.x).method(args)`, child → parent by `$dispatch` bound in the parent's markup.
 
-Adding a page is three touches: a template (or folder) in `internal/web/templates/pages/`, a view struct plus handler, and a `mux` line in `internal/app/app.go`. There is no site menu — pages are reached from the header brand link, the account dropdown, or the sprites list, and locate themselves with `web.Crumb` breadcrumbs.
+Adding a page is three touches: a template (or folder) in `internal/web/templates/pages/`, a view struct plus handler, and a `mux` line in `internal/app/app.go`. There is no site menu — pages are reached from the header brand link, the account dropdown, or the sprites list, and locate themselves with a `web.Crumb` trail.
 
 Sprites themselves are created out-of-band with the `sprite` CLI (see the `private-sprite-service` skill); the dashboard only records routing and access. A user must be an admin or hold at least one sprite grant to sign in at all.
 

@@ -1,0 +1,63 @@
+{{/* The trail is a daisyUI megamenu rather than its crumb component, which sets
+     overflow-x:auto and would clip a panel. A step with options is a native
+     popover: no script, so nothing here needs the CSP nonce.
+
+     Megamenu anchors each panel to its trigger by :nth-of-type, which counts by
+     tag name, so the triggers must be the only <button>s directly inside
+     .megamenu and their panels the only <div>s, each panel its own trigger's
+     next sibling. The separators and the sliding highlight are <span>s, which is
+     why they do not shift that count. Ten panels is the ceiling; we draw two.
+
+     Icons are scaled to tile size (28px) so a lettered tile and a plain icon
+     line up. */}}
+
+{{/* One colour per function, so a glance at the menu tells them apart. The
+     mapping lives here rather than in the spriteFuncs table because Tailwind
+     scans templates/ and static/ only — a class named in Go would be shaken
+     out of the stylesheet. Icons with no function of their own (plus) stay the
+     colour they inherit. */}}
+{{define "crumb-tint"}}{{if eq . "console"}}text-primary
+{{- else if eq . "files"}}text-accent
+{{- else if eq . "key"}}text-warning
+{{- else if eq . "edit"}}text-secondary{{end}}{{end}}
+
+{{define "crumb-body"}}
+{{if .Tile}}<span class="tile tile-xs hue-primary"><span class="glyph uppercase">{{.Tile}}</span></span>
+{{else}}<span class="flex size-7 shrink-0 items-center justify-center {{template "crumb-tint" .Icon}}">{{template "icon" .Icon}}</span>
+{{end}}<span>{{.Label}}</span>
+{{end}}
+
+{{/* One option row. Locked means the viewer holds this step somewhere, just not
+     in this combination; it still navigates, and lands on the denied page. */}}
+{{define "crumb-option"}}
+<li>
+  {{/* Opacity, not a text colour: it dims the row's tile and glyph too, which
+       carry their own hues and would otherwise stay at full strength. */}}
+  <a class="flex items-center gap-2 font-semibold{{if .Locked}} opacity-45{{end}}" href="{{.Href}}"{{if .Current}} aria-current="page"{{end}}>
+    {{template "crumb-body" .}}
+    {{if .Locked}}<span class="ml-auto">{{template "icon-xs" "lock"}}</span>
+    {{else if .Current}}<span class="ml-auto text-primary">{{template "icon-xs" "check"}}</span>{{end}}
+  </a>
+</li>
+{{end}}
+
+{{define "trail"}}{{if .Crumbs}}
+{{/* --mm-p is megamenu's own trigger padding; the trail sits inline with the
+     page rather than in a nav bar, so it wants less than the default 1rem. */}}
+<div class="megamenu megamenu-sm py-1 text-base [--mm-p:0.5rem] [&_.icon]:size-7">
+  <span class="megamenu-active"></span>
+  {{range $i, $step := .Crumbs}}
+  {{if $i}}<span class="px-1 text-faint" aria-hidden="true">&rsaquo;</span>{{end}}
+  {{if $step.Options}}
+  <button type="button" class="font-semibold text-muted hover:text-base-content" popovertarget="crumb-{{$i}}">{{template "crumb-body" $step}}</button>
+  <div id="crumb-{{$i}}" popover>
+    <ul class="menu w-60 flex-nowrap p-2 [&_.icon]:size-7">
+      {{range $step.Options}}{{template "crumb-option" .}}{{end}}
+    </ul>
+  </div>
+  {{else}}
+  <span class="flex items-center gap-2 px-2 font-semibold">{{template "crumb-body" $step}}</span>
+  {{end}}
+  {{end}}
+</div>
+{{end}}{{end}}

@@ -221,9 +221,12 @@ func seedRegistry() *registry.MemStore {
 			UpdatedAt:     now.Add(-12 * 24 * time.Hour),
 		},
 		{
-			Name:          "workbench",
-			UpstreamURL:   "https://workbench-2plq7.sprites.app",
-			AllowedEmails: []string{previewEmail, "guest@andersonapps.ca"},
+			Name:        "workbench",
+			UpstreamURL: "https://workbench-2plq7.sprites.app",
+			// team@ can reach this sprite but holds neither function on it, so
+			// signing in as ?as=team@andersonapps.ca is how the preview shows
+			// the trail's locked entries.
+			AllowedEmails: []string{previewEmail, "guest@andersonapps.ca", "team@andersonapps.ca"},
 			ConsoleEmails: []string{"guest@andersonapps.ca"},
 			FilesEmails:   []string{"guest@andersonapps.ca"},
 			CreatedAt:     now.Add(-5 * 24 * time.Hour),

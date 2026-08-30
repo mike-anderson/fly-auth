@@ -62,11 +62,7 @@ func (a *App) handleConsole(w http.ResponseWriter, r *http.Request) {
 
 func (a *App) consolePage(r *http.Request, session *auth.Session, entry *registry.Sprite) web.Page {
 	page := a.page(r, session, "Console — "+entry.Name)
-	page.Crumbs = []web.Crumb{
-		{Label: "Sprites", Href: "/dashboard", Icon: "sprites"},
-		a.spriteCrumb(session, entry),
-		{Label: "Console", Icon: "console"},
-	}
+	page.Crumbs = a.spriteTrail(r, session, entry, "console")
 	return page
 }
 

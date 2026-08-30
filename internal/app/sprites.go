@@ -149,17 +149,15 @@ func (a *App) renderSpriteForm(w http.ResponseWriter, r *http.Request, session *
 	if errMsg != "" {
 		status = http.StatusBadRequest
 	}
-	title := "Add sprite"
-	last := web.Crumb{Label: "Add sprite", Icon: "plus"}
-	crumbs := []web.Crumb{{Label: "Sprites", Href: "/dashboard", Icon: "sprites"}}
+	// A new sprite has no name to switch over, so that form gets a plain crumb
+	// rather than the two-step switcher every existing sprite's pages carry.
+	title, crumbs := "Add sprite", []web.Crumb{{Label: "Add sprite", Icon: "plus"}}
 	if editing && entry.Name != "" {
 		title = "Edit sprite " + entry.Name
-		// Unlinked here: appCrumb points at this very page.
-		crumbs = append(crumbs, web.Crumb{Label: entry.Name, Tile: initial(entry.Name)})
-		last = web.Crumb{Label: "Edit", Icon: "edit"}
+		crumbs = a.spriteTrail(r, session, entry, "edit")
 	}
 	page := a.page(r, session, title)
-	page.Crumbs = append(crumbs, last)
+	page.Crumbs = crumbs
 	if errMsg != "" {
 		page.Flash = &web.Flash{Kind: "error", Text: errMsg}
 	}

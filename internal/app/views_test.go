@@ -2,11 +2,13 @@ package app
 
 import (
 	"context"
+	"errors"
 	"io/fs"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 
@@ -26,6 +28,7 @@ var pageViews = map[string]func() web.View{
 	"console":     func() web.View { return &consoleView{Sprite: &registry.Sprite{}, SessionsJSON: "[]"} },
 	"files":       func() web.View { return &filesView{Sprite: &registry.Sprite{}, ListingJSON: "[]"} },
 	"error":       func() web.View { return &errorView{} },
+	"denied":      func() web.View { return &deniedView{} },
 }
 
 func TestEveryPageRendersWithZeroValueView(t *testing.T) {
@@ -189,48 +192,138 @@ func TestDeleteAndRevokeRedirectWithAFlash(t *testing.T) {
 	}
 }
 
-func TestSpriteCrumbLinksToEditForAdminsOnly(t *testing.T) {
-	cfg := baseConfig(t)
+// trailStore is the fixture the switcher tests share: member@example.com may
+// reach both sprites, holds the console on igor only and files on keeper only,
+// and stranger@example.com holds nothing anywhere.
+func trailStore(t *testing.T) registry.Store {
+	t.Helper()
 	store := registry.NewMemStore()
-	registerSprite(t, store, "igor", "https://igor-org.sprites.app", "member@example.com")
-	server := newServer(cfg, store, apikey.NewMemStore())
+	for _, entry := range []*registry.Sprite{{
+		Name:          "igor",
+		UpstreamURL:   "https://igor-org.sprites.app",
+		AllowedEmails: []string{"member@example.com"},
+		ConsoleEmails: []string{"member@example.com"},
+	}, {
+		Name:          "keeper",
+		UpstreamURL:   "https://keeper-org.sprites.app",
+		AllowedEmails: []string{"member@example.com"},
+		FilesEmails:   []string{"member@example.com"},
+	}, {
+		Name:          "unseen",
+		UpstreamURL:   "https://unseen-org.sprites.app",
+		AllowedEmails: []string{"someone@example.com"},
+	}} {
+		if err := store.Upsert(context.Background(), entry); err != nil {
+			t.Fatalf("register sprite: %v", err)
+		}
+	}
+	return store
+}
 
-	const editLink = `href="/dashboard/sprites/igor/edit"`
-	cases := []struct {
-		name, email string
-		wantLink    bool
-	}{
-		{"admin", "allowed@example.com", true},
-		{"member", "member@example.com", false},
+// trailFor renders a page and returns the crumbs it carried, so the tests can
+// assert on the trail rather than on markup.
+func trailFor(t *testing.T, store registry.Store, email, key, sprite string) []web.Crumb {
+	t.Helper()
+	cfg := baseConfig(t)
+	a := &App{cfg: cfg, registry: store, views: views, logger: slog.Default()}
+	req := httptest.NewRequest("GET", "https://sprites.example.com/", nil)
+	entry, err := store.Get(context.Background(), sprite)
+	if err != nil {
+		t.Fatalf("Get(%q) = %v", sprite, err)
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			req := httptest.NewRequest("GET", "https://sprites.example.com/keys/igor", nil)
-			req.AddCookie(sessionCookie(t, cfg, tc.email))
-			rec := httptest.NewRecorder()
-			server.ServeHTTP(rec, req)
-			if rec.Code != http.StatusOK {
-				t.Fatalf("got %d, want 200", rec.Code)
-			}
-			body := rec.Body.String()
-			if got := strings.Contains(body, editLink); got != tc.wantLink {
-				t.Fatalf("app crumb linked = %v, want %v", got, tc.wantLink)
-			}
-			// The page you are on is never a link.
-			if strings.Contains(body, `href="/keys/igor"`) {
-				t.Fatalf("the last crumb must not link to the current page: %q", body)
-			}
-		})
-	}
+	return a.spriteTrail(req, &auth.Session{Email: email}, entry, key)
+}
 
-	// The edit form is where that link goes, so it must not link to itself.
-	req := httptest.NewRequest("GET", "https://sprites.example.com/dashboard/sprites/igor/edit", nil)
-	req.AddCookie(sessionCookie(t, cfg, "allowed@example.com"))
-	rec := httptest.NewRecorder()
-	server.ServeHTTP(rec, req)
-	if strings.Contains(rec.Body.String(), editLink) {
-		t.Fatal("the edit form must not link its own crumb back to itself")
+// labels flattens one step's options into "label" or "label!" when locked.
+func labels(step web.Crumb) []string {
+	out := []string{}
+	for _, option := range step.Options {
+		label := option.Label
+		if option.Locked {
+			label += "!"
+		}
+		out = append(out, label)
 	}
+	return out
+}
+
+func TestSpriteTrailOffersEverySpriteTheViewerCanSee(t *testing.T) {
+	trail := trailFor(t, trailStore(t), "member@example.com", "console", "igor")
+
+	// keeper is visible (member has access) but its console is not granted, so
+	// it is offered locked rather than hidden. hidden is not theirs at all.
+	if got, want := labels(trail[0]), []string{"igor", "keeper!"}; !slices.Equal(got, want) {
+		t.Fatalf("sprite options = %v, want %v", got, want)
+	}
+	if !trail[0].Options[0].Current {
+		t.Fatal("the sprite you are on must be marked current")
+	}
+	if got, want := trail[0].Options[1].Href, "/console/keeper"; got != want {
+		t.Fatalf("switching sprite kept href %q, want %q", got, want)
+	}
+}
+
+func TestSpriteTrailOffersEveryFunctionHeldOnAnySprite(t *testing.T) {
+	trail := trailFor(t, trailStore(t), "member@example.com", "console", "igor")
+
+	// Files is held on keeper, so it is listed even here, where it is locked.
+	// Edit sprite is admin-only and must not appear at all.
+	if got, want := labels(trail[1]), []string{"Console", "Files!", "API keys"}; !slices.Equal(got, want) {
+		t.Fatalf("function options = %v, want %v", got, want)
+	}
+	if got, want := trail[1].Options[1].Href, "/files/igor"; got != want {
+		t.Fatalf("switching function kept href %q, want %q", got, want)
+	}
+}
+
+func TestSpriteTrailGivesAnAdminEverySpriteAndFunctionUnlocked(t *testing.T) {
+	trail := trailFor(t, trailStore(t), "allowed@example.com", "console", "igor")
+
+	if got, want := labels(trail[0]), []string{"igor", "keeper", "unseen"}; !slices.Equal(got, want) {
+		t.Fatalf("sprite options = %v, want %v", got, want)
+	}
+	if got, want := labels(trail[1]), []string{"Console", "Files", "API keys", "Edit sprite"}; !slices.Equal(got, want) {
+		t.Fatalf("function options = %v, want %v", got, want)
+	}
+}
+
+func TestSpriteTrailDropsAMenuThatOnlyLeadsBackToItself(t *testing.T) {
+	store := registry.NewMemStore()
+	registerSprite(t, store, "igor", "https://igor-org.sprites.app", "solo@example.com")
+	trail := trailFor(t, store, "solo@example.com", "keys", "igor")
+
+	if trail[0].Options != nil {
+		t.Fatalf("a lone sprite must render as plain text, got %v", labels(trail[0]))
+	}
+	// API keys comes with sprite access, so it is the only function held.
+	if trail[1].Options != nil {
+		t.Fatalf("a lone function must render as plain text, got %v", labels(trail[1]))
+	}
+}
+
+func TestSpriteTrailSurvivesAFailedRegistryList(t *testing.T) {
+	store := trailStore(t)
+	entry, err := store.Get(context.Background(), "igor")
+	if err != nil {
+		t.Fatalf("Get() = %v", err)
+	}
+	a := &App{cfg: baseConfig(t), registry: failingList{store}, views: views, logger: slog.Default()}
+	req := httptest.NewRequest("GET", "https://sprites.example.com/", nil)
+
+	trail := a.spriteTrail(req, &auth.Session{Email: "member@example.com"}, entry, "console")
+	if got, want := trail[0].Label, "igor"; got != want {
+		t.Fatalf("sprite step = %q, want %q", got, want)
+	}
+	if trail[0].Options != nil {
+		t.Fatalf("without a list the sprite step has nowhere to go, got %v", labels(trail[0]))
+	}
+}
+
+// failingList is a store whose List fails, standing in for a registry outage.
+type failingList struct{ registry.Store }
+
+func (failingList) List(context.Context) ([]registry.Sprite, error) {
+	return nil, errors.New("registry down")
 }
 
 func TestSpriteFormSuggestsKnownEmails(t *testing.T) {

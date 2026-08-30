@@ -1,7 +1,7 @@
 {{define "title"}}{{.Sprite.Name}} API keys{{end}}
 {{define "content"}}
 <div class="flex flex-col gap-2.5">
-  {{template "breadcrumbs" .}}
+  {{template "trail" .}}
   <p class="max-w-165 mt-2 text-base leading-relaxed text-muted">Send a key as the
     <code class="rounded-selector bg-code-bg px-2 py-0.5 font-mono text-xs">X-API-Key</code> header to reach
     <span class="font-bold">{{.Sprite.Name}}</span> without a browser sign-in. These keys work for this sprite only, and stop

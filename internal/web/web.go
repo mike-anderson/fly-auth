@@ -34,14 +34,26 @@ func IsPageModule(name string) bool {
 	return ok && dir != "" && !strings.Contains(file, "/") && strings.HasSuffix(file, ".js") && len(file) > 3
 }
 
-// Crumb is one step in a page's breadcrumb trail. Tile, when set, draws a
-// lettered sprite tile instead of Icon's glyph ("sprites", "console", "key",
-// "user"), and an empty Href renders the crumb as plain text.
+// Crumb is one step in a page's breadcrumb trail, and also one entry inside a
+// step's menu. Tile, when set, draws a lettered sprite tile instead of Icon's
+// glyph ("console", "files", "key", "edit").
+//
+// A step with Options is a switcher, drawn as a megamenu over the places that
+// step could go instead; a step without them is plain text. Href belongs to the
+// options, which are links — a step is never one, since it stands for the page
+// you are already on.
 type Crumb struct {
-	Label string
-	Href  string
-	Icon  string
-	Tile  string
+	Label   string
+	Href    string
+	Icon    string
+	Tile    string
+	Options []Crumb
+
+	// Current marks the option the viewer is already on; Locked one they may
+	// reach on some other sprite but not in this combination, which still
+	// navigates and lands on the permission-denied page.
+	Current bool
+	Locked  bool
 }
 
 // Flash is a one-shot banner. Kind is one of "success", "error", "info",
