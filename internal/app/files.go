@@ -89,9 +89,9 @@ func (a *App) handleFiles(w http.ResponseWriter, r *http.Request) {
 	// becoming one.
 	case err != nil:
 		a.logger.Warn("files list failed", "sprite", entry.Name, "path", dir, "err", err)
-		view.Error = filesListError
+		view.Flash = &web.Flash{Kind: "warning", Text: filesListError}
 	case listing.IsFile():
-		view.Error = filesNotDirError
+		view.Flash = &web.Flash{Kind: "warning", Text: filesNotDirError}
 	default:
 		sortEntries(listing.Entries)
 		if encoded, err := json.Marshal(listing); err == nil {

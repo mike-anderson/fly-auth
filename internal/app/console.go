@@ -51,7 +51,7 @@ func (a *App) handleConsole(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case err != nil:
 		a.logger.Warn("console session list failed", "sprite", entry.Name, "err", err)
-		view.Error = "Unable to list sessions on this sprite. It may be waking up — reload to try again."
+		view.Flash = &web.Flash{Kind: "warning", Text: "Unable to list sessions on this sprite. It may be waking up — reload to try again."}
 	case len(sessions) > 0:
 		if encoded, err := json.Marshal(sessions); err == nil {
 			view.SessionsJSON = string(encoded)

@@ -8,11 +8,6 @@
   {{if .IsAdmin}}<span class="badge badge-soft rounded-selector text-2xs font-extrabold uppercase">Admin</span>{{end}}
 </div>
 
-{{if .Error}}
-<div role="alert" class="alert alert-soft alert-warning w-fit">
-  {{template "icon-sm" "warn"}}<span>{{.Error}}</span>
-</div>
-{{end}}
 
 <div id="console" class="flex flex-col gap-4" x-data="consoleTerm" data-sessions="{{.SessionsJSON}}" data-csrf="{{.CSRF}}">
   <div class="card card-border overflow-hidden bg-base-100 shadow-sm">

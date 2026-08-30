@@ -6,11 +6,6 @@
   {{if .IsAdmin}}<span class="badge badge-soft rounded-selector text-2xs font-extrabold uppercase">Admin</span>{{end}}
 </div>
 
-{{if .Error}}
-<div role="alert" class="alert alert-soft alert-warning w-fit">
-  {{template "icon-sm" "warn"}}<span>{{.Error}}</span>
-</div>
-{{end}}
 
 {{/* table-card's `overflow-hidden` is deliberately undone: it would clip each
      row's `dropdown-content` menu. The bottom corners are rounded on whichever

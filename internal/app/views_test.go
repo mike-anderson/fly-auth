@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"io/fs"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -97,6 +98,35 @@ func TestDashboardErrorsAreHTML(t *testing.T) {
 	}
 	if !strings.Contains(rec.Body.String(), "Admin access is required") {
 		t.Fatalf("expected the error message in the page, got %q", rec.Body.String())
+	}
+}
+
+// Page modules are served from the template tree, and only .js: a page
+// folder's templates must never reach a browser.
+func TestPageModulesServedFromTemplateTree(t *testing.T) {
+	cfg := baseConfig(t)
+	server := newServer(cfg, registry.NewMemStore(), apikey.NewMemStore())
+	get := func(path string) *httptest.ResponseRecorder {
+		rec := httptest.NewRecorder()
+		server.ServeHTTP(rec, httptest.NewRequest("GET", "https://sprites.example.com"+path, nil))
+		return rec
+	}
+	modules, err := fs.Glob(web.PageModules, "*/*.js")
+	if err != nil || len(modules) == 0 {
+		t.Fatalf("expected at least one page module, got %v (%v)", modules, err)
+	}
+	rec := get("/static/pages/" + modules[0])
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Header().Get("Content-Type"), "javascript") {
+		t.Fatalf("%s: got %d %q", modules[0], rec.Code, rec.Header().Get("Content-Type"))
+	}
+	if got := rec.Header().Get("Cache-Control"); got != "public, max-age=300" {
+		t.Fatalf("unexpected cache-control %q", got)
+	}
+	templates, _ := fs.Glob(web.PageModules, "*/*.html")
+	for _, path := range append(templates, "nope/nope.js") {
+		if rec := get("/static/pages/" + path); rec.Code != http.StatusNotFound {
+			t.Fatalf("%s: expected 404, got %d", path, rec.Code)
+		}
 	}
 }
 

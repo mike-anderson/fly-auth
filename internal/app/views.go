@@ -32,7 +32,6 @@ type spriteFormView struct {
 	Sprite  *registry.Sprite
 	Editing bool
 	OrgID   string
-	Error   string
 	// Suggestions feeds the form's <datalist> with every email already allowed
 	// on some sprite.
 	Suggestions []string
@@ -48,7 +47,6 @@ type apiKeysView struct {
 	Sprite *registry.Sprite
 	Keys   []apikey.Key
 	NewKey string
-	Error  string
 }
 
 // consoleView drives the terminal page.
@@ -59,8 +57,6 @@ type consoleView struct {
 	// strip renders without a first round trip. It lands in an HTML attribute,
 	// where html/template escapes a plain string correctly.
 	SessionsJSON string
-	// Error explains a failed session list; the terminal still works.
-	Error string
 }
 
 // filesView drives the file explorer page.
@@ -72,8 +68,6 @@ type filesView struct {
 	// ListingJSON is the first directory listing as JSON, embedded so the
 	// table renders without a round trip.
 	ListingJSON string
-	// Error explains a failed first listing; the page still works.
-	Error string
 }
 
 type errorView struct {

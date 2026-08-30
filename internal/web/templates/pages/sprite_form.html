@@ -4,11 +4,6 @@
   {{template "breadcrumbs" .}}
   <h1 class="font-display text-2xl font-extrabold lg:text-4xl">{{.Title}}</h1>
 </div>
-{{if .Error}}
-<div role="alert" class="alert alert-soft alert-error w-fit">
-  {{template "icon-sm" "warn"}}<span>{{.Error}}</span>
-</div>
-{{end}}
 <form method="post" class="flex max-w-180 flex-col gap-6">
   <input type="hidden" name="csrf" value="{{.CSRF}}">
 

@@ -104,6 +104,7 @@ func New(cfg *config.Config, verifier auth.Verifier, store registry.Store, keys 
 	})
 	mux.HandleFunc("POST /files/{sprite}/chmod", app.handleFilesChmod)
 	mux.HandleFunc("GET /files/{sprite}/watch", app.handleFilesWatch)
+	mux.HandleFunc("GET /static/pages/{page}/{file}", app.handlePageModule)
 	mux.HandleFunc("GET /static/", app.handleStatic)
 	mux.HandleFunc("/", app.handleRoot)
 
@@ -120,16 +121,22 @@ func New(cfg *config.Config, verifier auth.Verifier, store registry.Store, keys 
 }
 
 func (a *App) handleLogin(w http.ResponseWriter, _ *http.Request) {
-	a.writeAuthPage(w, "Sign in", true)
+	a.writeAuthPage(w, "login", "Sign in")
 }
 
 func (a *App) handleComplete(w http.ResponseWriter, _ *http.Request) {
-	a.writeAuthPage(w, "Completing sign-in", false)
+	a.writeAuthPage(w, "complete", "Completing sign-in")
 }
 
-// writeAuthPage renders the standalone login page, which loads the Neon auth
-// SDK from esm.sh and talks to the auth service directly.
-func (a *App) writeAuthPage(w http.ResponseWriter, title string, login bool) {
+// writeAuthPage renders a standalone auth page, which loads the Neon auth SDK
+// from esm.sh and talks to the auth service directly.
+func (a *App) writeAuthPage(w http.ResponseWriter, page, title string) {
+	set, err := a.views.Auth(page)
+	if err != nil {
+		a.logger.Error("render auth page", "err", err)
+		http.Error(w, "internal server error", http.StatusInternalServerError)
+		return
+	}
 	nonce := web.Nonce()
 	header := w.Header()
 	header.Set("Content-Security-Policy", web.CSP(
@@ -139,11 +146,10 @@ func (a *App) writeAuthPage(w http.ResponseWriter, title string, login bool) {
 	header.Set("Referrer-Policy", "no-referrer")
 	header.Set("X-Content-Type-Options", "nosniff")
 	header.Set("Content-Type", "text/html; charset=utf-8")
-	if err := a.views.Auth().Execute(w, struct {
+	if err := set.ExecuteTemplate(w, "auth", struct {
 		Title string
-		Login bool
 		Nonce string
-	}{Title: title, Login: login, Nonce: nonce}); err != nil {
+	}{Title: title, Nonce: nonce}); err != nil {
 		a.logger.Error("render auth page", "err", err)
 	}
 }
@@ -152,6 +158,19 @@ func (a *App) handleStatic(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "public, max-age=300")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	http.StripPrefix("/static/", http.FileServerFS(web.Static)).ServeHTTP(w, r)
+}
+
+// handlePageModule serves a page folder's JS modules from the template tree,
+// so a page's logic lives beside its markup. Only .js is ever served.
+func (a *App) handlePageModule(w http.ResponseWriter, r *http.Request) {
+	name := r.PathValue("page") + "/" + r.PathValue("file")
+	if !web.IsPageModule(name) {
+		http.NotFound(w, r)
+		return
+	}
+	w.Header().Set("Cache-Control", "public, max-age=300")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	http.ServeFileFS(w, r, web.PageModules, name)
 }
 
 func (a *App) handleAuthProxy(w http.ResponseWriter, r *http.Request) {
