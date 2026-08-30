@@ -8,7 +8,7 @@
   {{if .IsAdmin}}<span class="badge badge-soft rounded-selector text-2xs font-extrabold uppercase">Admin</span>{{end}}
 </div>
 
-<div id="console" class="flex flex-col gap-4" x-data="consoleTerm" data-sessions="{{.SessionsJSON}}" data-csrf="{{.CSRF}}">
+<div id="console" class="flex flex-col gap-4" x-data="consoleTerm" data-sessions="{{.SessionsJSON}}" data-list-failed="{{.ListFailed}}" data-csrf="{{.CSRF}}">
   <div class="card card-border overflow-hidden bg-base-100 shadow-sm">
     <div class="flex items-end gap-2 bg-base-200 px-2 pt-2">
       {{/* -ml-2 pl-2 moves the padding inside the scroll box so the selected
@@ -106,7 +106,24 @@ const consoleTerm = function () {
       // The first fit may have measured a fallback font.
       document.fonts?.ready?.then(() => this.fitNow());
 
-      this.connect(consoleSessions.exists(this.sessions, this.sessionID) ? this.sessionID : "");
+      if (root.dataset.listFailed === "true") this.resumeAfterList();
+      else this.connect(consoleSessions.resume(this.sessions, this.sessionID));
+    },
+
+    /**
+     * The server could not list sessions, so the page has no idea whether one
+     * is running. Ask again before deciding: starting a shell on a sprite that
+     * already has one is the thing worth avoiding.
+     */
+    async resumeAfterList() {
+      const sessions = await consoleSessions.list(this.sessionsPath);
+      if (!sessions) {
+        this.status = "error";
+        this.errorText = "could not list sessions — reconnect to try again";
+        return;
+      }
+      this.sessions = sessions;
+      this.connect(consoleSessions.resume(sessions, this.sessionID));
     },
 
     /** Sessions ordered by id so tabs keep their position; the API orders by activity. */
@@ -306,7 +323,7 @@ const consoleTerm = function () {
     },
 
     reconnect() {
-      this.connect(this.sessionID);
+      this.connect(consoleSessions.resume(this.sessions, this.sessionID));
     },
 
     fresh() {
