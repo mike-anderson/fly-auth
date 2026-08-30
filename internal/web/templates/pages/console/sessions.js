@@ -55,5 +55,22 @@ const consoleSessions = (() => {
    */
   const exists = (sessions, id) => sessions.some((s) => s.id === id);
 
-  return Object.freeze({ list, kill, sortById, exists });
+  /**
+   * Which session to attach to: the remembered one while it lasts, else the
+   * sprite's most recently used one. "" means "start a shell", so it is only
+   * ever returned when the sprite has no session to join.
+   * @param {Session[]} sessions
+   * @param {string} id the remembered session id
+   * @returns {string}
+   */
+  const resume = (sessions, id) => {
+    if (exists(sessions, id)) return id;
+    const recent = sessions.slice().sort((a, b) => {
+      if (a.is_active !== b.is_active) return a.is_active ? -1 : 1;
+      return (Date.parse(b.last_activity) || 0) - (Date.parse(a.last_activity) || 0);
+    })[0];
+    return recent ? recent.id : "";
+  };
+
+  return Object.freeze({ list, kill, sortById, exists, resume });
 })();

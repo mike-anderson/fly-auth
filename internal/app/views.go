@@ -57,6 +57,10 @@ type consoleView struct {
 	// strip renders without a first round trip. It lands in an HTML attribute,
 	// where html/template escapes a plain string correctly.
 	SessionsJSON string
+	// ListFailed marks an empty SessionsJSON as "unknown" rather than "none",
+	// so the page retries the list instead of starting a shell the sprite may
+	// already have.
+	ListFailed bool
 }
 
 // filesView drives the file explorer page.
