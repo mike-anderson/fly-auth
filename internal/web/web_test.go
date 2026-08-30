@@ -19,9 +19,9 @@ func testFS() fstest.MapFS {
 			`{{define "flash"}}{{with .Flash}}<p class="{{.Kind}}">{{.Text}}</p>{{end}}{{end}}`)},
 		"templates/pages/demo.html": &fstest.MapFile{Data: []byte(
 			`{{define "content"}}<div id="demo">{{join .ScriptSrc ","}}</div>{{end}}`)},
-		"templates/auth.html": &fstest.MapFile{Data: []byte(
+		"templates/auth/layout.html": &fstest.MapFile{Data: []byte(
 			`{{define "auth"}}<h1>{{.Title}}</h1>{{block "card" .}}{{end}}{{end}}`)},
-		"templates/auth/login.html": &fstest.MapFile{Data: []byte(`{{define "card"}}<form id="login"></form>{{end}}`)},
+		"templates/auth/pages/login.html": &fstest.MapFile{Data: []byte(`{{define "card"}}<form id="login"></form>{{end}}`)},
 	}
 }
 

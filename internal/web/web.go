@@ -156,9 +156,9 @@ var funcs = template.FuncMap{
 // .html files all parse into that page's set: one of them defines "content"
 // and the rest are partials visible only to that page.
 //
-// The standalone auth pages under templates/auth/ clone templates/auth.html
-// (which defines "auth") plus the partials the same way, and each defines
-// "card".
+// The standalone auth pages mirror that tree under templates/auth/:
+// auth/layout.html (which defines "auth") plus the partials, cloned once per
+// page under auth/pages/, each defining "card".
 func Load(fsys fs.FS) (*Views, error) {
 	partials, err := fs.Glob(fsys, "templates/partials/*.html")
 	if err != nil {
@@ -169,7 +169,7 @@ func Load(fsys fs.FS) (*Views, error) {
 	if err != nil {
 		return nil, err
 	}
-	auth, err := loadPages(fsys, "templates/auth.html", "auth", partials, "templates/auth", "card")
+	auth, err := loadPages(fsys, "templates/auth/layout.html", "auth", partials, "templates/auth/pages", "card")
 	if err != nil {
 		return nil, err
 	}

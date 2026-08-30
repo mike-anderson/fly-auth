@@ -230,5 +230,5 @@ Tailwind scans stay in the markup.
 
 Element ids `content`, `confirm`, `confirm-message`,
 `confirm-cancel`, `confirm-ok`, and the ids on the auth/account pages.
-`auth.html` is the standalone shell for the auth pages (no layout) but loads
-this same `app.css`.
+`auth/layout.html` is the standalone shell for the auth pages (no site
+chrome) but loads this same `app.css`.
