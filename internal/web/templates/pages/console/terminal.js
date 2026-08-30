@@ -41,15 +41,65 @@ const consoleTerminal = (() => {
       /* addon unavailable: xterm falls back to its DOM renderer */
     }
 
+    /**
+     * Whether the renderer's pixel buffers are out of step with the size it
+     * has laid them out at. The canvas addon sizes them in device pixels when
+     * the character size changes but in CSS pixels when the grid resizes, so
+     * after a resize it rasterises glyphs at device scale into a buffer a
+     * devicePixelRatio too small and draws them that many times too large —
+     * 2x or 3x on a phone.
+     * @returns {boolean}
+     */
+    const misscaled = () => {
+      const canvas = el.querySelector("canvas");
+      const width = canvas && parseFloat(canvas.style.width);
+      return Boolean(width) && Math.abs(canvas.width - width * window.devicePixelRatio) > 1;
+    };
+
+    /**
+     * Put the buffers back in step. A font size that changes and changes back
+     * is the public trigger for the sizing the addon gets right, and it has to
+     * run after the pending resize: alongside one, the two assignments
+     * coalesce into no change at all and trigger nothing.
+     * @param {number} [attempts] frames to keep checking for
+     */
+    const rescale = (attempts = 3) => {
+      window.requestAnimationFrame(() => {
+        if (!misscaled()) return;
+        const size = term.options.fontSize;
+        term.options.fontSize = size + 1;
+        term.options.fontSize = size;
+        if (attempts > 1) rescale(attempts - 1);
+      });
+    };
+
     const fitNow = () => {
       const size = fontSizeFor(window.innerWidth);
       if (term.options.fontSize !== size) term.options.fontSize = size;
       try {
         fit.fit();
       } catch (e) {
-        /* not laid out yet; x-resize will retry */
+        return; /* not laid out yet; x-resize will retry */
       }
+      rescale();
     };
+
+    // A resolution query only matches the one ratio, so each change arms the
+    // next watch. Covers a window dragged between displays of differing
+    // density, not just a page that loaded at one.
+    const watchPixelRatio = () => {
+      window.matchMedia(`(resolution: ${window.devicePixelRatio}dppx)`).addEventListener(
+        "change",
+        () => {
+          rescale();
+          fitNow();
+          watchPixelRatio();
+        },
+        { once: true },
+      );
+    };
+
+    watchPixelRatio();
 
     return { term, fit, fitNow };
   };
