@@ -107,6 +107,12 @@ func LoadFromEnv() (*Config, error) {
 	if err != nil {
 		return nil, fmt.Errorf("invalid SESSION_TTL: %w", err)
 	}
+	// The signed cookie is the only session state, so nothing IdP-side (a
+	// sign-out, a password reset) can end a session before its cookie
+	// expires. SESSION_TTL is the bound on that window.
+	if ttl <= 0 || ttl > maxSessionTTL {
+		return nil, fmt.Errorf("SESSION_TTL %v must be positive and at most %v", ttl, maxSessionTTL)
+	}
 	cfg.SessionTTL = ttl
 
 	cfg.AdminEmails = parseEmailSet(os.Getenv("ALLOWED_EMAILS"))
@@ -156,10 +162,12 @@ func (c *Config) HostWithinSpriteDomain(host string) bool {
 
 func normalizeHost(host string) string {
 	host = strings.ToLower(strings.TrimSpace(host))
-	if i := strings.LastIndex(host, ":"); i > -1 && !strings.Contains(host, "]") {
-		host = host[:i]
+	if h, _, err := net.SplitHostPort(host); err == nil {
+		return h
 	}
-	return host
+	// No port. Unbracket a bare IPv6 literal ("[::1]", or "::1" straight from
+	// url.Hostname); a colon-free host passes through untouched.
+	return strings.Trim(host, "[]")
 }
 
 // isLoopbackHost reports whether a host is local development rather than a
@@ -169,7 +177,7 @@ func isLoopbackHost(host string) bool {
 	if host == "localhost" || strings.HasSuffix(host, ".localhost") {
 		return true
 	}
-	ip := net.ParseIP(strings.Trim(host, "[]"))
+	ip := net.ParseIP(host)
 	return ip != nil && ip.IsLoopback()
 }
 
@@ -199,6 +207,9 @@ func parseEmailSet(value string) map[string]struct{} {
 }
 
 const defaultSpritesAPIURL = "https://api.sprites.dev"
+
+// maxSessionTTL caps how long a stolen or stale session cookie stays usable.
+const maxSessionTTL = 24 * time.Hour
 
 // parseHTTPSURL reads an optional absolute https URL with a default.
 func parseHTTPSURL(key, fallback string) (*url.URL, error) {

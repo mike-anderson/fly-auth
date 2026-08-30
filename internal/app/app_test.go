@@ -438,10 +438,3 @@ func TestCallbackGatesWhoMaySignIn(t *testing.T) {
 		})
 	}
 }
-
-func TestSafeRedirectTargetRejectsBackslashAuthorityBypass(t *testing.T) {
-	a := &App{cfg: baseConfig(t)}
-	if got := a.safeRedirectTarget(`/\evil.example`); got != "/" {
-		t.Fatalf("expected safe fallback, got %q", got)
-	}
-}

@@ -330,13 +330,18 @@ func TestSessionCookieDomainCoversSpriteSubdomains(t *testing.T) {
 	if _, err := config.LoadFromEnv(); err != nil {
 		t.Fatalf("loopback development must stay valid: %v", err)
 	}
+
+	t.Setenv("APP_BASE_URL", "http://[::1]:3000")
+	if _, err := config.LoadFromEnv(); err != nil {
+		t.Fatalf("IPv6 loopback development must stay valid: %v", err)
+	}
 }
 
 // --- F. how long a session survives before the next login bounce ---
 
-// SESSION_TTL is only a ceiling: the access token's own expiry caps the cookie,
-// and every request re-verifies that token, so a short IdP token means a login
-// bounce mid-visit however long SESSION_TTL is.
+// The access token only has to be live at sign-in; SESSION_TTL alone sets the
+// cookie's length, so a short-lived IdP token must not bounce a signed-in
+// person back to the login page mid-visit.
 func TestSessionOutlivesTheAccessTokenWithinSessionTTL(t *testing.T) {
 	cfg := baseConfig(t)
 	cfg.SessionTTL = 8 * time.Hour
@@ -361,7 +366,7 @@ func TestSessionOutlivesTheAccessTokenWithinSessionTTL(t *testing.T) {
 			continue
 		}
 		if life := time.Duration(cookie.MaxAge) * time.Second; life < 2*time.Hour {
-			t.Errorf("session cookie lives %v, well under SESSION_TTL %v: the access token's expiry caps it and nothing refreshes it", life, cfg.SessionTTL)
+			t.Errorf("session cookie lives %v, well under SESSION_TTL %v: the access token's expiry must not cap the session", life, cfg.SessionTTL)
 		}
 	}
 }

@@ -22,7 +22,6 @@ import (
 	"fly-auth/internal/files"
 	"fly-auth/internal/registry"
 	"fly-auth/internal/web"
-	"github.com/golang-jwt/jwt/v5"
 )
 
 type App struct {
@@ -238,19 +237,26 @@ func (a *App) handleLogout(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusFound)
 }
 
-// clearSessionCookie expires the session cookie with the same attributes it was
-// set with, which is what makes a browser drop it.
-func (a *App) clearSessionCookie(w http.ResponseWriter) {
-	http.SetCookie(w, &http.Cookie{
+// sessionCookie carries every attribute of the gateway's session cookie. A
+// browser only drops a cookie when the clearing Set-Cookie matches the setting
+// one, so both sides must build theirs here.
+func (a *App) sessionCookie(value string, maxAge int) *http.Cookie {
+	return &http.Cookie{
 		Name:     a.cfg.SessionCookieName,
-		Value:    "",
+		Value:    value,
 		Path:     "/",
 		Domain:   a.cfg.SessionCookieDomain,
-		MaxAge:   -1,
+		MaxAge:   maxAge,
 		HttpOnly: true,
 		Secure:   a.cfg.SessionCookieSecure,
 		SameSite: http.SameSiteLaxMode,
-	})
+	}
+}
+
+// clearSessionCookie expires the session cookie, which is what makes a browser
+// drop it.
+func (a *App) clearSessionCookie(w http.ResponseWriter) {
+	http.SetCookie(w, a.sessionCookie("", -1))
 }
 
 func stripCookie(r *http.Request, name string) {
@@ -297,7 +303,7 @@ func (a *App) handleCallback(w http.ResponseWriter, r *http.Request) {
 	// a signed-in person back to the login page mid-visit. Identity is
 	// verified once, above, and then carried in this gateway's own signed
 	// cookie for SESSION_TTL.
-	if tokenExpiry := expiresAtOrDefault(claims.ExpiresAt); !tokenExpiry.After(time.Now()) {
+	if claims.ExpiresAt != nil && !claims.ExpiresAt.After(time.Now()) {
 		writeError(w, http.StatusUnauthorized, "expired_token", "access token is expired")
 		return
 	}
@@ -313,16 +319,7 @@ func (a *App) handleCallback(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "session_encoding_failed", "unable to persist session")
 		return
 	}
-	http.SetCookie(w, &http.Cookie{
-		Name:     a.cfg.SessionCookieName,
-		Value:    encoded,
-		Path:     "/",
-		Domain:   a.cfg.SessionCookieDomain,
-		HttpOnly: true,
-		Secure:   a.cfg.SessionCookieSecure,
-		SameSite: http.SameSiteLaxMode,
-		MaxAge:   int(time.Until(expiresAt).Seconds()),
-	})
+	http.SetCookie(w, a.sessionCookie(encoded, int(time.Until(expiresAt).Seconds())))
 	writeJSON(w, http.StatusOK, map[string]string{"redirect_to": a.safeRedirectTarget(request.ReturnTo)})
 }
 
@@ -424,7 +421,10 @@ func (a *App) requireSession(r *http.Request) (*auth.Session, error) {
 	// The identity in this cookie was verified against Neon's JWKS when the
 	// session was established, and the cookie is signed with SESSION_SECRET,
 	// so it is re-checked here rather than the access token it was minted
-	// from. Access is still authorized per request from the registry.
+	// from. Access is still authorized per request from the registry, so
+	// removing a user's grants revokes immediately; IdP-side sign-out or a
+	// password reset takes effect only when the cookie expires, which is why
+	// config caps SESSION_TTL.
 	if session.Email == "" || session.UserID == "" {
 		return nil, errors.New("session is missing required identity claims")
 	}
@@ -527,13 +527,6 @@ func (a *App) safeRedirectTarget(candidate string) string {
 
 func sameOrigin(a, b *url.URL) bool {
 	return strings.EqualFold(a.Scheme, b.Scheme) && strings.EqualFold(a.Host, b.Host)
-}
-
-func expiresAtOrDefault(exp *jwt.NumericDate) time.Time {
-	if exp == nil {
-		return time.Now().Add(8 * time.Hour)
-	}
-	return exp.Time
 }
 
 // csrfToken is a stateless CSRF token bound to the caller's session cookie.

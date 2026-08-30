@@ -22,6 +22,7 @@ import (
 	"fly-auth/internal/console"
 	"fly-auth/internal/files"
 	"fly-auth/internal/registry"
+	"github.com/golang-jwt/jwt/v5"
 )
 
 const (
@@ -56,10 +57,18 @@ func main() {
 	_ = server.Shutdown(ctx)
 }
 
-// allowAnyToken returns no claims, which leaves the session's own email and
-// name intact (see app.requireSession).
+// allowAnyToken approves every token as the preview user, so the callback
+// flow works end to end against fake data.
 var allowAnyToken = auth.VerifierFunc(func(context.Context, string) (*auth.Claims, error) {
-	return nil, nil
+	return &auth.Claims{
+		Email:         previewEmail,
+		EmailVerified: true,
+		Name:          previewName,
+		RegisteredClaims: jwt.RegisteredClaims{
+			Subject:   previewUserID,
+			ExpiresAt: jwt.NewNumericDate(time.Now().Add(time.Hour)),
+		},
+	}, nil
 })
 
 // previewConfig sets every field the app reads. The auth URLs are real ones,
