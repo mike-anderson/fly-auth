@@ -420,12 +420,13 @@
   }
 
   /* daisyUI's resting field border is base-content at 20%; the mockup's is a
-   * token. Focus still gets daisyUI's stronger outline. */
+   * token. Focus keeps daisyUI's outline but in primary: base-content would
+   * be a white ring in dark. */
   :where(.input, .select, .textarea) {
     --input-color: var(--border-strong);
   }
   :where(.input, .select, .textarea):where(:focus-within) {
-    --input-color: var(--color-base-content);
+    --input-color: var(--color-primary);
   }
 
   :where(.fieldset-legend) {
