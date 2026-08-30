@@ -3,6 +3,7 @@ package config
 import (
 	"errors"
 	"fmt"
+	"net"
 	"net/url"
 	"os"
 	"strings"
@@ -117,6 +118,14 @@ func LoadFromEnv() (*Config, error) {
 	if cfg.SessionCookieDomain == "" && hostWithinDomain(cfg.BaseURL.Hostname(), cfg.SpriteDomain) {
 		cfg.SessionCookieDomain = "." + cfg.SpriteDomain
 	}
+	// A browser refuses a Domain attribute that is not a suffix of the host
+	// that set the cookie, so a base host outside SPRITE_DOMAIN can never hand
+	// the sprite subdomains a session: every sign-in would bounce straight back
+	// to the login page. Loopback development has no sprite subdomains to
+	// reach, so it is exempt.
+	if cfg.SessionCookieDomain == "" && !isLoopbackHost(cfg.BaseURL.Hostname()) {
+		return nil, fmt.Errorf("APP_BASE_URL host %q is outside SPRITE_DOMAIN %q: the session cookie cannot reach the sprite subdomains, so sign-in would loop", cfg.BaseURL.Hostname(), cfg.SpriteDomain)
+	}
 
 	return cfg, nil
 }
@@ -151,6 +160,17 @@ func normalizeHost(host string) string {
 		host = host[:i]
 	}
 	return host
+}
+
+// isLoopbackHost reports whether a host is local development rather than a
+// deployment, where no sprite subdomain is served.
+func isLoopbackHost(host string) bool {
+	host = normalizeHost(host)
+	if host == "localhost" || strings.HasSuffix(host, ".localhost") {
+		return true
+	}
+	ip := net.ParseIP(strings.Trim(host, "[]"))
+	return ip != nil && ip.IsLoopback()
 }
 
 func hostWithinDomain(host, domain string) bool {

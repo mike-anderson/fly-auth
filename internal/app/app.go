@@ -200,16 +200,7 @@ func (a *App) stripProtectedHeaders(header http.Header) {
 }
 
 func (a *App) handleLogout(w http.ResponseWriter, r *http.Request) {
-	http.SetCookie(w, &http.Cookie{
-		Name:     a.cfg.SessionCookieName,
-		Value:    "",
-		Path:     "/",
-		Domain:   a.cfg.SessionCookieDomain,
-		MaxAge:   -1,
-		HttpOnly: true,
-		Secure:   a.cfg.SessionCookieSecure,
-		SameSite: http.SameSiteLaxMode,
-	})
+	a.clearSessionCookie(w)
 
 	target := *a.cfg.AuthBaseURL
 	target.Path = strings.TrimRight(target.Path, "/") + "/sign-out"
@@ -245,6 +236,21 @@ func (a *App) handleLogout(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Location", "/")
 	w.WriteHeader(http.StatusFound)
+}
+
+// clearSessionCookie expires the session cookie with the same attributes it was
+// set with, which is what makes a browser drop it.
+func (a *App) clearSessionCookie(w http.ResponseWriter) {
+	http.SetCookie(w, &http.Cookie{
+		Name:     a.cfg.SessionCookieName,
+		Value:    "",
+		Path:     "/",
+		Domain:   a.cfg.SessionCookieDomain,
+		MaxAge:   -1,
+		HttpOnly: true,
+		Secure:   a.cfg.SessionCookieSecure,
+		SameSite: http.SameSiteLaxMode,
+	})
 }
 
 func stripCookie(r *http.Request, name string) {
@@ -285,15 +291,17 @@ func (a *App) handleCallback(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusForbidden, "forbidden", "user is not allowed")
 		return
 	}
-	expiresAt := expiresAtOrDefault(claims.ExpiresAt)
-	sessionLimit := time.Now().Add(a.cfg.SessionTTL)
-	if expiresAt.After(sessionLimit) {
-		expiresAt = sessionLimit
-	}
-	if !expiresAt.After(time.Now()) {
+	// The access token must be live to sign in, but it does not set the
+	// session's length: Neon's tokens last about an hour and nothing here
+	// refreshes them, so capping the cookie at the token's expiry would bounce
+	// a signed-in person back to the login page mid-visit. Identity is
+	// verified once, above, and then carried in this gateway's own signed
+	// cookie for SESSION_TTL.
+	if tokenExpiry := expiresAtOrDefault(claims.ExpiresAt); !tokenExpiry.After(time.Now()) {
 		writeError(w, http.StatusUnauthorized, "expired_token", "access token is expired")
 		return
 	}
+	expiresAt := time.Now().Add(a.cfg.SessionTTL)
 	encoded, err := auth.EncodeSession(auth.Session{
 		AccessToken: request.AccessToken,
 		Email:       claims.Email,
@@ -359,7 +367,7 @@ func (a *App) handleProxy(w http.ResponseWriter, r *http.Request) {
 	} else {
 		session, err = a.requireSession(r)
 		if err != nil {
-			http.Redirect(w, r, auth.BuildLoginURL(a.cfg.BaseURL, absoluteRequestURL(a.cfg, r)), http.StatusFound)
+			a.redirectToLogin(w, r)
 			return
 		}
 	}
@@ -413,25 +421,12 @@ func (a *App) requireSession(r *http.Request) (*auth.Session, error) {
 	if time.Now().After(session.ExpiresAt) {
 		return nil, errors.New("session expired")
 	}
-	if a.verifier != nil {
-		claims, err := a.verifier.VerifyAccessToken(r.Context(), session.AccessToken)
-		if err != nil {
-			return nil, err
-		}
-		if claims != nil {
-			if claims.Email != "" {
-				session.Email = claims.Email
-			}
-			if claims.Subject != "" {
-				session.UserID = claims.Subject
-			}
-			if claims.Name != "" {
-				session.UserName = claims.Name
-			}
-		}
-		if session.Email == "" || session.UserID == "" {
-			return nil, errors.New("verified session missing required identity claims")
-		}
+	// The identity in this cookie was verified against Neon's JWKS when the
+	// session was established, and the cookie is signed with SESSION_SECRET,
+	// so it is re-checked here rather than the access token it was minted
+	// from. Access is still authorized per request from the registry.
+	if session.Email == "" || session.UserID == "" {
+		return nil, errors.New("session is missing required identity claims")
 	}
 	return &session, nil
 }
@@ -514,6 +509,11 @@ func (a *App) safeRedirectTarget(candidate string) string {
 		return "/"
 	}
 	if u.IsAbs() {
+		// Userinfo lets a target read as a trusted host while pointing
+		// elsewhere in some clients, so an absolute target may carry none.
+		if u.User != nil {
+			return "/"
+		}
 		if strings.EqualFold(u.Scheme, a.cfg.BaseURL.Scheme) && a.cfg.HostWithinSpriteDomain(u.Host) {
 			return u.String()
 		}

@@ -149,8 +149,36 @@ func (a *App) writeHTMLError(w http.ResponseWriter, r *http.Request, status int,
 	}
 }
 
+// redirectToLogin bounces an unauthenticated browser to the login page,
+// carrying the URL it was trying to reach. Everything that turns "no session"
+// into a response for a person goes through here.
 func (a *App) redirectToLogin(w http.ResponseWriter, r *http.Request) {
+	// A fetch, XHR, image or script follows the 302 itself and reads the login
+	// page as its own answer, so a subresource gets a status it can act on.
+	if !isNavigation(r) {
+		writeError(w, http.StatusUnauthorized, "unauthenticated", "sign in to continue")
+		return
+	}
+	// The bounce depends on the cookie, and a cached one would send a
+	// signed-in person back to the login page.
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Add("Vary", "Cookie")
+	// The request reached here holding a cookie the gateway would not accept:
+	// leaving it in place makes the browser present it, and take this bounce,
+	// on every request that follows.
+	if _, err := r.Cookie(a.cfg.SessionCookieName); err == nil {
+		a.clearSessionCookie(w)
+	}
 	http.Redirect(w, r, auth.BuildLoginURL(a.cfg.BaseURL, absoluteRequestURL(a.cfg, r)), http.StatusFound)
+}
+
+// isNavigation reports whether the client is a browser moving between pages,
+// and so can act on a redirect. Clients that send no fetch metadata (curl, old
+// browsers) are treated as navigations, which keeps a bare request to a sprite
+// answering with the login bounce.
+func isNavigation(r *http.Request) bool {
+	mode := r.Header.Get("Sec-Fetch-Mode")
+	return mode == "" || mode == "navigate"
 }
 
 func must[T any](value T, err error) T {
