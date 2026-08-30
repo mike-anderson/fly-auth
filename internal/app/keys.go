@@ -36,12 +36,15 @@ func (a *App) apiKeys(r *http.Request, session *auth.Session, entry *registry.Sp
 			keys = append(keys, key)
 		}
 	}
+	page := a.keysPage(r, session, entry)
+	if errMsg != "" {
+		page.Flash = &web.Flash{Kind: "error", Text: errMsg}
+	}
 	return &apiKeysView{
-		Page:   a.keysPage(r, session, entry),
+		Page:   page,
 		Sprite: entry,
 		Keys:   keys,
 		NewKey: newKey,
-		Error:  errMsg,
 	}, nil
 }
 

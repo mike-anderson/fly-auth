@@ -160,12 +160,14 @@ func (a *App) renderSpriteForm(w http.ResponseWriter, r *http.Request, session *
 	}
 	page := a.page(r, session, title)
 	page.Crumbs = append(crumbs, last)
+	if errMsg != "" {
+		page.Flash = &web.Flash{Kind: "error", Text: errMsg}
+	}
 	a.render(w, r, "sprite_form", status, &spriteFormView{
 		Page:        page,
 		Sprite:      entry,
 		Editing:     editing,
 		OrgID:       a.cfg.SpriteOrgID,
-		Error:       errMsg,
 		Suggestions: a.knownEmails(r),
 	})
 }

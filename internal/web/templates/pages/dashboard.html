@@ -27,8 +27,8 @@
           </span>
         </td>
         {{if $.IsAdmin}}<td class="text-muted" data-label="Allowed emails">{{join $sprite.AllowedEmails ", "}}</td>{{end}}
-        <td class="text-right whitespace-nowrap">
-          <span class="flex justify-end gap-2 max-md:mt-1.5 max-md:justify-stretch [&>*]:max-md:flex-1">
+        <td class="text-right whitespace-nowrap md:max-lg:w-64">
+          <span class="flex justify-end gap-2 max-md:mt-1.5 max-lg:flex-wrap max-lg:justify-stretch [&>*]:max-lg:flex-1 [&>*]:max-lg:basis-[calc(50%-0.25rem)] [&>*:first-child]:max-lg:basis-full">
             {{if $.IsAdmin}}<a class="btn btn-sm btn-outline" href="/dashboard/sprites/{{$sprite.Name}}/edit">Edit</a>{{end}}
             {{if $sprite.CanConsole}}<a class="btn btn-sm btn-outline" href="/console/{{$sprite.Name}}">{{template "icon" "console"}}Console</a>{{end}}
             {{if $sprite.CanFiles}}<a class="btn btn-sm btn-outline" href="/files/{{$sprite.Name}}">{{template "icon" "files"}}Files</a>{{end}}
@@ -37,7 +37,7 @@
             <form method="post" action="/dashboard/sprites/{{$sprite.Name}}/delete"
                   data-confirm="Delete sprite {{$sprite.Name}}? The sprite itself is not destroyed.">
               <input type="hidden" name="csrf" value="{{$.CSRF}}">
-              <button class="btn btn-sm btn-outline btn-error max-md:w-full" type="submit">Delete</button>
+              <button class="btn btn-sm btn-outline btn-error max-lg:w-full" type="submit">Delete</button>
             </form>
             {{end}}
           </span>

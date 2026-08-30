@@ -1,6 +1,6 @@
 {{define "title"}}Account{{end}}
 {{define "content"}}
-<div class="mx-auto flex w-full max-w-165 flex-col gap-5 lg:gap-7" x-data="account">
+<div class="mx-auto flex w-full max-w-165 flex-col gap-5 lg:gap-7" x-data="account" data-name="{{.Name}}">
 
   <div class="flex flex-wrap items-center justify-between gap-4">
     <h1 class="font-display text-2xl font-extrabold lg:text-4xl">Account</h1>
@@ -61,12 +61,13 @@
   <p class="text-sm" x-text="status" x-bind:class="statusClass"></p>
 </div>
 {{end}}
-{{define "scripts"}}<script nonce="{{.Nonce}}">
+{{define "scripts"}}<script src="/static/neon.js"></script>
+<script nonce="{{.Nonce}}">
 document.addEventListener("alpine:init", () => {
-  /** Profile, password and phone forms (x-data="account"), backed by the Neon auth SDK. */
+  /** Profile, password and phone forms (x-data="account"), backed by the Neon auth SDK via neon.js. */
   Alpine.data("account", () => ({
-    auth: null,
-    name: "{{.Name}}",
+    ready: false,
+    name: "",
     phone: "",
     currentPassword: "",
     newPassword: "",
@@ -74,11 +75,15 @@ document.addEventListener("alpine:init", () => {
     status: "",
     statusError: false,
     async init() {
-      const { createAuthClient } = await import("https://esm.sh/@neondatabase/neon-js@0.6.2-beta/auth");
-      this.auth = createAuthClient(new URL("/api/auth", location.origin).href, { fetchOptions: { credentials: "include" } });
+      this.name = this.$el.dataset.name;
+      try {
+        await neon.client();
+      } finally {
+        this.ready = true;
+      }
     },
     get loading() {
-      return !this.auth;
+      return !this.ready;
     },
     get statusClass() {
       return this.statusError ? "text-error-text" : "text-muted";
@@ -88,15 +93,14 @@ document.addEventListener("alpine:init", () => {
       this.statusError = Boolean(isError);
     },
     /**
-     * @param {() => Promise<{error?: {message?: string}}>} request an SDK call
+     * @param {() => Promise<any>} request a neon.js call
      * @param {string} ok status on success
-     * @param {string} fail status when the SDK gives no message
+     * @param {string} fail status when the error has no message
      * @returns {Promise<boolean>}
      */
     async run(request, ok, fail) {
       try {
-        const result = await request();
-        if (result?.error) throw new Error(result.error.message || fail);
+        await request();
         this.say(ok);
         return true;
       } catch (error) {
@@ -105,17 +109,17 @@ document.addEventListener("alpine:init", () => {
       }
     },
     saveProfile() {
-      return this.run(() => this.auth.updateUser({ name: this.name.trim() }), "Profile updated successfully.", "Unable to update your name.");
+      return this.run(() => neon.updateUser({ name: this.name.trim() }), "Profile updated successfully.", "Unable to update your name.");
     },
     async changePassword() {
       if (this.newPassword !== this.confirmPassword) return this.say("New passwords do not match.", true);
       const ok = await this.run(
-        () => this.auth.changePassword({ currentPassword: this.currentPassword, newPassword: this.newPassword }),
+        () => neon.changePassword(this.currentPassword, this.newPassword),
         "Password updated successfully.", "Unable to update password.");
       if (ok) this.currentPassword = this.newPassword = this.confirmPassword = "";
     },
     savePhone() {
-      return this.run(() => this.auth.updateUser({ phoneNumber: this.phone.trim() }), "Phone number updated successfully.", "Unable to update phone number.");
+      return this.run(() => neon.updateUser({ phoneNumber: this.phone.trim() }), "Phone number updated successfully.", "Unable to update phone number.");
     },
   }));
 });

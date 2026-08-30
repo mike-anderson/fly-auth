@@ -1,0 +1,94 @@
+{{define "files-uploads"}}
+<div class="list gap-2.5 rounded-b-box border-t border-base-300 bg-base-200 p-4"
+     x-data="uploadQueue" x-show="uploads.length">
+  <template x-for="upload in uploads" x-bind:key="upload.id">
+    <div class="list-row items-center bg-base-100 text-xs">
+      <span class="list-col-grow min-w-0 truncate font-semibold" x-text="upload.name"></span>
+      <progress class="progress progress-primary w-32" x-bind:value="upload.percent" max="100" x-bind:aria-label="'Uploading ' + upload.name" x-show="upload.uploading"></progress>
+      <span class="font-semibold text-muted" x-show="!upload.uploading && !upload.error">done</span>
+      <span class="font-semibold text-error-text" x-show="upload.error" x-text="'failed: ' + upload.error"></span>
+      <button type="button" class="tile tile-xs hue-error" aria-label="Dismiss" x-show="!upload.uploading" x-on:click="dismiss(upload)">
+        {{template "icon-xs" "x"}}
+      </button>
+    </div>
+  </template>
+</div>
+{{end}}
+
+{{define "files-uploads-scripts"}}
+<script nonce="{{.Nonce}}">
+/**
+ * @typedef {Object} Upload
+ * @property {string} id
+ * @property {string} name
+ * @property {number} percent
+ * @property {boolean} uploading
+ * @property {string} error empty on success
+ */
+
+const UPLOAD_CLEAR_MS = 4000;
+
+/**
+ * The upload strip (x-data="uploadQueue"): one row per file being written,
+ * with its own progress and dismissal.
+ *
+ * Contract — announces itself with "uploads-ready" (detail: this component)
+ * so the explorer can call `enqueue(files, dir, csrf)`, and dispatches
+ * "uploaded" after each file lands.
+ */
+const uploadQueue = function () {
+  return {
+    uploads: [],
+
+    init() {
+      this.base = location.pathname.replace(/\/+$/, "");
+      this.$dispatch("uploads-ready", this);
+    },
+
+    /**
+     * Upload files into one directory, a row each.
+     * @param {File[]} files
+     * @param {string} dir
+     * @param {string} csrf
+     */
+    enqueue(files, dir, csrf) {
+      files.forEach((file) => this.start(file, dir, csrf));
+    },
+
+    /** @param {File} file @param {string} dir @param {string} csrf */
+    start(file, dir, csrf) {
+      const id = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+      this.uploads.push({ id, name: file.name, percent: 0, uploading: true, error: "" });
+      // Mutate the proxied element, not the literal: writes to the literal are
+      // invisible to Alpine.
+      const entry = this.uploads.at(-1);
+      const dest = filesFormat.joinPath(dir, file.name);
+      const url = `${this.base}/write?path=${encodeURIComponent(dest)}`;
+
+      filesApi
+        .uploadFile(url, csrf, file, (percent) => {
+          entry.percent = percent;
+        })
+        .then(() => {
+          entry.uploading = false;
+          this.$dispatch("uploaded");
+          setTimeout(() => this.dismiss(entry), UPLOAD_CLEAR_MS);
+        })
+        .catch((e) => {
+          entry.uploading = false;
+          entry.error = e.message || "upload failed";
+        });
+    },
+
+    /** @param {Upload} upload */
+    dismiss(upload) {
+      this.uploads = this.uploads.filter((u) => u.id !== upload.id);
+    },
+  };
+};
+
+document.addEventListener("alpine:init", () => {
+  window.Alpine.data("uploadQueue", uploadQueue);
+});
+</script>
+{{end}}

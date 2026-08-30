@@ -33,9 +33,21 @@ All methods funnel through `/auth/complete`, which exchanges the Neon session fo
 
 The registry lives in the existing Neon Postgres project (table `apps`, auto-created at boot). The dashboard on the base domain lets admins (the `ALLOWED_EMAILS` list) add, edit, and delete sprites: name (subdomain label), upstream URL (auto-derived from `SPRITE_ORG_ID` when blank), and per-sprite allowed emails.
 
-All HTML lives in `internal/web/templates`, embedded in the binary: `layout.html` (header, flash), `partials/`, one file per page under `pages/`, and the standalone `auth.html` for the login flow. CSS and browser JS are embedded too, under `internal/web/static`, and served from `/static/` with a 5-minute cache. Styling is Tailwind CSS 4 with the [daisyUI 5.7.22](https://daisyui.com) plugin, compiled ahead of time by the standalone Tailwind CLI (no Node) from `internal/web/css/input.css` into the committed `internal/web/static/app.css` — see "CSS build" below and `docs/UI_CLASSES.md` for the design tokens and component recipes. Interactivity is plain forms plus the [Alpine 3.16.3 CSP build](https://alpinejs.dev/advanced/csp) with its Persist and Resize plugins for local UI state (theme picker, allowed-email chips, copy-key button, the console terminal), from jsDelivr. The CSP build keeps `'unsafe-eval'` off pages that mint API keys. Each page's Alpine components are registered in a `<script nonce="{{.Nonce}}">` block at the bottom of its own template (the nonce is minted per response and is the only inline script the CSP admits), so a page is one file: markup plus the component behind it. `static/app.js` holds what every page shares — the pre-paint theme bootstrap, the theme button, the confirm dialog, and the `combobox` component behind the reusable `combobox` partial. The Go build itself remains plain `go build`; the CSS step only runs when `input.css` or templates change.
+All HTML lives in `internal/web/templates`, embedded in the binary: `layout.html` (header, flash), `partials/`, one page per entry under `pages/`, and the standalone auth pages, which mirror that tree under `auth/` (`auth/layout.html` is their shell, `auth/pages/login.html` and `auth/pages/complete.html` fill it). CSS and browser JS are embedded too, under `internal/web/static`, and served from `/static/` with a 5-minute cache. Styling is Tailwind CSS 4 with the [daisyUI 5.7.22](https://daisyui.com) plugin, compiled ahead of time by the standalone Tailwind CLI (no Node) from `internal/web/css/input.css` into the committed `internal/web/static/app.css` — see "CSS build" below and `docs/UI_CLASSES.md` for the design tokens and component recipes. Interactivity is plain forms plus the [Alpine 3.16.3 CSP build](https://alpinejs.dev/advanced/csp) with its Persist and Resize plugins for local UI state (theme picker, allowed-email chips, copy-key button, the console terminal, the file explorer), from jsDelivr. The CSP build keeps `'unsafe-eval'` off pages that mint API keys. The Go build itself remains plain `go build`; the CSS step only runs when `input.css` or templates change.
 
-Adding a page is three touches: a template in `internal/web/templates/pages/`, a view struct plus handler, and a `mux` line in `internal/app/app.go`. There is no site menu — pages are reached from the header brand link, the account dropdown, or the sprites list, and locate themselves with `web.Crumb` breadcrumbs.
+### Pages, page folders, and modules
+
+The unit that stays together is **a component and its markup**: every Alpine `x-data` is registered in a `<script nonce="{{.Nonce}}">` block in the same template file whose markup names it (the nonce is minted per response and is the only inline script the CSP admits). A page starts as one file, `pages/<name>.html`, and stays one file while it fits comfortably under **330 lines**.
+
+A page that outgrows that becomes a **folder**, `pages/<name>/`, and is split by concern, never by markup:
+
+- `<name>.html` — `title`, `content`, `scripts`, and the page's top-level component.
+- **Page-local partials** — a sub-component that owns state and behaviour of its own (an upload queue, a prompt dialog), as `<thing>.html` defining `<name>-<thing>` (markup) and `<name>-<thing>-scripts` (its component). Every `.html` in the folder parses into that page's template set and no other's.
+- **Page modules** — the page's pure logic (`this`-free: formatters, API calls, socket/upload plumbing) as `<subject>.js`, each exposing one frozen namespace object, served from `/static/pages/<name>/<subject>.js` and loaded as classic scripts at the top of `{{define "scripts"}}` (not `type="module"`, which would run after the deferred Alpine CDN).
+
+`static/app.js` holds only what the layout owns — the pre-paint theme bootstrap, the theme button, the confirm dialog, and the `combobox` component behind the reusable `combobox` partial. Logic two pages share gets a named module under `static/` (`neon.js` wraps the Neon auth SDK for the auth and account pages); it never lands in `app.js`. Components talk through an explicit contract: parent → child by `Alpine.$data(this.$refs.x).method(args)`, child → parent by `$dispatch` bound in the parent's markup.
+
+Adding a page is three touches: a template (or folder) in `internal/web/templates/pages/`, a view struct plus handler, and a `mux` line in `internal/app/app.go`. There is no site menu — pages are reached from the header brand link, the account dropdown, or the sprites list, and locate themselves with `web.Crumb` breadcrumbs.
 
 Sprites themselves are created out-of-band with the `sprite` CLI (see the `private-sprite-service` skill); the dashboard only records routing and access. A user must be an admin or hold at least one sprite grant to sign in at all.
 
@@ -151,6 +163,17 @@ make air-install   # go install github.com/air-verse/air@latest
 
 It lands in `$(go env GOPATH)/bin`; the Makefile uses that absolute path and
 falls back to whatever `air` is on `PATH`.
+
+### Git hooks
+
+`make hooks` points `core.hooksPath` at `.githooks` (one-time, per clone). Its
+`pre-commit` rebuilds the stylesheet whenever a commit touches
+`internal/web/templates`, `internal/web/static` or `internal/web/css`, and adds
+the result to the commit — Tailwind tree-shakes against those trees, so a class
+*or a comment that uses a daisyUI component's name as an ordinary word* can
+change `app.css`. It refuses the commit if those sources have unstaged edits,
+since the stylesheet it built would then describe something other than the
+commit. `make check` remains the after-the-fact guard.
 
 ### CSS build
 

@@ -23,6 +23,17 @@ var Assets embed.FS
 // Static is the embedded asset tree rooted at static/.
 var Static fs.FS = mustSub(Assets, "static")
 
+// PageModules is the embedded tree rooted at templates/pages/, from which a
+// page folder's .js modules are served (see IsPageModule).
+var PageModules fs.FS = mustSub(Assets, "templates/pages")
+
+// IsPageModule reports whether name is a path PageModules may serve: exactly
+// <page>/<file>.js, so a folder's templates are never handed to a browser.
+func IsPageModule(name string) bool {
+	dir, file, ok := strings.Cut(name, "/")
+	return ok && dir != "" && !strings.Contains(file, "/") && strings.HasSuffix(file, ".js") && len(file) > 3
+}
+
 // Crumb is one step in a page's breadcrumb trail. Tile, when set, draws a
 // lettered sprite tile instead of Icon's glyph ("sprites", "console", "key",
 // "user"), and an empty Href renders the crumb as plain text.
@@ -110,10 +121,11 @@ func Nonce() string {
 // NonceSource formats a nonce as a CSP script-src entry.
 func NonceSource(nonce string) string { return "'nonce-" + nonce + "'" }
 
-// Views holds one parsed template set per page, plus the standalone auth page.
+// Views holds one parsed template set per page, and one per standalone auth
+// page.
 type Views struct {
 	pages map[string]*template.Template
-	auth  *template.Template
+	auth  map[string]*template.Template
 }
 
 var funcs = template.FuncMap{
@@ -136,60 +148,103 @@ var funcs = template.FuncMap{
 	},
 }
 
-// Load parses templates/layout.html plus templates/partials/*.html into a base
-// set, then clones it once per templates/pages/*.html. A page's name is its
-// filename without the extension, and every page must define "content".
+// Load parses the two page trees.
+//
+// Admin pages clone templates/layout.html plus templates/partials/*.html once
+// per page under templates/pages/, and every page defines "content". A page is
+// either a single file, pages/<name>.html, or a folder, pages/<name>/, whose
+// .html files all parse into that page's set: one of them defines "content"
+// and the rest are partials visible only to that page.
+//
+// The standalone auth pages mirror that tree under templates/auth/:
+// auth/layout.html (which defines "auth") plus the partials, cloned once per
+// page under auth/pages/, each defining "card".
 func Load(fsys fs.FS) (*Views, error) {
-	patterns := []string{"templates/layout.html"}
 	partials, err := fs.Glob(fsys, "templates/partials/*.html")
 	if err != nil {
 		return nil, fmt.Errorf("glob partials: %w", err)
 	}
-	patterns = append(patterns, partials...)
 
-	base, err := template.New("layout").Funcs(funcs).ParseFS(fsys, patterns...)
+	pages, err := loadPages(fsys, "templates/layout.html", "layout", partials, "templates/pages", "content")
 	if err != nil {
-		return nil, fmt.Errorf("parse layout: %w", err)
+		return nil, err
 	}
-	if base.Lookup("layout") == nil {
-		return nil, errors.New(`templates/layout.html must define "layout"`)
+	auth, err := loadPages(fsys, "templates/auth/layout.html", "auth", partials, "templates/auth/pages", "card")
+	if err != nil {
+		return nil, err
+	}
+	return &Views{pages: pages, auth: auth}, nil
+}
+
+// loadPages parses shell (which must define root) and the partials into a base
+// set, then clones it once per page under dir. Every page must define slot
+// exactly once across its files.
+func loadPages(fsys fs.FS, shell, root string, partials []string, dir, slot string) (map[string]*template.Template, error) {
+	base, err := template.New(root).Funcs(funcs).ParseFS(fsys, append([]string{shell}, partials...)...)
+	if err != nil {
+		return nil, fmt.Errorf("parse %s: %w", shell, err)
+	}
+	if base.Lookup(root) == nil {
+		return nil, fmt.Errorf("%s must define %q", shell, root)
 	}
 
-	files, err := fs.Glob(fsys, "templates/pages/*.html")
+	entries, err := fs.ReadDir(fsys, dir)
 	if err != nil {
-		return nil, fmt.Errorf("glob pages: %w", err)
+		return nil, fmt.Errorf("read %s: %w", dir, err)
 	}
-	if len(files) == 0 {
-		return nil, errors.New("no page templates found under templates/pages")
-	}
-	views := &Views{pages: make(map[string]*template.Template, len(files))}
-	for _, file := range files {
-		name := strings.TrimSuffix(pathBase(file), ".html")
-		// Check the page file on its own: the layout's {{block "content"}}
-		// would otherwise mask a page that never overrides it.
-		probe, err := template.New(name).Funcs(funcs).ParseFS(fsys, file)
-		if err != nil {
-			return nil, fmt.Errorf("parse page %s: %w", name, err)
+	pages := make(map[string]*template.Template, len(entries))
+	for _, entry := range entries {
+		var name string
+		var files []string
+		switch {
+		case entry.IsDir():
+			name = entry.Name()
+			if files, err = fs.Glob(fsys, dir+"/"+name+"/*.html"); err != nil {
+				return nil, fmt.Errorf("glob page %s: %w", name, err)
+			}
+			if len(files) == 0 {
+				return nil, fmt.Errorf("page folder %s has no templates", name)
+			}
+		case strings.HasSuffix(entry.Name(), ".html"):
+			name = strings.TrimSuffix(entry.Name(), ".html")
+			files = []string{dir + "/" + entry.Name()}
+		default:
+			continue
 		}
-		if probe.Lookup("content") == nil {
-			return nil, fmt.Errorf(`page %s does not define "content"`, name)
+		if _, dup := pages[name]; dup {
+			return nil, fmt.Errorf("page %s is both a file and a folder", name)
 		}
+
+		// Probe each file on its own: the shell's {{block}} would otherwise
+		// mask a page that never overrides the slot, and a folder with two
+		// definitions would silently keep the last one parsed.
+		defined := 0
+		for _, file := range files {
+			probe, err := template.New(name).Funcs(funcs).ParseFS(fsys, file)
+			if err != nil {
+				return nil, fmt.Errorf("parse page %s: %w", name, err)
+			}
+			if probe.Lookup(slot) != nil {
+				defined++
+			}
+		}
+		if defined != 1 {
+			return nil, fmt.Errorf("page %s must define %q exactly once, found %d", name, slot, defined)
+		}
+
 		set, err := base.Clone()
 		if err != nil {
 			return nil, fmt.Errorf("clone base for %s: %w", name, err)
 		}
-		if set, err = set.ParseFS(fsys, file); err != nil {
+		if set, err = set.ParseFS(fsys, files...); err != nil {
 			return nil, fmt.Errorf("parse page %s: %w", name, err)
 		}
-		views.pages[name] = set
+		pages[name] = set
 	}
-
-	auth, err := template.New("auth.html").Funcs(funcs).ParseFS(fsys, append([]string{"templates/auth.html"}, partials...)...)
-	if err != nil {
-		return nil, fmt.Errorf("parse auth page: %w", err)
+	if len(pages) == 0 {
+		return nil, fmt.Errorf("no pages found under %s", dir)
 	}
-	views.auth = auth
-	return views, nil
+	return pages, nil
 }
 
 // Names returns the page names, sorted.
@@ -202,9 +257,15 @@ func (v *Views) Names() []string {
 	return names
 }
 
-// Auth returns the standalone login template, which has its own layout and
-// shares nothing with the admin pages.
-func (v *Views) Auth() *template.Template { return v.auth }
+// Auth returns a standalone auth page's template set; execute its "auth"
+// root. It shares the partials with the admin pages and nothing else.
+func (v *Views) Auth(name string) (*template.Template, error) {
+	set, ok := v.auth[name]
+	if !ok {
+		return nil, fmt.Errorf("unknown auth page %q", name)
+	}
+	return set, nil
+}
 
 // Render writes a full page. It buffers the rendered template so a template
 // error never leaves a half-written response.
@@ -242,11 +303,4 @@ func mustSub(fsys fs.FS, dir string) fs.FS {
 		panic(err)
 	}
 	return sub
-}
-
-func pathBase(p string) string {
-	if i := strings.LastIndex(p, "/"); i >= 0 {
-		return p[i+1:]
-	}
-	return p
 }

@@ -19,7 +19,9 @@ func testFS() fstest.MapFS {
 			`{{define "flash"}}{{with .Flash}}<p class="{{.Kind}}">{{.Text}}</p>{{end}}{{end}}`)},
 		"templates/pages/demo.html": &fstest.MapFile{Data: []byte(
 			`{{define "content"}}<div id="demo">{{join .ScriptSrc ","}}</div>{{end}}`)},
-		"templates/auth.html": &fstest.MapFile{Data: []byte(`<h1>{{.Title}}</h1>`)},
+		"templates/auth/layout.html": &fstest.MapFile{Data: []byte(
+			`{{define "auth"}}<h1>{{.Title}}</h1>{{block "card" .}}{{end}}{{end}}`)},
+		"templates/auth/pages/login.html": &fstest.MapFile{Data: []byte(`{{define "card"}}<form id="login"></form>{{end}}`)},
 	}
 }
 
@@ -45,11 +47,82 @@ func TestLoadEmbeddedAssets(t *testing.T) {
 			t.Fatalf("page %s does not define content", name)
 		}
 	}
-	if views.Auth() == nil {
-		t.Fatal("auth template missing")
+	for _, name := range []string{"login", "complete"} {
+		if _, err := views.Auth(name); err != nil {
+			t.Fatalf("auth page %s: %v", name, err)
+		}
 	}
 	if _, err := Static.Open("app.js"); err != nil {
 		t.Fatalf("static tree missing app.js: %v", err)
+	}
+}
+
+// A folder page's .html files all parse into that page's set, so a partial
+// defined there is visible to that page and to no other.
+func TestLoadFolderPageWithLocalPartial(t *testing.T) {
+	fsys := testFS()
+	fsys["templates/pages/folder/folder.html"] = &fstest.MapFile{Data: []byte(
+		`{{define "content"}}<div id="folder">{{template "folder-strip" .}}</div>{{end}}`)}
+	fsys["templates/pages/folder/strip.html"] = &fstest.MapFile{Data: []byte(
+		`{{define "folder-strip"}}<p id="strip">{{.Title}}</p>{{end}}`)}
+	fsys["templates/pages/folder/lib.js"] = &fstest.MapFile{Data: []byte(`const lib = {};`)}
+	views, err := Load(fsys)
+	if err != nil {
+		t.Fatalf("Load() error = %v", err)
+	}
+	rec := httptest.NewRecorder()
+	if err := views.Render(rec, httptest.NewRequest("GET", "/folder", nil), "folder", http.StatusOK, &Page{Title: "T"}); err != nil {
+		t.Fatalf("Render() error = %v", err)
+	}
+	if body := rec.Body.String(); !strings.Contains(body, `<p id="strip">T</p>`) {
+		t.Fatalf("local partial did not render: %q", body)
+	}
+	if views.pages["demo"].Lookup("folder-strip") != nil {
+		t.Fatal("folder partial leaked into another page")
+	}
+}
+
+func TestLoadRejectsBadFolderPages(t *testing.T) {
+	cases := map[string]fstest.MapFS{
+		"two content definitions": {
+			"templates/pages/two/a.html": &fstest.MapFile{Data: []byte(`{{define "content"}}a{{end}}`)},
+			"templates/pages/two/b.html": &fstest.MapFile{Data: []byte(`{{define "content"}}b{{end}}`)},
+		},
+		"no content definition": {
+			"templates/pages/none/a.html": &fstest.MapFile{Data: []byte(`{{define "x"}}a{{end}}`)},
+		},
+		"empty folder": {
+			"templates/pages/empty/lib.js": &fstest.MapFile{Data: []byte(``)},
+		},
+		"file and folder share a name": {
+			"templates/pages/demo/demo.html": &fstest.MapFile{Data: []byte(`{{define "content"}}a{{end}}`)},
+		},
+	}
+	for name, extra := range cases {
+		fsys := testFS()
+		for path, file := range extra {
+			fsys[path] = file
+		}
+		if _, err := Load(fsys); err == nil {
+			t.Errorf("%s: expected an error", name)
+		}
+	}
+}
+
+func TestIsPageModule(t *testing.T) {
+	for name, want := range map[string]bool{
+		"files/api.js":      true,
+		"files/files.html":  false,
+		"files/":            false,
+		"api.js":            false,
+		"files/sub/x.js":    false,
+		"files/.js":         false,
+		"/files/api.js":     false,
+		"files/api.js.html": false,
+	} {
+		if got := IsPageModule(name); got != want {
+			t.Errorf("IsPageModule(%q) = %v, want %v", name, got, want)
+		}
 	}
 }
 

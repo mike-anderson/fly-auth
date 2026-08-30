@@ -7,7 +7,8 @@ time. `internal/web/css/input.css` → `internal/web/static/app.css` (committed,
 ## ⚠️ Read this first: the CSS is tree-shaken
 
 `input.css` uses `@source "../templates"` and `@source "../static"`. **A class
-only ships if it appears literally in a file under `internal/web/templates/` or
+only ships if it appears literally in a file under `internal/web/templates/`
+(page-folder `.js` modules included) or
 `internal/web/static/`.** Consequences:
 
 - **Run `make css` after every template edit** (`make dev`/`make preview` do it
@@ -16,6 +17,13 @@ only ships if it appears literally in a file under `internal/web/templates/` or
   full name out, e.g. `{{if eq .Kind "success"}}bg-success-bg{{else}}bg-error-bg{{end}}`.
 - Both branches of a Go `{{if}}` are scanned, so conditional classes are fine.
 - Commit the regenerated `internal/web/static/app.css` with your template change.
+  `make check` compares the freshly built stylesheet against the committed one,
+  so a rebuild alone does not satisfy it — the result has to be committed.
+- Scanning does not know prose from markup: a comment that uses a daisyUI
+  component's name as an ordinary word compiles that whole component in. A
+  single "step" in a JSDoc line added all of `steps` (~1.5 kB). If `make check`
+  reports a stale stylesheet after an edit that touched no classes, diff the
+  selectors — the culprit is usually a word in a comment.
 
 ## Overriding daisyUI itself
 
@@ -215,8 +223,19 @@ Enter, on a picked option, and once more if the form is submitted with text
 still in the box). `id` must be unique on the page: it names the input, its
 listbox, and each option for `aria-activedescendant`.
 
+## Page folders
+
+A page over ~330 lines becomes `pages/<name>/` (README "Pages, page folders,
+and modules"). Inside it, name every template `<name>-<thing>` and every
+module's namespace `<name><Subject>` (`filesApi`, `consoleTerminal`): the
+templates share one set per page, and the modules share the classic-script
+global scope with `app.js`. Put the shared prefix of a class family in the
+element's `class=""` and bind only the varying suffix, so the literal strings
+Tailwind scans stay in the markup.
+
 ## Do not rename
 
 Element ids `content`, `confirm`, `confirm-message`,
 `confirm-cancel`, `confirm-ok`, and the ids on the auth/account pages.
-`auth.html` is standalone (no layout) but loads this same `app.css`.
+`auth/layout.html` is the standalone shell for the auth pages (no site
+chrome) but loads this same `app.css`.

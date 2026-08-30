@@ -8,12 +8,6 @@
   {{if .IsAdmin}}<span class="badge badge-soft rounded-selector text-2xs font-extrabold uppercase">Admin</span>{{end}}
 </div>
 
-{{if .Error}}
-<div role="alert" class="alert alert-soft alert-warning w-fit">
-  {{template "icon-sm" "warn"}}<span>{{.Error}}</span>
-</div>
-{{end}}
-
 <div id="console" class="flex flex-col gap-4" x-data="consoleTerm" data-sessions="{{.SessionsJSON}}" data-csrf="{{.CSRF}}">
   <div class="card card-border overflow-hidden bg-base-100 shadow-sm">
     <div class="flex items-end gap-2 bg-base-200 px-2 pt-2">
@@ -24,7 +18,7 @@
       <div class="-ml-2 flex min-w-0 flex-1 flex-nowrap items-stretch gap-1 overflow-x-auto pl-2">
         <div role="tablist" class="tabs tabs-lift flex-nowrap [--tab-bg:var(--color-terminal)]">
           <template x-for="session in sortedSessions" x-bind:key="session.id">
-            <div role="tab" x-bind:class="tabClass(session)" x-bind:aria-selected="ariaSelected(session)" x-bind:title="tabTitle(session)" x-on:click="selectTab(session)">
+            <div role="tab" class="tab gap-2 text-xs font-semibold whitespace-nowrap select-none" x-bind:class="tabClass(session)" x-bind:aria-selected="ariaSelected(session)" x-bind:title="tabTitle(session)" x-on:click="selectTab(session)">
               <span class="max-w-40 truncate" x-text="sessionLabel(session)"></span>
               <button type="button" class="flex size-4 shrink-0 items-center justify-center rounded-full text-inherit opacity-60 hover:bg-error-bg hover:text-error-text hover:opacity-100"
                       x-bind:aria-label="'Kill session ' + session.id" x-on:click.stop="killSession(session)">{{template "icon-xs" "x"}}</button>
@@ -43,7 +37,7 @@
       <button type="button" title="Reconnect"
               class="mb-2 flex shrink-0 cursor-pointer items-center gap-2 rounded-selector px-2 py-1 text-xs font-semibold text-muted hover:bg-base-300/60 hover:text-base-content"
               x-on:click="reconnect">
-        <span x-bind:class="dotClass"></span>
+        <span class="status status-md" x-bind:class="dotClass"></span>
         <span x-text="statusLabel"></span>
       </button>
     </div>
@@ -60,64 +54,13 @@
 <script src="https://cdn.jsdelivr.net/npm/@xterm/xterm@5.5.0/lib/xterm.js" integrity="sha384-M169f14mRZOXm3hD/v2Ti0ThIT/RnAQagXA9nlE15yHAtrW19gdePJh/HaTzUOe/" crossorigin="anonymous"></script>
 <script src="https://cdn.jsdelivr.net/npm/@xterm/addon-fit@0.10.0/lib/addon-fit.js" integrity="sha384-iF+jqbuti4XlB64clWgFWYEscb+UnSRv3VgVikGYZu+otNFnSHr7y7NcKfBnGizn" crossorigin="anonymous"></script>
 <script src="https://cdn.jsdelivr.net/npm/@xterm/addon-canvas@0.7.0/lib/addon-canvas.js" integrity="sha384-NiQxEwzgZwxfdmonmpBzYd6t4XVlrRhyJyK14uhj/+QxRxLbG5giPTMEk4bL2qhp" crossorigin="anonymous"></script>
+<script src="/static/pages/console/terminal.js"></script>
+<script src="/static/pages/console/sessions.js"></script>
+<script src="/static/pages/console/socket.js"></script>
 <script nonce="{{.Nonce}}">
 /** Browser terminal over the gateway's websocket; protocol in docs/CONSOLE_PROTOCOL.md. */
-const DOT_BASE = "status status-md ";
 const DOT = { connecting: "status-warning animate-pulse", waking: "status-warning animate-pulse", connected: "status-success", detached: "status-neutral", exited: "status-neutral", error: "status-error" };
 const LABEL = { connecting: "connecting", waking: "waking sprite…", detached: "detached" };
-const TAB_BASE = "tab gap-2 text-xs font-semibold whitespace-nowrap select-none";
-const TAB_SELECTED = TAB_BASE + " tab-active text-terminal-content";
-const TAB_LIVE = TAB_BASE + " text-base-content hover:bg-base-300/50";
-const TAB_IDLE = TAB_BASE + " text-faint hover:bg-base-300/40";
-
-/** duskfox palette. The panel is always dark regardless of page theme. */
-const THEME = {
-  background: "#232136", foreground: "#e0def4", cursor: "#e0def4", cursorAccent: "#232136", selectionBackground: "#433c59",
-  black: "#393552", red: "#eb6f92", green: "#a3be8c", yellow: "#f6c177", blue: "#569fba", magenta: "#c4a7e7", cyan: "#9ccfd8", white: "#e0def4",
-  brightBlack: "#47407d", brightRed: "#f083a2", brightGreen: "#b1d196", brightYellow: "#f9cb8c", brightBlue: "#65b1cd", brightMagenta: "#ccb1ed", brightCyan: "#a6dae3", brightWhite: "#e2e0f7",
-};
-
-/**
- * POSIX basename: trailing slashes stripped, last segment returned.
- * @param {string} path
- * @returns {string} "" for "" or "/"
- */
-const basename = (path) => {
-  const trimmed = (path || "").replace(/\/+$/, "");
-  return trimmed.slice(trimmed.lastIndexOf("/") + 1);
-};
-
-/**
- * @param {string} path
- * @returns {boolean} whether path is a user's home directory itself
- */
-const isHomeDir = (path) => path === "~" || /\/home\/[^/]+$/.test(path);
-
-/**
- * Working directory from a bash window title ("user@host: /etc/apt").
- * @param {string} title
- * @returns {string} "" when the title is not a prompt title
- */
-const promptPath = (title) => {
-  const at = (title || "").lastIndexOf(": ");
-  if (at === -1 || title.slice(0, at).indexOf("@") === -1) return "";
-  return title.slice(at + 2).trim();
-};
-
-/**
- * @typedef {Object} Session
- * @property {string} id
- * @property {string} command
- * @property {string} workdir
- * @property {boolean} is_active
- */
-
-/**
- * @param {Session[]} sessions
- * @param {string} id
- * @returns {boolean}
- */
-const sessionExists = (sessions, id) => sessions.some((s) => s.id === id);
 
 /** Alpine component for the console page (x-data="consoleTerm"). */
 const consoleTerm = function () {
@@ -147,27 +90,10 @@ const consoleTerm = function () {
         if (document.visibilityState === "visible") this.fetchSessions();
       });
 
-      this.termEl = this.$refs.terminal;
-      if (!this.termEl || typeof window.Terminal !== "function") return;
-
-      this.term = new window.Terminal({
-        cursorBlink: true,
-        fontFamily: "ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace",
-        fontSize: 13,
-        theme: THEME,
-      });
-      this.fit = new window.FitAddon.FitAddon();
-      this.term.loadAddon(this.fit);
-      this.term.open(this.termEl);
-      // The DOM renderer injects a per-cell colour stylesheet at runtime,
-      // which style-src blocks; the canvas renderer paints from THEME.
-      // (static/xterm.css is the layout stylesheet and is needed either way.)
-      try {
-        this.term.loadAddon(new window.CanvasAddon.CanvasAddon());
-      } catch (e) {
-        /* addon unavailable: xterm falls back to its DOM renderer */
-      }
-      this.fitNow();
+      if (!this.$refs.terminal || typeof window.Terminal !== "function") return;
+      const built = consoleTerminal.createTerminal(this.$refs.terminal);
+      this.term = built.term;
+      this.fitNow = built.fitNow;
 
       this.term.onData((data) => this.onData(data));
       this.term.onResize((size) => {
@@ -180,16 +106,18 @@ const consoleTerm = function () {
       // The first fit may have measured a fallback font.
       document.fonts?.ready?.then(() => this.fitNow());
 
-      this.connect(sessionExists(this.sessions, this.sessionID) ? this.sessionID : "");
+      this.connect(consoleSessions.exists(this.sessions, this.sessionID) ? this.sessionID : "");
     },
 
     /** Sessions ordered by id so tabs keep their position; the API orders by activity. */
     get sortedSessions() {
-      return this.sessions.slice().sort((a, b) => Number(a.id) - Number(b.id));
+      return consoleSessions.sortById(this.sessions);
     },
 
+    /** @param {Session} session @returns {string} the varying suffix of the tab's class */
     tabClass(session) {
-      return session.id === this.sessionID ? TAB_SELECTED : session.is_active ? TAB_LIVE : TAB_IDLE;
+      if (session.id === this.sessionID) return "tab-active text-terminal-content";
+      return session.is_active ? "text-base-content hover:bg-base-300/50" : "text-faint hover:bg-base-300/40";
     },
 
     /** @param {Session} session @returns {"true"|"false"} for the tab's aria-selected */
@@ -212,15 +140,15 @@ const consoleTerm = function () {
      * @returns {string}
      */
     sessionLabel(session) {
-      const path = (session.id === this.sessionID && this.status === "connected" && promptPath(this.liveTitle)) || session.workdir || "";
-      if (!path) return basename(session.command) || "shell";
+      const path = (session.id === this.sessionID && this.status === "connected" && consoleTerminal.promptPath(this.liveTitle)) || session.workdir || "";
+      if (!path) return consoleTerminal.basename(session.command) || "shell";
       if (path === "/") return "/";
-      if (isHomeDir(path)) return "~";
-      return basename(path) || "shell";
+      if (consoleTerminal.isHomeDir(path)) return "~";
+      return consoleTerminal.basename(path) || "shell";
     },
 
     get dotClass() {
-      return DOT_BASE + (DOT[this.status] || DOT.connecting);
+      return DOT[this.status] || DOT.connecting;
     },
 
     get statusLabel() {
@@ -239,29 +167,14 @@ const consoleTerm = function () {
       }, 6000);
     },
 
-    fitNow() {
-      if (!this.fit) return;
-      try {
-        this.fit.fit();
-      } catch (e) {
-        /* not laid out yet; x-resize will retry */
-      }
-    },
-
     sendResize(cols, rows) {
-      if (!this.ws || this.ws.readyState !== WebSocket.OPEN || !this.term) return;
-      this.ws.send(JSON.stringify({ type: "resize", cols: cols || this.term.cols, rows: rows || this.term.rows }));
+      if (!this.socket?.isOpen() || !this.term) return;
+      this.socket.send(JSON.stringify({ type: "resize", cols: cols || this.term.cols, rows: rows || this.term.rows }));
     },
 
     closeSocket() {
-      if (!this.ws) return;
-      const old = this.ws;
-      this.ws = null;
-      try {
-        old.close();
-      } catch (e) {
-        /* ignore */
-      }
+      this.socket?.close();
+      this.socket = null;
     },
 
     /**
@@ -283,57 +196,38 @@ const consoleTerm = function () {
       let url = window.spritesWS(`${this.base}/ws?rows=${this.term.rows || 24}&cols=${this.term.cols || 80}`);
       if (sessionID) url += `&session=${encodeURIComponent(sessionID)}`;
 
-      let socket;
       try {
-        socket = new WebSocket(url);
+        this.socket = consoleSocket.open({
+          url,
+          onOpen: () => {
+            // The URL carried whatever size was current when the socket was
+            // dialled; attaching inherits the session's own size, so re-state
+            // the real one now or a full-screen program draws into the wrong
+            // viewport.
+            this.fitNow();
+            this.sendResize();
+          },
+          onBinary: (data) => this.term.write(data),
+          onText: (raw) => this.onText(raw),
+          onClose: (event) => {
+            this.socket = null;
+            this.pending = false;
+            if (this.status === "exited") return;
+            this.status = consoleSocket.closeStatus(event);
+            if (this.status === "exited") this.sessionID = "";
+            if (this.status === "error") this.errorText = event.reason || "connection closed";
+          },
+          onError: () => {
+            this.status = "error";
+            this.errorText = this.errorText || "websocket error";
+            this.pending = false;
+          },
+        });
       } catch (e) {
         this.status = "error";
         this.errorText = "could not open a socket";
         this.pending = false;
-        return;
       }
-      socket.binaryType = "arraybuffer";
-      this.ws = socket;
-
-      socket.addEventListener("open", () => {
-        if (this.ws !== socket) return;
-        // The URL carried whatever size was current when the socket was
-        // dialled; attaching inherits the session's own size, so re-state
-        // the real one now or a full-screen program draws into the wrong
-        // viewport.
-        this.fitNow();
-        this.sendResize();
-      });
-
-      socket.addEventListener("message", (event) => {
-        if (this.ws !== socket) return;
-        if (typeof event.data === "string") return this.onText(event.data);
-        if (event.data instanceof ArrayBuffer) this.term.write(new Uint8Array(event.data));
-      });
-
-      socket.addEventListener("close", (event) => {
-        if (this.ws !== socket) return;
-        this.ws = null;
-        this.pending = false;
-        if (this.status === "exited") return;
-        const reason = event.reason || "";
-        if (reason === "exited") {
-          this.status = "exited";
-          this.sessionID = "";
-        } else if (reason === "idle" || event.code === 1000) {
-          this.status = "detached";
-        } else {
-          this.status = "error";
-          this.errorText = reason || "connection closed";
-        }
-      });
-
-      socket.addEventListener("error", () => {
-        if (this.ws !== socket) return;
-        this.status = "error";
-        this.errorText = this.errorText || "websocket error";
-        this.pending = false;
-      });
     },
 
     /** @param {string} raw a JSON control frame from the gateway */
@@ -352,7 +246,7 @@ const consoleTerm = function () {
           this.sessionID = newID;
           // Adopt the session now so the placeholder tab becomes real in
           // one step; the refresh fills in the workdir.
-          if (newID && !sessionExists(this.sessions, newID)) {
+          if (newID && !consoleSessions.exists(this.sessions, newID)) {
             this.sessions = this.sessions.concat([{ id: newID, command: msg.command || "", workdir: "", is_active: true }]);
           }
           this.status = "connected";
@@ -375,20 +269,14 @@ const consoleTerm = function () {
     },
 
     onData(data) {
-      if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return;
-      this.ws.send(new TextEncoder().encode(data));
+      if (!this.socket?.isOpen()) return;
+      this.socket.send(new TextEncoder().encode(data));
     },
 
     /** Refresh the tab strip; a failed fetch leaves the current tabs in place. */
     async fetchSessions() {
-      try {
-        const resp = await fetch(this.sessionsPath, { credentials: "same-origin", headers: { Accept: "application/json" } });
-        if (!resp.ok) throw new Error("bad status");
-        const data = await resp.json();
-        if (data && Array.isArray(data.sessions)) this.sessions = data.sessions;
-      } catch (e) {
-        /* leave current tabs in place */
-      }
+      const sessions = await consoleSessions.list(this.sessionsPath);
+      if (sessions) this.sessions = sessions;
     },
 
     killSession(session) {
@@ -412,19 +300,9 @@ const consoleTerm = function () {
         this.connect(next ? next.id : "");
       }
 
-      try {
-        const resp = await fetch(`${this.sessionsPath}/${encodeURIComponent(id)}/kill`, {
-          method: "POST",
-          credentials: "same-origin",
-          headers: { Accept: "application/json", "Content-Type": "application/x-www-form-urlencoded" },
-          body: `csrf=${encodeURIComponent(this.csrf)}`,
-        });
-        if (!resp.ok) this.showNotice("Could not kill that session — it is still running.");
-      } catch (e) {
-        this.showNotice("Could not kill that session — it is still running.");
-      } finally {
-        this.fetchSessions();
-      }
+      const ok = await consoleSessions.kill(`${this.sessionsPath}/${encodeURIComponent(id)}/kill`, this.csrf);
+      if (!ok) this.showNotice("Could not kill that session — it is still running.");
+      this.fetchSessions();
     },
 
     reconnect() {

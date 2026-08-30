@@ -1,0 +1,43 @@
+{{define "card"}}
+    <div class="relative w-full max-w-110 rounded-box border border-base-300 bg-base-100 px-9.5 py-10.5 shadow-float max-[480px]:px-5.5 max-[480px]:py-7.5" x-data="complete">
+      <div class="mb-6.5 flex items-center gap-3 text-primary">
+        {{template "icon-mascot"}}
+        <span class="font-display text-xl leading-none font-extrabold">SPRITES</span>
+      </div>
+
+      <h1 class="font-display mb-6.5 text-3xl text-center font-extrabold">{{.Title}}</h1>
+      <p class="text-sm leading-relaxed" x-bind:class="statusClass" x-text="status">Completing sign-in...</p>
+    </div>
+{{end}}
+{{define "scripts"}}<script nonce="{{.Nonce}}">
+  /** /auth/complete (x-data="complete"): trades the Neon session for a gateway session cookie. */
+  const complete = () => ({
+    status: "Completing sign-in...",
+    statusError: false,
+
+    get statusClass() { return this.statusError ? "text-error-text" : "text-muted"; },
+
+    async init() {
+      try {
+        const session = await neon.getSession();
+        const token = session?.session?.access_token || await neon.accessToken();
+        const response = await fetch("/auth/callback", {
+          method: "POST",
+          credentials: "same-origin",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ access_token: token, return_to: returnTo })
+        });
+        const body = await response.json();
+        if (!response.ok) throw new Error(body.message || "Gateway sign-in failed");
+        location.replace(body.redirect_to || "/");
+      } catch (error) {
+        this.status = error.message || "Unable to complete sign-in.";
+        this.statusError = true;
+      }
+    },
+  });
+
+  document.addEventListener("alpine:init", () => {
+    window.Alpine.data("complete", complete);
+  });
+</script>{{end}}
