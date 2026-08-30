@@ -2,8 +2,7 @@
 {{define "content"}}
 <div class="flex flex-col gap-2.5">
   {{template "breadcrumbs" .}}
-  <h1 class="font-display text-[21px] font-extrabold lg:text-[28px]">API keys</h1>
-  <p class="max-w-[660px] text-[14.5px] leading-relaxed text-muted">Send a key as the
+  <p class="max-w-[660px] mt-2 text-[14.5px] leading-relaxed text-muted">Send a key as the
     <code class="rounded-[7px] bg-code-bg px-2 py-0.5 font-mono text-[12.5px]">X-API-Key</code> header to reach
     <span class="font-bold">{{.Sprite.Name}}</span> without a browser sign-in. These keys work for this sprite only, and stop
     working if you lose access to it.</p>
