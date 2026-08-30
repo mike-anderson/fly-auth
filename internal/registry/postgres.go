@@ -88,17 +88,11 @@ func (s *PGStore) List(ctx context.Context) ([]Sprite, error) {
 
 func (s *PGStore) Upsert(ctx context.Context, sprite *Sprite) error {
 	// The columns are NOT NULL, and a nil slice encodes as SQL NULL.
-	consoleEmails := sprite.ConsoleEmails
-	if consoleEmails == nil {
-		consoleEmails = []string{}
-	}
-	filesEmails := sprite.FilesEmails
-	if filesEmails == nil {
-		filesEmails = []string{}
-	}
-	allowedEmails := sprite.AllowedEmails
-	if allowedEmails == nil {
-		allowedEmails = []string{}
+	notNull := func(s []string) []string {
+		if s == nil {
+			return []string{}
+		}
+		return s
 	}
 	_, err := s.pool.Exec(ctx, `
 INSERT INTO apps (name, upstream_url, allowed_emails, console_emails, files_emails)
@@ -109,7 +103,7 @@ SET upstream_url = EXCLUDED.upstream_url,
     console_emails = EXCLUDED.console_emails,
     files_emails = EXCLUDED.files_emails,
     updated_at = now()`,
-		sprite.Name, sprite.UpstreamURL, allowedEmails, consoleEmails, filesEmails,
+		sprite.Name, sprite.UpstreamURL, notNull(sprite.AllowedEmails), notNull(sprite.ConsoleEmails), notNull(sprite.FilesEmails),
 	)
 	if err != nil {
 		return fmt.Errorf("upsert sprite %q: %w", sprite.Name, err)

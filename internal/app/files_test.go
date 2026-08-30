@@ -38,6 +38,13 @@ func filesStore(t *testing.T) *registry.MemStore {
 	return store
 }
 
+// filesServer builds a gateway around client, with the sprite filesStore
+// registers.
+func filesServer(t *testing.T, cfg *config.Config, client files.Client) http.Handler {
+	t.Helper()
+	return New(cfg, approveAll, filesStore(t), apikey.NewMemStore(), console.NewFakeClient(), client)
+}
+
 // filesConfig names the sprite's org so a registered upstream resolves to the
 // same API name the fake filesystem is seeded under.
 func filesConfig(t *testing.T) *config.Config {
@@ -73,7 +80,7 @@ func filesRequest(t *testing.T, server http.Handler, cfg *config.Config, email, 
 
 func TestFilesPageEmbedsTheFirstListing(t *testing.T) {
 	cfg := filesConfig(t)
-	server := New(cfg, approveAll, filesStore(t), apikey.NewMemStore(), console.NewFakeClient(), files.NewFakeClient())
+	server := filesServer(t, cfg, files.NewFakeClient())
 
 	rec := filesRequest(t, server, cfg, "allowed@example.com", "GET", "/files/igor", nil)
 	if rec.Code != http.StatusOK {
@@ -93,7 +100,7 @@ func TestFilesPageEmbedsTheFirstListing(t *testing.T) {
 func TestFilesPageSurvivesAListFailure(t *testing.T) {
 	cfg := filesConfig(t)
 	client := failingFiles{Client: files.NewFakeClient(), err: errors.New("sprite is cold")}
-	server := New(cfg, approveAll, filesStore(t), apikey.NewMemStore(), console.NewFakeClient(), client)
+	server := filesServer(t, cfg, client)
 
 	rec := filesRequest(t, server, cfg, "allowed@example.com", "GET", "/files/igor", nil)
 	if rec.Code != http.StatusOK {
@@ -112,7 +119,7 @@ func TestFilesPageSurvivesAListFailure(t *testing.T) {
 // for keeps its own warning instead of silently showing somewhere else.
 func TestFilesPageWarnsAboutAPathItCannotList(t *testing.T) {
 	cfg := filesConfig(t)
-	server := New(cfg, approveAll, filesStore(t), apikey.NewMemStore(), console.NewFakeClient(), files.NewFakeClient())
+	server := filesServer(t, cfg, files.NewFakeClient())
 
 	tests := []struct {
 		name string
@@ -142,7 +149,7 @@ func TestFilesPageWarnsAboutAPathItCannotList(t *testing.T) {
 // A file lists as itself, which the page would draw as a one-row directory.
 func TestFilesListRejectsAFile(t *testing.T) {
 	cfg := filesConfig(t)
-	server := New(cfg, approveAll, filesStore(t), apikey.NewMemStore(), console.NewFakeClient(), files.NewFakeClient())
+	server := filesServer(t, cfg, files.NewFakeClient())
 
 	rec := filesRequest(t, server, cfg, "operator@example.com", "GET", "/files/igor/list?path=/home/sprite/README.md", nil)
 	if rec.Code != http.StatusBadRequest {
@@ -157,7 +164,7 @@ func TestFilesListRejectsAFile(t *testing.T) {
 // must survive it.
 func TestFilesPageKeepsTheStrictCSP(t *testing.T) {
 	cfg := filesConfig(t)
-	server := New(cfg, approveAll, filesStore(t), apikey.NewMemStore(), console.NewFakeClient(), files.NewFakeClient())
+	server := filesServer(t, cfg, files.NewFakeClient())
 
 	rec := filesRequest(t, server, cfg, "allowed@example.com", "GET", "/files/igor", nil)
 	csp := rec.Header().Get("Content-Security-Policy")
@@ -170,7 +177,7 @@ func TestFilesPageKeepsTheStrictCSP(t *testing.T) {
 // which cannot follow a redirect to a login page.
 func TestFilesAccess(t *testing.T) {
 	cfg := filesConfig(t)
-	server := New(cfg, approveAll, filesStore(t), apikey.NewMemStore(), console.NewFakeClient(), files.NewFakeClient())
+	server := filesServer(t, cfg, files.NewFakeClient())
 
 	cases := []struct {
 		name     string
@@ -205,7 +212,7 @@ func TestFilesAccess(t *testing.T) {
 
 func TestFilesRoutesAreBaseHostOnly(t *testing.T) {
 	cfg := filesConfig(t)
-	server := New(cfg, approveAll, filesStore(t), apikey.NewMemStore(), console.NewFakeClient(), files.NewFakeClient())
+	server := filesServer(t, cfg, files.NewFakeClient())
 
 	req := httptest.NewRequest("GET", "https://igor.sprites.example.com/files/igor", nil)
 	req.AddCookie(sessionCookie(t, cfg, "allowed@example.com"))
@@ -228,7 +235,7 @@ func TestFilesListSortsDirectoriesFirst(t *testing.T) {
 			t.Fatalf("seed %s: %v", name, err)
 		}
 	}
-	server := New(cfg, approveAll, filesStore(t), apikey.NewMemStore(), console.NewFakeClient(), fake)
+	server := filesServer(t, cfg, fake)
 
 	rec := filesRequest(t, server, cfg, "operator@example.com", "GET", "/files/igor/list?path=/home/sprite", nil)
 	if rec.Code != http.StatusOK {
@@ -263,7 +270,7 @@ func TestFilesListSortsDirectoriesFirst(t *testing.T) {
 
 func TestFilesListRejectsARelativePath(t *testing.T) {
 	cfg := filesConfig(t)
-	server := New(cfg, approveAll, filesStore(t), apikey.NewMemStore(), console.NewFakeClient(), files.NewFakeClient())
+	server := filesServer(t, cfg, files.NewFakeClient())
 
 	rec := filesRequest(t, server, cfg, "operator@example.com", "GET", "/files/igor/list?path=home/sprite", nil)
 	if rec.Code != http.StatusBadRequest {
@@ -282,7 +289,7 @@ func TestFilesReadIsAlwaysAnAttachment(t *testing.T) {
 	if _, err := fake.Write(context.Background(), "igor", "/home/sprite/notes page.html", strings.NewReader("<script>alert(1)</script>"), 25); err != nil {
 		t.Fatalf("seed: %v", err)
 	}
-	server := New(cfg, approveAll, filesStore(t), apikey.NewMemStore(), console.NewFakeClient(), fake)
+	server := filesServer(t, cfg, fake)
 
 	rec := filesRequest(t, server, cfg, "operator@example.com", "GET", "/files/igor/read?path="+url.QueryEscape("/home/sprite/notes page.html"), nil)
 	if rec.Code != http.StatusOK {
@@ -304,24 +311,31 @@ func TestFilesReadIsAlwaysAnAttachment(t *testing.T) {
 	}
 }
 
-func TestFilesReadRejectsADirectory(t *testing.T) {
+func TestFilesReadRejectsWhatItCannotStream(t *testing.T) {
 	cfg := filesConfig(t)
-	server := New(cfg, approveAll, filesStore(t), apikey.NewMemStore(), console.NewFakeClient(), files.NewFakeClient())
+	server := filesServer(t, cfg, files.NewFakeClient())
 
-	rec := filesRequest(t, server, cfg, "operator@example.com", "GET", "/files/igor/read?path=/home/sprite", nil)
-	if rec.Code != http.StatusBadRequest {
-		t.Fatalf("got %d, want 400 (%q)", rec.Code, rec.Body.String())
-	}
-	rec = filesRequest(t, server, cfg, "operator@example.com", "GET", "/files/igor/read?path=/home/sprite/missing.txt", nil)
-	if rec.Code != http.StatusNotFound {
-		t.Fatalf("missing file: got %d, want 404", rec.Code)
+	for _, tt := range []struct {
+		name string
+		path string
+		want int
+	}{
+		{"a directory", "/home/sprite", http.StatusBadRequest},
+		{"a missing file", "/home/sprite/missing.txt", http.StatusNotFound},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			rec := filesRequest(t, server, cfg, "operator@example.com", "GET", "/files/igor/read?path="+tt.path, nil)
+			if rec.Code != tt.want {
+				t.Fatalf("got %d, want %d (%q)", rec.Code, tt.want, rec.Body.String())
+			}
+		})
 	}
 }
 
 func TestFilesWriteStoresTheBody(t *testing.T) {
 	cfg := filesConfig(t)
 	fake := files.NewFakeClient()
-	server := New(cfg, approveAll, filesStore(t), apikey.NewMemStore(), console.NewFakeClient(), fake)
+	server := filesServer(t, cfg, fake)
 	content := "package main\n\x00binary\xff\n"
 
 	rec := filesRequest(t, server, cfg, "operator@example.com", "PUT", "/files/igor/write?path=/home/sprite/up.bin", strings.NewReader(content))
@@ -350,7 +364,7 @@ func TestFilesWriteStoresTheBody(t *testing.T) {
 func TestFilesWriteRequiresTheCSRFHeader(t *testing.T) {
 	cfg := filesConfig(t)
 	fake := files.NewFakeClient()
-	server := New(cfg, approveAll, filesStore(t), apikey.NewMemStore(), console.NewFakeClient(), fake)
+	server := filesServer(t, cfg, fake)
 
 	req := httptest.NewRequest("PUT", "https://sprites.example.com/files/igor/write?path=/home/sprite/nope.txt", strings.NewReader("x"))
 	req.AddCookie(sessionCookie(t, cfg, "operator@example.com"))
@@ -366,7 +380,7 @@ func TestFilesWriteRequiresTheCSRFHeader(t *testing.T) {
 
 func TestFilesWriteRejectsAnOversizedUpload(t *testing.T) {
 	cfg := filesConfig(t)
-	server := New(cfg, approveAll, filesStore(t), apikey.NewMemStore(), console.NewFakeClient(), files.NewFakeClient())
+	server := filesServer(t, cfg, files.NewFakeClient())
 
 	original := maxUpload
 	maxUpload = 8
@@ -392,7 +406,7 @@ func (c *countingReader) Read(p []byte) (int, error) {
 
 func TestFilesWriteRejectsADeclaredOversizeBeforeReadingIt(t *testing.T) {
 	cfg := filesConfig(t)
-	server := New(cfg, approveAll, filesStore(t), apikey.NewMemStore(), console.NewFakeClient(), files.NewFakeClient())
+	server := filesServer(t, cfg, files.NewFakeClient())
 
 	original := maxUpload
 	maxUpload = 8
@@ -418,7 +432,7 @@ func TestFilesWriteRejectsADeclaredOversizeBeforeReadingIt(t *testing.T) {
 func TestFilesMutations(t *testing.T) {
 	cfg := filesConfig(t)
 	fake := files.NewFakeClient()
-	server := New(cfg, approveAll, filesStore(t), apikey.NewMemStore(), console.NewFakeClient(), fake)
+	server := filesServer(t, cfg, fake)
 	ctx := context.Background()
 
 	post := func(t *testing.T, path, body string) *httptest.ResponseRecorder {
@@ -508,7 +522,7 @@ func TestFilesMutations(t *testing.T) {
 
 func TestFilesWatchRejectsAForeignOriginBeforeTheUpgrade(t *testing.T) {
 	cfg := filesConfig(t)
-	server := New(cfg, approveAll, filesStore(t), apikey.NewMemStore(), console.NewFakeClient(), files.NewFakeClient())
+	server := filesServer(t, cfg, files.NewFakeClient())
 
 	for _, origin := range []string{"", "https://evil.example.com"} {
 		req := httptest.NewRequest("GET", "https://sprites.example.com/files/igor/watch?path=/home/sprite", nil)
@@ -541,7 +555,7 @@ func dialFilesWatch(t *testing.T, fake *files.FakeClient, idleTimeout time.Durat
 	}
 	cfg.BaseURL = base
 	cfg.ConsoleIdleTimeout = idleTimeout
-	handler = New(cfg, approveAll, filesStore(t), apikey.NewMemStore(), console.NewFakeClient(), fake)
+	handler = filesServer(t, cfg, fake)
 
 	cookie := sessionCookie(t, cfg, "operator@example.com")
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
@@ -561,7 +575,7 @@ func dialFilesWatch(t *testing.T, fake *files.FakeClient, idleTimeout time.Durat
 
 // waitForFirstEvent retries the change until a frame arrives: the subscription
 // is registered as the handler runs, so the first write can race the upgrade.
-func waitForFirstEvent(t *testing.T, conn *websocket.Conn, ctx context.Context, fake *files.FakeClient, name string) []byte {
+func waitForFirstEvent(t *testing.T, ctx context.Context, conn *websocket.Conn, fake *files.FakeClient, name string) []byte {
 	t.Helper()
 	stop := make(chan struct{})
 	defer close(stop)
@@ -588,7 +602,7 @@ func waitForFirstEvent(t *testing.T, conn *websocket.Conn, ctx context.Context, 
 func TestFilesWatchBridgesAnEventToTheBrowser(t *testing.T) {
 	fake := files.NewFakeClient()
 	conn, ctx := dialFilesWatch(t, fake, 10*time.Second)
-	frame := waitForFirstEvent(t, conn, ctx, fake, "/home/sprite/live.txt")
+	frame := waitForFirstEvent(t, ctx, conn, fake, "/home/sprite/live.txt")
 
 	var event files.Event
 	if err := json.Unmarshal(frame, &event); err != nil {
@@ -603,10 +617,10 @@ func TestFilesWatchBridgesAnEventToTheBrowser(t *testing.T) {
 // The idle timeout measures silence, not the life of the socket: a page being
 // used must never be dropped, and a forgotten one must be.
 func TestFilesWatchIdleTimeoutRestartsOnEveryEvent(t *testing.T) {
-	const idle = 400 * time.Millisecond
+	const idle = 150 * time.Millisecond
 	fake := files.NewFakeClient()
 	conn, ctx := dialFilesWatch(t, fake, idle)
-	waitForFirstEvent(t, conn, ctx, fake, "/home/sprite/live.txt")
+	waitForFirstEvent(t, ctx, conn, fake, "/home/sprite/live.txt")
 
 	// Three quiet gaps that each stay under the timeout add up to more than
 	// it, so a socket that survives them is not on a fixed lifetime.

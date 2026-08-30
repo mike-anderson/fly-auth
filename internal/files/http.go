@@ -6,6 +6,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -23,10 +24,8 @@ const (
 	// writeTimeout bounds an upload, which streams a whole file over the
 	// browser's link rather than one API round trip.
 	writeTimeout = 10 * time.Minute
+	maxJSONBody  = 1 << 20
 )
-
-// maxJSONBody caps a decoded API response.
-const maxJSONBody = 1 << 20
 
 // HTTPClient talks to the Sprites filesystem API over HTTPS.
 type HTTPClient struct {
@@ -46,7 +45,7 @@ var _ Client = (*HTTPClient)(nil)
 func NewHTTPClient(base *url.URL, token string) *HTTPClient {
 	return &HTTPClient{
 		Endpoint: spriteapi.NewEndpoint(base, token),
-		http:     &http.Client{Transport: http.DefaultTransport},
+		http:     &http.Client{},
 		dialHTTP: &http.Client{Transport: spriteapi.WSTransport()},
 	}
 }
@@ -119,13 +118,19 @@ func (c *HTTPClient) Write(ctx context.Context, sprite, name string, body io.Rea
 // directory. The API has no mkdir call, so a placeholder file is written —
 // which creates the parents — and removed again.
 func (c *HTTPClient) Mkdir(ctx context.Context, sprite, name string) error {
-	if listing, err := c.List(ctx, sprite, name); err == nil {
-		if listing.IsFile() {
-			return badRequest(name, "EEXIST", "file exists")
-		}
+	listing, err := c.List(ctx, sprite, name)
+	var apiErr *Error
+	switch {
+	case err == nil && listing.IsFile():
+		return badRequest(name, "EEXIST", "file exists")
+	case err == nil:
 		// Writing into a directory that exists would delete a real file if the
 		// placeholder name collided, and touch the directory for nothing.
 		return nil
+	case !errors.As(err, &apiErr) || !apiErr.IsNotFound():
+		// Only a 404 proves the path is absent. A 502 or a timeout says
+		// nothing, and must never be answered with a placeholder write.
+		return err
 	}
 	placeholder := path.Join(name, placeholderName())
 	if _, err := c.Write(ctx, sprite, placeholder, bytes.NewReader(nil), 0); err != nil {
@@ -198,14 +203,14 @@ func (c *HTTPClient) Chmod(ctx context.Context, sprite, name, mode string, recur
 	return nil
 }
 
-// countResult is the shared shape of the mutating answers: the affected paths,
-// which the gateway ignores, and how many there were.
+// countResult keeps only the count from a mutating answer; the affected-path
+// lists are discarded.
 type countResult struct {
 	Count int `json:"count"`
 }
 
 // mutate sends payload as JSON to a mutating endpoint. The path travels in the
-// body, so no query parameters are set and asRoot/workingDir are never sent.
+// body; asRoot/workingDir are deliberately never sent.
 func (c *HTTPClient) mutate(ctx context.Context, method, sprite, suffix, name, op string, payload any) (*countResult, error) {
 	ctx, cancel := context.WithTimeout(ctx, callTimeout)
 	defer cancel()

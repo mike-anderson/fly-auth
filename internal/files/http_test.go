@@ -293,6 +293,26 @@ func TestMkdirOfAnExistingPath(t *testing.T) {
 	}
 }
 
+// A list that fails for any reason other than 404 says nothing about whether
+// the directory is there, so the placeholder write must not follow it.
+func TestMkdirDoesNotWriteAfterAFailedList(t *testing.T) {
+	mutated := false
+	client, _ := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet {
+			mutated = true
+		}
+		http.Error(w, "upstream is unwell", http.StatusBadGateway)
+	})
+	err := client.Mkdir(context.Background(), "s", "/x")
+	var apiErr *Error
+	if !errors.As(err, &apiErr) || apiErr.Status != http.StatusBadGateway {
+		t.Fatalf("err = %v, want the 502", err)
+	}
+	if mutated {
+		t.Fatal("Mkdir wrote after a list it could not trust")
+	}
+}
+
 func TestDeleteNothingDeleted(t *testing.T) {
 	client, got := newTestClient(t, func(w http.ResponseWriter, _ *http.Request) {
 		_, _ = io.WriteString(w, `{"deleted":null,"count":0}`)

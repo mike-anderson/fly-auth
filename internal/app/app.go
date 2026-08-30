@@ -96,8 +96,12 @@ func New(cfg *config.Config, verifier auth.Verifier, store registry.Store, keys 
 	mux.HandleFunc("PUT /files/{sprite}/write", app.handleFilesWrite)
 	mux.HandleFunc("POST /files/{sprite}/mkdir", app.handleFilesMkdir)
 	mux.HandleFunc("POST /files/{sprite}/delete", app.handleFilesDelete)
-	mux.HandleFunc("POST /files/{sprite}/rename", app.handleFilesRename)
-	mux.HandleFunc("POST /files/{sprite}/copy", app.handleFilesCopy)
+	mux.HandleFunc("POST /files/{sprite}/rename", func(w http.ResponseWriter, r *http.Request) {
+		app.handleFilesMove(w, r, "rename", app.files.Rename)
+	})
+	mux.HandleFunc("POST /files/{sprite}/copy", func(w http.ResponseWriter, r *http.Request) {
+		app.handleFilesMove(w, r, "copy", app.files.Copy)
+	})
 	mux.HandleFunc("POST /files/{sprite}/chmod", app.handleFilesChmod)
 	mux.HandleFunc("GET /files/{sprite}/watch", app.handleFilesWatch)
 	mux.HandleFunc("GET /static/", app.handleStatic)

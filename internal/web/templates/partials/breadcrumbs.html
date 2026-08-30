@@ -7,7 +7,7 @@
 
 {{define "crumb-body"}}
 {{if .Tile}}<span class="tile tile-xs hue-primary"><span class="glyph uppercase">{{.Tile}}</span></span>
-{{else}}<span class="flex size-7 shrink-0 items-center justify-center {{if eq .Icon "console"}}text-primary{{else if eq .Icon "files"}}text-primary{{end}}">{{template "crumb-icon" .Icon}}</span>
+{{else}}<span class="flex size-7 shrink-0 items-center justify-center {{if or (eq .Icon "console") (eq .Icon "files")}}text-primary{{end}}">{{template "crumb-icon" .Icon}}</span>
 {{end}}<span>{{.Label}}</span>
 {{end}}
 

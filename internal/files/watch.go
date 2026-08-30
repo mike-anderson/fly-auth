@@ -19,8 +19,7 @@ import (
 // includes waking a cold sprite.
 const subscribeTimeout = 15 * time.Second
 
-// Event is one filesystem change reported by the sprite; JSON tags are the
-// API's own.
+// Event is one filesystem change reported by the sprite.
 type Event struct {
 	Path      string    `json:"path"`
 	Event     string    `json:"event"`
@@ -68,7 +67,6 @@ type wsWatch struct {
 	stop chan struct{}
 
 	closeOnce sync.Once
-	closeErr  error
 }
 
 func (s *wsWatch) subscribe(ctx context.Context, path string, recursive bool) error {
@@ -145,14 +143,12 @@ func endOfWatch(ctx context.Context, err error) error {
 }
 
 // Close stops the keepalive and the socket. Closing a subscription the server
-// already ended is not an error: a caller's deferred Close must stay quiet.
+// already ended is not an error, and every caller defers Close and discards
+// what it returns, so the socket's own error is dropped.
 func (s *wsWatch) Close() error {
 	s.closeOnce.Do(func() {
 		close(s.stop)
-		err := s.ws.Close(websocket.StatusNormalClosure, "")
-		if err != nil && !errors.Is(err, net.ErrClosed) && websocket.CloseStatus(err) == -1 {
-			s.closeErr = err
-		}
+		_ = s.ws.Close(websocket.StatusNormalClosure, "")
 	})
-	return s.closeErr
+	return nil
 }

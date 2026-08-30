@@ -14,7 +14,7 @@ Brand: name is **fly-auth**. Tone: quiet, technical, trustworthy. Primary colour
 ## Technical constraints that shape the design
 
 - Server-rendered HTML styled with **Tailwind CSS 4 + daisyUI 5**, compiled ahead of time by the standalone Tailwind CLI (no Node) from `internal/web/css/input.css`. Tailwind utilities and daisyUI components are both available; the custom theme, tokens and the few bespoke component classes are documented in `docs/UI_CLASSES.md`. The compiled CSS is tree-shaken, so class names must appear literally in templates.
-- No JavaScript framework. Forms post and redirect; local UI state uses **Alpine.js** (CSP build: no inline expressions). Anything that needs rich client state is out of scope.
+- No JavaScript framework. Forms post and redirect; local UI state uses **Alpine.js** (CSP build: expressions are interpreted, never `eval`ed — operators, ternaries and method calls work; arrow functions do not). Anything that needs rich client state is out of scope.
 - No icon font. Icons are inline SVG (currently: sun, moon, monitor, and the section/crumb glyphs).
 - Strict CSP: no inline `<script>` or `style=""` attributes.
 - Must work on mobile. There is no sidebar at any width; tables scroll horizontally inside their container.

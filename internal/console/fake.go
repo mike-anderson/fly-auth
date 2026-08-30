@@ -21,6 +21,8 @@ var _ Client = (*FakeClient)(nil)
 // ErrPreview is what FakeClient.Dial returns.
 var ErrPreview = errors.New("terminal sessions are not available in preview")
 
+// NewFakeClient returns an empty client; each sprite's sessions are seeded on
+// first touch.
 func NewFakeClient() *FakeClient {
 	return &FakeClient{sessions: map[string][]Session{}}
 }

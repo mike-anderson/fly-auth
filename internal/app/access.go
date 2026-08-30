@@ -147,7 +147,5 @@ func (a *App) canFiles(entry *registry.Sprite, email string) bool {
 	if entry == nil {
 		return false
 	}
-	// Both lists are required: reading and writing the disk must never
-	// outrank the allowlist, whatever a row written outside the form says.
 	return entry.Allows(email) && entry.AllowsFiles(email)
 }

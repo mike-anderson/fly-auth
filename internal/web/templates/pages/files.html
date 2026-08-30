@@ -12,6 +12,9 @@
 </div>
 {{end}}
 
+{{/* The table-card recipe's `overflow-hidden` is deliberately absent: it would
+     clip each row's `dropdown-content` menu. The bottom corners are rounded on
+     whichever block is last instead. */}}
 <div class="w-full rounded-[26px] border border-base-300 bg-base-100 shadow-sm"
      x-data="fileExplorer" x-bind:class="dropClass"
      x-on:dragover.prevent="dragOver" x-on:dragleave.prevent="dragLeave" x-on:drop.prevent="drop"
@@ -20,19 +23,13 @@
   <div class="flex flex-wrap items-center gap-2 rounded-t-[26px] bg-base-200 px-4 py-3">
     <div class="flex min-w-0 flex-1 flex-wrap items-center gap-1 text-[13px] font-bold max-md:basis-full">
       <template x-for="seg in segments" x-bind:key="seg.path">
-        <span class="flex items-center gap-1">
-          <button type="button" x-show="seg.clickable" x-on:click="goTo(seg)"
-                  class="rounded-[8px] px-1.5 py-0.5 text-muted hover:bg-base-300/60 hover:text-base-content" x-text="seg.label"></button>
-          <span x-show="seg.last" x-text="seg.label"></span>
-          <span x-show="seg.separator" class="text-faint">/</span>
-        </span>
+        <button type="button" x-bind:disabled="seg.last" x-bind:class="seg.class" x-on:click="openPath(seg)" x-text="seg.crumb"></button>
       </template>
     </div>
 
     <button type="button" title="Refresh the listing and reconnect live updates" class="flex items-center gap-2 rounded-[10px] px-2 py-1 text-[12px] font-semibold text-muted hover:bg-base-300/60 hover:text-base-content" x-on:click="reconnectLive">
-      <span class="inline-block size-2.5 rounded-full" x-bind:class="liveDotClass" x-show="notLoading"></span>
-      <span class="loading loading-spinner loading-xs" x-show="loading"></span>
-      <span x-text="liveStatus"></span>
+      <span class="inline-block size-2.5 rounded-full" x-bind:class="liveDotClass"></span>
+      <span x-text="liveLabel"></span>
     </button>
 
     <label class="flex items-center gap-2 text-[12.5px] font-semibold text-muted">
@@ -43,24 +40,24 @@
     <button type="button" class="btn btn-sm btn-outline" x-on:click="newFolder">
       {{template "icon-plus"}}New folder
     </button>
-    <button type="button" class="btn btn-sm btn-primary btn-chunky" x-on:click="pick">
+    <button type="button" class="btn btn-sm btn-primary btn-chunky" x-on:click="$refs.picker.click()">
       {{template "icon-upload"}}Upload
     </button>
     <input type="file" multiple hidden x-ref="picker" x-on:change="pickFiles">
   </div>
 
-  <table class="w-full border-collapse text-[13px] [&_tbody_tr:last-child>td:first-child]:rounded-bl-[26px] [&_tbody_tr:last-child>td:last-child]:rounded-br-[26px]" x-bind:class="loadingClass">
+  <table class="w-full border-collapse text-[13px]" x-bind:class="tableClass">
       <thead>
         <tr class="bg-base-200">
-          <th class="px-6 py-4 text-left text-[11.5px] font-extrabold tracking-[0.06em] text-muted uppercase">Name</th>
-          <th class="px-6 py-4 text-left text-[11.5px] font-extrabold tracking-[0.06em] text-muted uppercase max-md:hidden">Size</th>
-          <th class="px-6 py-4 text-left text-[11.5px] font-extrabold tracking-[0.06em] text-muted uppercase max-md:hidden">Mode</th>
-          <th class="px-6 py-4 text-left text-[11.5px] font-extrabold tracking-[0.06em] text-muted uppercase max-md:hidden">Modified</th>
-          <th class="px-6 py-4"></th>
+          <th scope="col" class="th-label px-6 py-4">Name</th>
+          <th scope="col" class="th-label px-6 py-4 max-md:hidden">Size</th>
+          <th scope="col" class="th-label px-6 py-4 max-md:hidden">Mode</th>
+          <th scope="col" class="th-label px-6 py-4 max-md:hidden">Modified</th>
+          <th scope="col" class="px-6 py-4"></th>
         </tr>
       </thead>
       <tbody>
-        <tr class="border-t border-base-300 even:bg-surface-3" x-show="canGoUp">
+        <tr class="border-t border-base-300 even:bg-surface-3" x-show="path !== '/'">
           <td class="px-6 py-[14px]" colspan="5">
             <button type="button" class="flex items-center gap-3 font-bold text-primary hover:underline" x-on:click="up">
               <span class="tile tile-xs hue-primary">{{template "icon-folder"}}</span>..
@@ -72,10 +69,10 @@
             <td class="px-6 py-[14px]">
               <span class="flex items-center gap-3">
                 <span class="tile tile-xs hue-primary" x-show="entry.isDir">{{template "icon-folder"}}</span>
-                <span class="tile tile-xs hue-teal" x-show="entry.isFile">{{template "icon-file"}}</span>
-                <button type="button" x-show="entry.isDir" class="font-bold text-primary hover:underline" x-on:click="open(entry)" x-text="entry.name"></button>
-                <a x-show="entry.isFile" class="inline-flex items-center gap-1.5 font-semibold hover:text-primary hover:underline"
-                   x-bind:href="downloadURL(entry)" download x-bind:download="entry.name">
+                <span class="tile tile-xs hue-teal" x-show="!entry.isDir">{{template "icon-file"}}</span>
+                <button type="button" x-show="entry.isDir" class="font-bold text-primary hover:underline" x-on:click="openPath(entry)" x-text="entry.name"></button>
+                <a x-show="!entry.isDir" class="inline-flex items-center gap-1.5 font-semibold hover:text-primary hover:underline"
+                   x-bind:href="downloadURL(entry)" x-bind:download="entry.name">
                   <span x-text="entry.name"></span>{{template "icon-download"}}
                 </a>
               </span>
@@ -85,9 +82,9 @@
             <td class="px-6 py-[14px] text-muted max-md:hidden" x-bind:title="entry.modTime" x-text="entry.modLabel"></td>
             <td class="px-6 py-[14px] text-right">
               <div class="dropdown dropdown-end">
-                <button type="button" tabindex="0" class="btn btn-ghost btn-xs btn-square" aria-label="Actions">{{template "icon-more"}}</button>
+                <button type="button" tabindex="0" class="btn btn-ghost btn-xs btn-square" x-bind:aria-label="'Actions for ' + entry.name">{{template "icon-more"}}</button>
                 <ul tabindex="0" class="menu dropdown-content z-30 w-44 rounded-[14px] border border-base-300 bg-base-100 p-1.5 text-[13px] font-semibold shadow-lg">
-                  <li x-show="entry.isFile"><a x-bind:href="downloadURL(entry)" download x-bind:download="entry.name">Download</a></li>
+                  <li x-show="!entry.isDir"><a x-bind:href="downloadURL(entry)" x-bind:download="entry.name">Download</a></li>
                   <li><button type="button" x-on:click="rename(entry)">Rename</button></li>
                   <li><button type="button" x-on:click="copyTo(entry)">Copy to…</button></li>
                   <li><button type="button" x-on:click="chmod(entry)">Permissions</button></li>
@@ -101,40 +98,44 @@
     </table>
 
   <div class="flex flex-col items-center gap-3 p-9 text-center text-[13.5px] text-muted" x-show="empty">
-    <span class="text-faint">{{template "icon-mascot"}}</span>This folder is empty.
+    <span class="text-faint">{{template "icon-mascot"}}</span>This folder is empty. Drop files here or use Upload.
+  </div>
+
+  <div class="flex flex-col items-center gap-3 p-9 text-center text-[13.5px] text-muted" x-show="hiddenOnly">
+    <span class="text-faint">{{template "icon-mascot"}}</span>Only hidden items here — tick Show hidden.
+  </div>
+
+  <div class="px-4 pb-4" role="status" aria-live="polite" x-show="notice">
+    <span class="text-[12.5px] font-semibold text-error-text" x-text="notice"></span>
   </div>
 
   <div class="flex flex-col gap-2.5 rounded-b-[26px] border-t border-base-300 bg-base-200 p-4" x-show="uploads.length">
     <template x-for="upload in uploads" x-bind:key="upload.id">
       <div class="flex items-center gap-3 rounded-[14px] bg-base-100 px-4 py-3 text-[12.5px]">
         <span class="min-w-0 flex-1 truncate font-semibold" x-text="upload.name"></span>
-        <progress class="progress progress-primary w-32" x-bind:value="upload.percent" max="100" x-show="upload.uploading"></progress>
-        <span class="font-semibold text-muted" x-show="upload.done">done</span>
-        <span class="font-semibold text-error-text" x-show="upload.failed" x-text="upload.error"></span>
-        <button type="button" class="tile tile-xs hue-error" aria-label="Dismiss" x-show="upload.settled" x-on:click="dismissUpload(upload)">
+        <progress class="progress progress-primary w-32" x-bind:value="upload.percent" max="100" x-bind:aria-label="'Uploading ' + upload.name" x-show="upload.uploading"></progress>
+        <span class="font-semibold text-muted" x-show="!upload.uploading && !upload.error">done</span>
+        <span class="font-semibold text-error-text" x-show="upload.error" x-text="'failed: ' + upload.error"></span>
+        <button type="button" class="tile tile-xs hue-error" aria-label="Dismiss" x-show="!upload.uploading" x-on:click="dismissUpload(upload)">
           {{template "icon-x"}}
         </button>
       </div>
     </template>
   </div>
 
-  <div class="px-4 pb-4" x-show="notice">
-    <span class="text-[12.5px] font-semibold text-error-text" x-text="notice"></span>
-  </div>
-
   <dialog class="modal" x-ref="prompt" x-on:close="promptClosed">
     <div class="modal-box flex w-[340px] max-w-[calc(100vw-2rem)] flex-col gap-[18px] rounded-[22px] border border-base-300 bg-base-100 p-6 shadow-[0_16px_34px_oklch(30%_0.05_292/0.14)]">
       <form method="dialog" class="flex flex-col gap-[18px]" x-on:submit.prevent="promptOK">
         <div>
-          <h3 class="font-display text-[15px] font-extrabold" x-text="promptTitle"></h3>
-          <p class="mt-1 text-[12.5px] text-muted" x-show="promptHint" x-text="promptHint"></p>
+          <h3 class="font-display text-[15px] font-extrabold" x-text="prompt.title"></h3>
+          <p class="mt-1 text-[12.5px] text-muted" x-show="prompt.hint" x-text="prompt.hint"></p>
         </div>
         <fieldset class="fieldset gap-[7px]">
-          <legend class="fieldset-legend text-[12.5px] font-bold text-muted" x-text="promptLabel"></legend>
-          <input class="input w-full border-border-strong font-mono" x-model="promptValue" x-ref="promptInput">
+          <legend class="fieldset-legend text-[12.5px] font-bold text-muted" x-text="prompt.label"></legend>
+          <input class="input w-full border-border-strong font-mono" x-model="prompt.value" x-ref="promptInput">
         </fieldset>
         <div class="modal-action mt-0 flex justify-end gap-2.5">
-          <button type="button" class="btn btn-sm btn-outline" x-on:click="promptCancel">Cancel</button>
+          <button type="button" class="btn btn-sm btn-outline" x-on:click="$refs.prompt.close()">Cancel</button>
           <button type="submit" class="btn btn-sm btn-primary btn-chunky">OK</button>
         </div>
       </form>
@@ -145,13 +146,10 @@
 
 {{define "scripts"}}
 <script nonce="{{.Nonce}}">
-/** File explorer for a sprite's filesystem (x-data="fileExplorer"). */
-
 /**
  * @typedef {Object} Entry
  * @property {string} name
  * @property {string} path
- * @property {string} type
  * @property {number} size
  * @property {string} mode
  * @property {string} modTime
@@ -161,10 +159,9 @@
 /**
  * @typedef {Object} Segment
  * @property {string} path
- * @property {string} label
+ * @property {string} crumb
  * @property {boolean} last
- * @property {boolean} clickable whether this segment links elsewhere, i.e. !last
- * @property {boolean} separator whether a slash follows; the root's label is one already
+ * @property {string} class
  */
 
 /**
@@ -173,19 +170,26 @@
  * @property {string} name
  * @property {number} percent
  * @property {boolean} uploading
- * @property {boolean} settled whether uploading has finished, i.e. !uploading
- * @property {boolean} done
- * @property {boolean} failed
- * @property {string} error
+ * @property {string} error empty on success
  */
 
 const DROP_HIGHLIGHT = "ring-2 ring-primary";
+const LOADING = "opacity-60";
+const TABLE_ROUNDED = "[&_tbody_tr:last-child>td:first-child]:rounded-bl-[26px] [&_tbody_tr:last-child>td:last-child]:rounded-br-[26px]";
+const CRUMB_LINK = "rounded-[8px] px-1.5 py-0.5 text-muted hover:bg-base-300/60 hover:text-base-content";
+const CRUMB_LAST = "rounded-[8px] px-1.5 py-0.5 text-base-content";
 const DOT_BASE = "inline-block size-2.5 rounded-full ";
 const LIVE_DOT = { live: "bg-success-text", connecting: "bg-warn-text animate-pulse", offline: "bg-muted", paused: "bg-muted" };
+const LIVE_LABEL = { paused: "paused — click to resume" };
+const SIZE_UNITS = ["B", "KB", "MB", "GB", "TB"];
+/** How many of each unit make up the next one, smallest first; anything past the last is years. */
+const STEPS = [[60, "second"], [60, "minute"], [24, "hour"], [30, "day"], [12, "month"]];
+const RELATIVE = new Intl.RelativeTimeFormat(undefined, { numeric: "auto" });
 const REFRESH_DEBOUNCE_MS = 400;
 const RECONNECT_BASE_MS = 1000;
 const RECONNECT_MAX_MS = 15000;
 const RECONNECT_MAX_TRIES = 6;
+const UPLOAD_CLEAR_MS = 4000;
 
 /**
  * POSIX join of a directory and a name; dir "/" does not double the slash.
@@ -196,30 +200,24 @@ const RECONNECT_MAX_TRIES = 6;
 const joinPath = (dir, name) => (dir === "/" ? `/${name}` : `${dir}/${name}`);
 
 /**
- * @param {string} path
- * @returns {string} the parent directory; "/" stays "/"
- */
-const parentOf = (path) => {
-  if (path === "/" || !path) return "/";
-  const trimmed = path.replace(/\/+$/, "");
-  const at = trimmed.lastIndexOf("/");
-  return at <= 0 ? "/" : trimmed.slice(0, at);
-};
-
-/**
  * Breadcrumb segments for an absolute path, root first.
  * @param {string} path
  * @returns {Segment[]}
  */
 const segmentsOf = (path) => {
   const parts = (path || "/").split("/").filter(Boolean);
-  const rootLast = parts.length === 0;
-  const segs = [{ path: "/", label: "/", last: rootLast, clickable: !rootLast, separator: false }];
+  const segment = (segPath, label, last) => ({
+    path: segPath,
+    // The root's label is a slash already, so it never gains a separator.
+    crumb: last || label === "/" ? label : `${label} /`,
+    last,
+    class: last ? CRUMB_LAST : CRUMB_LINK,
+  });
+  const segs = [segment("/", "/", parts.length === 0)];
   let cur = "";
   parts.forEach((part, i) => {
     cur += `/${part}`;
-    const last = i === parts.length - 1;
-    segs.push({ path: cur, label: part, last, clickable: !last, separator: !last });
+    segs.push(segment(cur, part, i === parts.length - 1));
   });
   return segs;
 };
@@ -231,14 +229,9 @@ const segmentsOf = (path) => {
 const humanSize = (bytes) => {
   if (!Number.isFinite(bytes)) return "—";
   if (bytes < 1024) return `${bytes} B`;
-  const units = ["KB", "MB", "GB", "TB"];
-  let value = bytes / 1024;
-  let unit = 0;
-  while (value >= 1024 && unit < units.length - 1) {
-    value /= 1024;
-    unit += 1;
-  }
-  return `${value.toFixed(value < 10 ? 1 : 0)} ${units[unit]}`;
+  const unit = Math.min(SIZE_UNITS.length - 1, Math.floor(Math.log2(bytes) / 10));
+  const value = bytes / 1024 ** unit;
+  return `${value.toFixed(value < 10 ? 1 : 0)} ${SIZE_UNITS[unit]}`;
 };
 
 /**
@@ -248,33 +241,17 @@ const humanSize = (bytes) => {
 const relativeTime = (iso) => {
   const then = Date.parse(iso);
   if (Number.isNaN(then)) return "—";
-  const seconds = Math.max(0, (Date.now() - then) / 1000);
-  const steps = [
-    [60, "second"],
-    [60, "minute"],
-    [24, "hour"],
-    [30, "day"],
-    [12, "month"],
-  ];
-  let value = seconds;
-  let unit = "second";
-  for (const [size, name] of steps) {
-    if (value < size) {
-      unit = name;
-      break;
-    }
+  let value = Math.max(0, (Date.now() - then) / 1000);
+  for (const [size, unit] of STEPS) {
+    if (value < size) return RELATIVE.format(-Math.round(value), unit);
     value /= size;
-    unit = "year";
   }
-  const rounded = Math.floor(value);
-  if (unit === "second" && rounded < 5) return "just now";
-  return `${rounded} ${unit}${rounded === 1 ? "" : "s"} ago`;
+  return RELATIVE.format(-Math.round(value), "year");
 };
 
-/** @param {Entry} entry @returns {Entry & {isFile: boolean, sizeLabel: string, modLabel: string}} */
+/** @param {Entry} entry @returns {Entry & {sizeLabel: string, modLabel: string}} */
 const decorate = (entry) => ({
   ...entry,
-  isFile: !entry.isDir,
   sizeLabel: entry.isDir ? "—" : humanSize(entry.size),
   modLabel: relativeTime(entry.modTime),
 });
@@ -303,6 +280,18 @@ const errorOf = (status, bodyText) => {
 const readError = async (resp) => errorOf(resp.status, await resp.text().catch(() => ""));
 
 /**
+ * GET one of the read routes and return the decoded body, or throw with the
+ * server's error message.
+ * @param {string} url
+ * @returns {Promise<Object>}
+ */
+const getJSON = async (url) => {
+  const resp = await fetch(url, { credentials: "same-origin", headers: { Accept: "application/json" } });
+  if (!resp.ok) throw new Error(await readError(resp));
+  return resp.json();
+};
+
+/**
  * POST JSON to one of the mutation routes and return the decoded body, or
  * throw with the server's error message.
  * @param {string} url
@@ -321,7 +310,10 @@ const request = async (url, body, csrf) => {
   return resp.json();
 };
 
-/** Alpine component for the files page (x-data="fileExplorer"). */
+/**
+ * File explorer for a sprite's filesystem (x-data="fileExplorer"), over the
+ * page's own list, read, write, mkdir, rename, copy, chmod, delete and watch routes.
+ */
 const fileExplorer = function () {
   return {
     path: "/",
@@ -330,20 +322,17 @@ const fileExplorer = function () {
     showHidden: this.$persist(false).as("files:showHidden"),
     uploads: [],
     notice: "",
-    dragging: false,
-    promptTitle: "",
-    promptLabel: "",
-    promptHint: "",
-    promptValue: "",
+    dropClass: "",
+    prompt: { title: "", label: "", hint: "", value: "" },
     liveStatus: "connecting",
-    ws: null,
-    retries: 0,
 
     init() {
       const root = this.$el;
       this.base = location.pathname.replace(/\/+$/, "");
       this.csrf = root.dataset.csrf || "";
       this.path = root.dataset.path || "/";
+      this.ws = null;
+      this.retries = 0;
       // popstate's target: an entry to a page with no `?path=` (e.g. the
       // first load) means "back to where the server opened us", not "/".
       this.initialPath = this.path;
@@ -359,22 +348,15 @@ const fileExplorer = function () {
       });
 
       document.addEventListener("visibilitychange", () => {
-        if (document.visibilityState === "visible") {
-          this.retries = 0;
-          this.refresh();
-          this.watch();
-        } else {
-          this.closeWatch();
-          this.liveStatus = "offline";
-        }
+        if (document.visibilityState === "visible") this.reconnectLive();
+        else this.closeWatch();
       });
 
-      // The watch is path-scoped: a directory change reconnects it there.
       this.$watch("path", () => {
         this.retries = 0;
-        this.watch();
+        this.openWatch();
       });
-      this.watch();
+      this.openWatch();
     },
 
     get segments() {
@@ -385,24 +367,19 @@ const fileExplorer = function () {
       return this.entries.filter((e) => this.showHidden || !e.name.startsWith("."));
     },
 
-    get canGoUp() {
-      return this.path !== "/";
-    },
-
     get empty() {
-      return !this.loading && !this.visible.length;
+      return !this.loading && !this.entries.length;
     },
 
-    get dropClass() {
-      return this.dragging ? DROP_HIGHLIGHT : "";
+    get hiddenOnly() {
+      return !this.loading && this.entries.length > 0 && !this.visible.length;
     },
 
-    get loadingClass() {
-      return this.loading ? "opacity-60" : "";
-    },
-
-    get notLoading() {
-      return !this.loading;
+    /** Dimmed while loading; the bottom corners are its own only when no block follows it. */
+    get tableClass() {
+      const dim = this.loading ? LOADING : "";
+      const last = this.visible.length && !this.notice && !this.uploads.length;
+      return last ? `${dim} ${TABLE_ROUNDED}` : dim;
     },
 
     /**
@@ -414,12 +391,7 @@ const fileExplorer = function () {
       this.loading = true;
       this.notice = "";
       try {
-        const resp = await fetch(`${this.base}/list?path=${encodeURIComponent(dir)}`, {
-          credentials: "same-origin",
-          headers: { Accept: "application/json" },
-        });
-        if (!resp.ok) throw new Error(await readError(resp));
-        const data = await resp.json();
+        const data = await getJSON(`${this.base}/list?path=${encodeURIComponent(dir)}`);
         this.path = data.path || dir;
         this.entries = (data.entries || []).map(decorate);
         if (pushURL) history.pushState(null, "", `${this.base}?path=${encodeURIComponent(this.path)}`);
@@ -427,9 +399,9 @@ const fileExplorer = function () {
         this.showNotice(e.message || "could not list that directory");
       } finally {
         this.loading = false;
-        // A directory change already resumes the watch via the `path`
-        // watcher below; this covers a same-directory refresh instead.
-        if (this.liveStatus === "paused") this.watch();
+        // A directory change resumes the watch through the path watcher; this
+        // covers a same-directory refresh.
+        if (this.liveStatus === "paused") this.openWatch();
       }
     },
 
@@ -442,19 +414,13 @@ const fileExplorer = function () {
       }, 6000);
     },
 
-    /** @param {Entry} entry */
-    open(entry) {
-      if (!entry.isDir) return;
-      this.load(entry.path);
-    },
-
-    /** @param {Segment} seg */
-    goTo(seg) {
-      this.load(seg.path);
+    /** @param {Entry|Segment} target a directory row or a breadcrumb segment */
+    openPath(target) {
+      this.load(target.path);
     },
 
     up() {
-      this.load(parentOf(this.path));
+      this.openPath(this.segments[this.segments.length - 2]);
     },
 
     refresh() {
@@ -466,26 +432,26 @@ const fileExplorer = function () {
       return `${this.base}/read?path=${encodeURIComponent(entry.path)}`;
     },
 
-    pick() {
-      this.$refs.picker.click();
-    },
-
     pickFiles() {
       Array.from(this.$refs.picker.files || []).forEach((file) => this.upload(file));
       this.$refs.picker.value = "";
     },
 
     dragOver() {
-      this.dragging = true;
+      this.dropClass = DROP_HIGHLIGHT;
     },
 
-    dragLeave() {
-      this.dragging = false;
+    /** @param {DragEvent} event */
+    dragLeave(event) {
+      // Crossing into a child fires dragleave on the card too; ignore those or
+      // the highlight flickers off over every row.
+      if (this.$el.contains(event.relatedTarget)) return;
+      this.dropClass = "";
     },
 
     /** @param {DragEvent} event */
     drop(event) {
-      this.dragging = false;
+      this.dropClass = "";
       Array.from(event.dataTransfer?.files || []).forEach((file) => this.upload(file));
     },
 
@@ -496,17 +462,14 @@ const fileExplorer = function () {
      */
     upload(file) {
       const id = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
-      this.uploads = this.uploads.concat([{ id, name: file.name, percent: 0, uploading: true, settled: false, done: false, failed: false, error: "" }]);
-      // Mutate the reactive element Alpine tracked when it entered `uploads`,
-      // not the plain object above — a write to the latter is invisible to
-      // the proxy and would not repaint.
-      const entry = this.uploads[this.uploads.length - 1];
-      const finish = (error) => {
+      this.uploads.push({ id, name: file.name, percent: 0, uploading: true, error: "" });
+      // Mutate the proxied element, not the literal: writes to the literal are
+      // invisible to Alpine.
+      const entry = this.uploads.at(-1);
+      const finish = (error = "") => {
         entry.uploading = false;
-        entry.settled = true;
-        entry.done = !error;
-        entry.failed = !!error;
-        entry.error = error ? `failed: ${error}` : "";
+        entry.error = error;
+        if (!error) setTimeout(() => this.dismissUpload(entry), UPLOAD_CLEAR_MS);
       };
 
       const dest = joinPath(this.path, file.name);
@@ -522,8 +485,7 @@ const fileExplorer = function () {
 
       xhr.addEventListener("load", () => {
         if (xhr.status >= 200 && xhr.status < 300) {
-          entry.percent = 100;
-          finish("");
+          finish();
           this.scheduleRefresh();
         } else {
           finish(errorOf(xhr.status, xhr.responseText));
@@ -551,10 +513,7 @@ const fileExplorer = function () {
      * @returns {Promise<string|null>}
      */
     ask(opts) {
-      this.promptTitle = opts.title || "";
-      this.promptLabel = opts.label || "";
-      this.promptHint = opts.hint || "";
-      this.promptValue = opts.value || "";
+      this.prompt = { title: opts.title || "", label: opts.label || "", hint: opts.hint || "", value: opts.value || "" };
       this.$refs.prompt.showModal();
       this.$nextTick(() => {
         this.$refs.promptInput.focus();
@@ -565,27 +524,31 @@ const fileExplorer = function () {
       });
     },
 
-    promptOK() {
-      const value = this.promptValue;
+    /**
+     * Resolve the pending ask() once, whichever way the dialog ended.
+     * @param {string|null} value
+     */
+    settle(value) {
       const resolve = this.promptResolve;
       this.promptResolve = null;
-      this.$refs.prompt.close();
       if (resolve) resolve(value);
     },
 
-    promptCancel() {
+    promptOK() {
+      this.settle(this.prompt.value);
       this.$refs.prompt.close();
     },
 
-    /** Fires on Escape too, so any pending prompt still resolves. */
+    /** Fires on Escape and on Cancel too, so any pending prompt still resolves. */
     promptClosed() {
-      if (this.promptResolve) {
-        this.promptResolve(null);
-        this.promptResolve = null;
-      }
+      this.settle(null);
     },
 
-    /** Closes an open row action menu (daisyUI dropdowns are focus-driven). */
+    /**
+     * Closes an open row action menu (daisyUI dropdowns are focus-driven).
+     * Blurring before the dialog opens also keeps the menu item from being
+     * refocused — and the menu reopened — when the dialog closes again.
+     */
     closeMenu() {
       document.activeElement?.blur();
     },
@@ -644,12 +607,16 @@ const fileExplorer = function () {
       return DOT_BASE + (LIVE_DOT[this.liveStatus] || LIVE_DOT.connecting);
     },
 
+    get liveLabel() {
+      return LIVE_LABEL[this.liveStatus] || this.liveStatus;
+    },
+
     /**
      * Open the fs-watch socket for the current directory. Events only mean
      * "something changed under here" — react with a debounced refresh
      * rather than trying to patch individual rows.
      */
-    watch() {
+    openWatch() {
       this.closeWatch();
       if (document.visibilityState !== "visible") {
         this.liveStatus = "offline";
@@ -679,7 +646,7 @@ const fileExplorer = function () {
       socket.addEventListener("close", (event) => {
         if (this.ws !== socket) return;
         this.ws = null;
-        if (event.reason === "idle") {
+        if (event.reason === "idle" || event.code === 1000) {
           // The gateway ends an idle watch itself, so a forgotten tab stops
           // pinging a sleeping sprite awake. Wait for user intent to resume:
           // the status button, a load()/refresh, or the tab going visible.
@@ -689,10 +656,6 @@ const fileExplorer = function () {
         }
         this.liveStatus = "offline";
         this.scheduleReconnect();
-      });
-      socket.addEventListener("error", () => {
-        if (this.ws !== socket) return;
-        this.liveStatus = "offline";
       });
     },
 
@@ -719,14 +682,13 @@ const fileExplorer = function () {
       const delay = Math.min(RECONNECT_MAX_MS, RECONNECT_BASE_MS * 2 ** this.retries);
       this.retries += 1;
       clearTimeout(this.reconnectTimer);
-      this.reconnectTimer = setTimeout(() => this.watch(), delay);
+      this.reconnectTimer = setTimeout(() => this.openWatch(), delay);
     },
 
-    /** The one manual control: refetch the listing and re-open the watch. */
     reconnectLive() {
       this.retries = 0;
       this.refresh();
-      this.watch();
+      this.openWatch();
     },
   };
 };

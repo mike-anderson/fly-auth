@@ -70,7 +70,7 @@ type filesView struct {
 	// Path is the directory shown first.
 	Path string
 	// ListingJSON is the first directory listing as JSON, embedded so the
-	// table renders without a round trip, like consoleView.SessionsJSON.
+	// table renders without a round trip.
 	ListingJSON string
 	// Error explains a failed first listing; the page still works.
 	Error string

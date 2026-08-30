@@ -29,13 +29,12 @@ const (
 	// maxPathBytes matches the kernel's PATH_MAX; a longer path can only be a
 	// mistake or an attempt to bloat an upstream request.
 	maxPathBytes = 4096
-	// maxJSONBody bounds a mutation body. It leaves room for two paths at
+	// maxMutationBody bounds a mutation body. It leaves room for two paths at
 	// maxPathBytes and the JSON around them, and nothing else is ever sent.
-	maxJSONBody = 16 << 10
-	// filesListError is shown on the page when the first listing fails.
-	filesListError = "Unable to list files on this sprite. It may be waking up — reload to try again."
-	// filesNotDirError is shown when the requested path is a file: the page
-	// draws directories.
+	maxMutationBody = 16 << 10
+	filesListError  = "Unable to list files on this sprite. It may be waking up — reload to try again."
+	// The page draws directories, so a file path is a warning rather than a
+	// listing.
 	filesNotDirError = "That path is a file, not a directory."
 )
 
@@ -86,8 +85,8 @@ func (a *App) handleFiles(w http.ResponseWriter, r *http.Request) {
 		listing, err = a.files.List(r.Context(), sprite, dir)
 	}
 	switch {
-	// A cold sprite can fail this call and be reachable a moment later, so the
-	// page renders with the error rather than becoming one.
+	// A cold sprite recovers; the page renders with the error rather than
+	// becoming one.
 	case err != nil:
 		a.logger.Warn("files list failed", "sprite", entry.Name, "path", dir, "err", err)
 		view.Error = filesListError
@@ -148,7 +147,6 @@ func queryPath(w http.ResponseWriter, r *http.Request) (string, bool) {
 	return target, true
 }
 
-// badPath answers the 400 every route shares for an unusable path.
 func badPath(w http.ResponseWriter) {
 	writeJSON(w, http.StatusBadRequest, map[string]string{"error": "path must be absolute"})
 }
@@ -198,10 +196,9 @@ func (a *App) handleFilesRead(w http.ResponseWriter, r *http.Request) {
 	}
 	header.Set("X-Content-Type-Options", "nosniff")
 	header.Set("Cache-Control", "no-store")
-	// Belt and braces: a sandboxed document has an opaque origin even if a
-	// browser is talked into rendering it.
+	// A sandboxed document has an opaque origin even if a browser is talked
+	// into rendering it.
 	header.Set("Content-Security-Policy", "sandbox")
-	w.WriteHeader(http.StatusOK)
 	if _, err := io.Copy(w, body); err != nil {
 		a.logger.Warn("files read stream failed", "sprite", entry.Name, "err", err)
 	}
@@ -263,8 +260,7 @@ func (a *App) handleFilesWrite(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// filesTooLarge names the limit from maxUpload, so the message cannot drift
-// from what is enforced.
+// filesTooLarge names the limit from maxUpload.
 func filesTooLarge(w http.ResponseWriter) {
 	writeJSON(w, http.StatusRequestEntityTooLarge, map[string]string{
 		"error": fmt.Sprintf("file is larger than %d MiB", maxUpload>>20),
@@ -283,15 +279,14 @@ func (a *App) filesMutation(w http.ResponseWriter, r *http.Request, request any)
 		writeJSON(w, http.StatusForbidden, map[string]string{"error": "invalid form token"})
 		return nil, false
 	}
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxJSONBody)).Decode(request); err != nil {
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxMutationBody)).Decode(request); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "valid JSON body is required"})
 		return nil, false
 	}
 	return entry, true
 }
 
-// filesPaths validates each caller-supplied path in place, answering 400 on
-// the first bad one.
+// filesPaths cleans each path in place and answers 400 on the first bad one.
 func filesPaths(w http.ResponseWriter, targets ...*string) bool {
 	for _, target := range targets {
 		clean, ok := filePath(*target)
@@ -305,9 +300,7 @@ func filesPaths(w http.ResponseWriter, targets ...*string) bool {
 }
 
 func (a *App) handleFilesMkdir(w http.ResponseWriter, r *http.Request) {
-	var request struct {
-		Path string `json:"path"`
-	}
+	var request struct{ Path string }
 	entry, ok := a.filesMutation(w, r, &request)
 	if !ok || !filesPaths(w, &request.Path) {
 		return
@@ -317,8 +310,8 @@ func (a *App) handleFilesMkdir(w http.ResponseWriter, r *http.Request) {
 
 func (a *App) handleFilesDelete(w http.ResponseWriter, r *http.Request) {
 	var request struct {
-		Path      string `json:"path"`
-		Recursive bool   `json:"recursive"`
+		Path      string
+		Recursive bool
 	}
 	entry, ok := a.filesMutation(w, r, &request)
 	if !ok || !filesPaths(w, &request.Path) {
@@ -327,35 +320,25 @@ func (a *App) handleFilesDelete(w http.ResponseWriter, r *http.Request) {
 	a.filesDone(w, "delete", entry, request.Path, a.files.Delete(r.Context(), a.spriteName(entry), request.Path, request.Recursive))
 }
 
-func (a *App) handleFilesRename(w http.ResponseWriter, r *http.Request) {
+// handleFilesMove serves the two-path mutations, which differ only in the
+// client call they make.
+func (a *App) handleFilesMove(w http.ResponseWriter, r *http.Request, op string, move func(ctx context.Context, sprite, source, dest string) error) {
 	var request struct {
-		Source string `json:"source"`
-		Dest   string `json:"dest"`
+		Source string
+		Dest   string
 	}
 	entry, ok := a.filesMutation(w, r, &request)
 	if !ok || !filesPaths(w, &request.Source, &request.Dest) {
 		return
 	}
-	a.filesDone(w, "rename", entry, request.Source, a.files.Rename(r.Context(), a.spriteName(entry), request.Source, request.Dest))
-}
-
-func (a *App) handleFilesCopy(w http.ResponseWriter, r *http.Request) {
-	var request struct {
-		Source string `json:"source"`
-		Dest   string `json:"dest"`
-	}
-	entry, ok := a.filesMutation(w, r, &request)
-	if !ok || !filesPaths(w, &request.Source, &request.Dest) {
-		return
-	}
-	a.filesDone(w, "copy", entry, request.Source, a.files.Copy(r.Context(), a.spriteName(entry), request.Source, request.Dest))
+	a.filesDone(w, op, entry, request.Source, move(r.Context(), a.spriteName(entry), request.Source, request.Dest))
 }
 
 func (a *App) handleFilesChmod(w http.ResponseWriter, r *http.Request) {
 	var request struct {
-		Path      string `json:"path"`
-		Mode      string `json:"mode"`
-		Recursive bool   `json:"recursive"`
+		Path      string
+		Mode      string
+		Recursive bool
 	}
 	entry, ok := a.filesMutation(w, r, &request)
 	if !ok || !filesPaths(w, &request.Path) {
@@ -437,6 +420,8 @@ func (a *App) handleFilesWatch(w http.ResponseWriter, r *http.Request) {
 	}()
 
 	a.logger.Info("files watch started", "sprite", entry.Name, "user", session.Email, "path", target)
+	// The watch shares the console's idle budget: both are a browser holding a
+	// sprite awake.
 	reason := relayFileEvents(ctx, browser, watcher, a.cfg.ConsoleIdleTimeout)
 	a.logger.Info("files watch ended", "sprite", entry.Name, "user", session.Email, "path", target, "reason", reason)
 }
@@ -447,15 +432,14 @@ func (a *App) handleFilesWatch(w http.ResponseWriter, r *http.Request) {
 // has to let go eventually, but a tab in use never should. Event paths are
 // metadata; file contents never travel here.
 func relayFileEvents(ctx context.Context, browser *websocket.Conn, watcher files.Watcher, idleTimeout time.Duration) string {
-	nextDeadline := func() (context.Context, context.CancelFunc) {
-		if idleTimeout <= 0 {
-			return ctx, func() {}
-		}
-		return context.WithTimeout(ctx, idleTimeout)
-	}
 	for {
-		deadline, stop := nextDeadline()
+		deadline, stop := ctx, func() {}
+		if idleTimeout > 0 {
+			deadline, stop = context.WithTimeout(ctx, idleTimeout)
+		}
 		event, err := watcher.Next(deadline)
+		// Read before stop(): a cancelled per-event deadline with a live ctx is
+		// the only way to tell idleness from a closed browser.
 		idle := deadline.Err() != nil && ctx.Err() == nil
 		stop()
 		if err != nil {
@@ -470,8 +454,6 @@ func relayFileEvents(ctx context.Context, browser *websocket.Conn, watcher files
 				return "upstream_closed"
 			}
 		}
-		// The event travels in the API's own shape: the page reads it as
-		// "something under this directory changed" and nothing more.
 		frame, err := json.Marshal(event)
 		if err != nil {
 			continue

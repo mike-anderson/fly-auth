@@ -12,6 +12,13 @@
 /** @param {string|undefined} value comma-separated list @returns {string[]} trimmed, non-empty */
 const split = (value) => (value || "").split(",").map((s) => s.trim()).filter(Boolean);
 
+/**
+ * A same-origin path as a ws:// or wss:// URL, matching the page's own scheme.
+ * @param {string} path e.g. "/console/sandbox/ws" or "/files/sandbox/watch?path=%2F"
+ * @returns {string}
+ */
+const wsURL = (path) => `${location.protocol === "https:" ? "wss:" : "ws:"}//${location.host}${path}`;
+
 document.addEventListener("alpine:init", () => {
   // Option row classes live here in full: Tailwind scans static/ as source, and
   // a class assembled from parts would be tree-shaken away.
@@ -55,8 +62,7 @@ document.addEventListener("alpine:init", () => {
         return found.map((option, index) => ({
           value: option,
           id: `${this.$refs.entry.id}-option-${index}`,
-          // Precomputed rather than derived in the template: the CSP build
-          // allows a property path in an attribute, not an expression.
+          // Precomputed: the class constants are out of the template's reach.
           selected: index === this.active ? "true" : "false",
           class: index === this.active ? OPTION_ACTIVE : OPTION,
         }));
@@ -153,15 +159,6 @@ document.addEventListener("alpine:init", () => {
 });
 
 /**
- * A same-origin path as a ws:// or wss:// URL, matching the page's own scheme.
- * @param {string} path e.g. "/console/sandbox/ws" or "/files/sandbox/watch?path=%2F"
- * @returns {string}
- */
-const wsURL = (path) => `${location.protocol === "https:" ? "wss:" : "ws:"}//${location.host}${path}`;
-
-window.spritesWS = wsURL;
-
-/**
  * Open the shared <dialog id="confirm"> from layout.html.
  * @param {string} question
  * @param {() => void} onConfirm
@@ -197,6 +194,7 @@ const confirmAction = (question, onConfirm) => {
   return true;
 };
 
+window.spritesWS = wsURL;
 window.spritesConfirm = confirmAction;
 
 document.addEventListener("submit", (event) => {

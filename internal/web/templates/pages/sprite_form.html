@@ -46,7 +46,7 @@
       <input class="input w-full border-border-strong" id="console-emails" name="console_emails" value="{{join .Sprite.ConsoleEmails ", "}}" list="email-suggestions" x-bind:value="consoleValue">
       <label class="mt-2 text-[12.5px] font-bold text-muted" for="files-emails">Files</label>
       <input class="input w-full border-border-strong" id="files-emails" name="files_emails" value="{{join .Sprite.FilesEmails ", "}}" list="email-suggestions" x-bind:value="filesValue">
-      <span class="text-xs text-faint">Comma-separated; every console and file address must also appear above.</span>
+      <span class="text-xs text-faint">Comma-separated; every address ticked for Console or Files must also appear above.</span>
     </div>
 
     <div class="flex flex-col gap-[18px]" x-cloak x-on:combobox-submit="add">
@@ -57,9 +57,9 @@
       <table class="w-full border-collapse text-[13px]" x-show="emails.length">
         <thead>
           <tr class="border-b border-base-300">
-            <th class="pb-3 text-left text-[11.5px] font-extrabold tracking-[0.06em] text-muted uppercase">Email</th>
-            <th class="w-px pb-3 pl-4 text-left text-[11.5px] font-extrabold tracking-[0.06em] text-muted uppercase">Console</th>
-            <th class="w-px pb-3 pl-4 text-left text-[11.5px] font-extrabold tracking-[0.06em] text-muted uppercase">Files</th>
+            <th class="th-label pb-3">Email</th>
+            <th class="th-label w-px pb-3 pl-4">Console</th>
+            <th class="th-label w-px pb-3 pl-4">Files</th>
             <th class="w-px pb-3"></th>
           </tr>
         </thead>
@@ -68,13 +68,13 @@
             <tr class="border-b border-base-300 last:border-0">
               <td class="py-3.5 pr-4 font-semibold break-all" x-text="row.email"></td>
               <td class="py-3.5 pl-4">
-                <input type="checkbox" class="checkbox checkbox-sm checkbox-primary block" x-model="row.console" x-bind:aria-label="row.consoleLabel">
+                <input type="checkbox" class="checkbox checkbox-sm checkbox-primary block" x-model="row.console" x-bind:aria-label="'Console access for ' + row.email">
               </td>
               <td class="py-3.5 pl-4">
-                <input type="checkbox" class="checkbox checkbox-sm checkbox-primary block" x-model="row.files" x-bind:aria-label="row.filesLabel">
+                <input type="checkbox" class="checkbox checkbox-sm checkbox-primary block" x-model="row.files" x-bind:aria-label="'File access for ' + row.email">
               </td>
               <td class="py-3.5 pl-4 text-right">
-                <button class="tile tile-xs hue-error" type="button" x-bind:aria-label="row.removeLabel" x-on:click="remove(row)">{{template "icon-x"}}</button>
+                <button class="tile tile-xs hue-error" type="button" x-bind:aria-label="'Remove ' + row.email" x-on:click="remove(row)">{{template "icon-x"}}</button>
               </td>
             </tr>
           </template>
@@ -95,15 +95,8 @@ document.addEventListener("alpine:init", () => {
   /** @param {string} value comma-separated emails @returns {string[]} normalized, de-duplicated */
   const parse = (value) => [...new Set(value.split(",").map((s) => s.trim().toLowerCase()).filter(Boolean))];
 
-  /** One table row. The labels are precomputed: the CSP build cannot concatenate in an attribute. */
-  const row = (email, granted, filesGranted) => ({
-    email,
-    console: granted,
-    files: filesGranted,
-    consoleLabel: "Console access for " + email,
-    filesLabel: "File access for " + email,
-    removeLabel: "Remove " + email,
-  });
+  /** One table row. */
+  const row = (email, granted, filesGranted) => ({ email, console: granted, files: filesGranted });
 
   /**
    * Chip editor (x-data="emailList") over the three hidden comma-separated

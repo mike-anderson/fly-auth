@@ -58,9 +58,14 @@ drop-shadow duo.
   Content: an icon template or `<span class="glyph">S</span>`.
 - `.icon` (1.25rem) `.icon-sm` `.icon-xs` `.mascot` — carried by the icon templates.
 - `.btn-chunky` — the pressable shadow on primary/filled-error buttons.
+- `.th-label` — table column heading typography; padding stays a per-table
+  utility (`px-6 py-4` on card tables, `pb-3 pl-4` inline) so the class never
+  has to fight one.
 - `.stack-table` — table rows become cards under `md`; add `data-label` per `<td>`.
   Its `md` block is unlayered in `input.css`, since it has to undo the card
   utilities the recipe below puts on the same elements.
+  Dense listings (the files page) skip it and hide the Size/Mode/Modified
+  columns under `md` instead, so rows stay one line on a phone.
 - `.invader` — bobbing login mascot (`--r` rotates it). `.form-status.error` and
   `.tabs .tab.active` back the states the static JS toggles.
 
@@ -88,7 +93,7 @@ github google folder file files upload download more`.
 <div class="stack-table overflow-hidden rounded-[26px] border border-base-300 bg-base-100 shadow-sm">
   <table class="w-full border-collapse text-[13px]">
     <thead><tr class="bg-base-200">
-      <th class="px-6 py-4 text-left text-[11.5px] font-extrabold tracking-[0.06em] text-muted uppercase">Name</th>
+      <th class="th-label px-6 py-4">Name</th>
       <th class="px-6 py-4"></th>
     </tr></thead>
     <tbody>

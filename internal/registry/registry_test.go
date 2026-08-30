@@ -67,26 +67,6 @@ func TestAllowsConsoleIsCaseInsensitive(t *testing.T) {
 	}
 }
 
-func TestValidateConsoleEmailsRequiresSpriteAccess(t *testing.T) {
-	allowed := []string{"a@example.com", "b@example.com"}
-	if err := ValidateConsoleEmails(nil, allowed); err != nil {
-		t.Fatalf("empty console list should be valid: %v", err)
-	}
-	if err := ValidateConsoleEmails([]string{"b@example.com"}, allowed); err != nil {
-		t.Fatalf("subset should be valid: %v", err)
-	}
-	err := ValidateConsoleEmails([]string{"a@example.com", "c@example.com"}, allowed)
-	if err == nil {
-		t.Fatal("expected error for console email outside the allowlist")
-	}
-	if err.Error() != "console access requires sprite access: c@example.com" {
-		t.Fatalf("unexpected message %q", err.Error())
-	}
-	if err := ValidateConsoleEmails([]string{" A@Example.com "}, allowed); err != nil {
-		t.Fatalf("normalized comparison expected: %v", err)
-	}
-}
-
 func TestAllowsFilesIsCaseInsensitive(t *testing.T) {
 	entry := &Sprite{FilesEmails: []string{"ops@example.com"}}
 	if !entry.AllowsFiles("OPS@Example.com") {
@@ -106,23 +86,27 @@ func TestAllowsFilesIsCaseInsensitive(t *testing.T) {
 	}
 }
 
-func TestValidateFilesEmailsRequiresSpriteAccess(t *testing.T) {
+func TestValidateGrantsRequiresSpriteAccess(t *testing.T) {
 	allowed := []string{"a@example.com", "b@example.com"}
-	if err := ValidateFilesEmails(nil, allowed); err != nil {
-		t.Fatalf("empty files list should be valid: %v", err)
-	}
-	if err := ValidateFilesEmails([]string{"b@example.com"}, allowed); err != nil {
-		t.Fatalf("subset should be valid: %v", err)
-	}
-	err := ValidateFilesEmails([]string{"a@example.com", "c@example.com"}, allowed)
-	if err == nil {
-		t.Fatal("expected error for files email outside the allowlist")
-	}
-	if err.Error() != "file access requires sprite access: c@example.com" {
-		t.Fatalf("unexpected message %q", err.Error())
-	}
-	if err := ValidateFilesEmails([]string{" A@Example.com "}, allowed); err != nil {
-		t.Fatalf("normalized comparison expected: %v", err)
+	for _, kind := range []string{"console", "file"} {
+		t.Run(kind, func(t *testing.T) {
+			if err := ValidateGrants(kind, nil, allowed); err != nil {
+				t.Fatalf("empty grant list should be valid: %v", err)
+			}
+			if err := ValidateGrants(kind, []string{"b@example.com"}, allowed); err != nil {
+				t.Fatalf("subset should be valid: %v", err)
+			}
+			if err := ValidateGrants(kind, []string{" A@Example.com "}, allowed); err != nil {
+				t.Fatalf("normalized comparison expected: %v", err)
+			}
+			err := ValidateGrants(kind, []string{"a@example.com", "c@example.com"}, allowed)
+			if err == nil {
+				t.Fatal("expected an error for a grant outside the allowlist")
+			}
+			if err.Error() != kind+" access requires sprite access: c@example.com" {
+				t.Fatalf("unexpected message %q", err.Error())
+			}
+		})
 	}
 }
 

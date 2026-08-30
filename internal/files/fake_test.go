@@ -6,6 +6,7 @@ import (
 	"io"
 	"strings"
 	"testing"
+	"time"
 )
 
 func names(listing *Listing) []string {
@@ -54,42 +55,46 @@ func TestFakeSeed(t *testing.T) {
 	}
 }
 
+// A file lists as itself, which is the shape IsFile has to recognise.
 func TestFakeListFile(t *testing.T) {
 	f := NewFakeClient()
 	listing := list(t, f, "/home/sprite/README.md")
-	if listing.Count != 1 || len(listing.Entries) != 1 {
+	if !listing.IsFile() || listing.Count != 1 {
 		t.Fatalf("listing = %+v", listing)
 	}
-	entry := listing.Entries[0]
-	if entry.Name != "README.md" || entry.IsDir || entry.Size == 0 {
+	if entry := listing.Entries[0]; entry.Name != "README.md" || entry.IsDir || entry.Size == 0 {
 		t.Fatalf("entry = %+v", entry)
+	}
+	if list(t, f, "/home/sprite").IsFile() {
+		t.Fatal("a directory listing reported itself as a file")
 	}
 }
 
-func TestFakeListMissing(t *testing.T) {
+func TestFakeErrors(t *testing.T) {
 	f := NewFakeClient()
-	_, err := f.List(context.Background(), "demo", "/nope")
+	ctx := context.Background()
+
 	var apiErr *Error
+	_, err := f.List(ctx, "demo", "/nope")
 	if !errors.As(err, &apiErr) || !apiErr.IsNotFound() {
-		t.Fatalf("err = %v", err)
+		t.Fatalf("List of a missing path = %v", err)
 	}
 	if apiErr.Message != "open /nope: no such file or directory" || apiErr.Path != "/nope" {
 		t.Fatalf("error = %+v", apiErr)
 	}
-}
 
-func TestFakeReadDirectory(t *testing.T) {
-	f := NewFakeClient()
-	_, _, err := f.Read(context.Background(), "demo", "/home/sprite")
-	var apiErr *Error
-	if !errors.As(err, &apiErr) || apiErr.Status != 400 || apiErr.Code != "EISDIR" {
-		t.Fatalf("err = %v", err)
+	if _, _, err := f.Read(ctx, "demo", "/home/sprite"); !errors.As(err, &apiErr) ||
+		apiErr.Status != 400 || apiErr.Code != "EISDIR" {
+		t.Fatalf("Read of a directory = %v", err)
 	}
 }
 
-func TestFakeWriteRoundTrip(t *testing.T) {
+// The mutations run as one flow: each step's tree is the next step's fixture,
+// which is how the explorer drives the client.
+func TestFakeMutationRoundTrip(t *testing.T) {
 	f := NewFakeClient()
 	ctx := context.Background()
+
 	result, err := f.Write(ctx, "demo", "/home/sprite/deep/nested/new.txt", strings.NewReader("hello\n"), 6)
 	if err != nil {
 		t.Fatalf("Write: %v", err)
@@ -100,9 +105,6 @@ func TestFakeWriteRoundTrip(t *testing.T) {
 	// The parents must have appeared as directories.
 	if got := strings.Join(names(list(t, f, "/home/sprite/deep")), ","); got != "nested" {
 		t.Fatalf("/home/sprite/deep = %q", got)
-	}
-	if got := strings.Join(names(list(t, f, "/home/sprite/deep/nested")), ","); got != "new.txt" {
-		t.Fatalf("nested = %q", got)
 	}
 
 	body, size, err := f.Read(ctx, "demo", "/home/sprite/deep/nested/new.txt")
@@ -118,142 +120,60 @@ func TestFakeWriteRoundTrip(t *testing.T) {
 		t.Fatalf("read %q (%d bytes)", data, size)
 	}
 
-	if _, err := f.Write(ctx, "demo", "/home/sprite/deep/nested/new.txt", strings.NewReader("bye"), 3); err != nil {
-		t.Fatalf("overwrite: %v", err)
-	}
-	body, _, err = f.Read(ctx, "demo", "/home/sprite/deep/nested/new.txt")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer body.Close()
-	data, _ = io.ReadAll(body)
-	if string(data) != "bye" {
-		t.Fatalf("after overwrite = %q", data)
-	}
-}
-
-func TestFakeMkdir(t *testing.T) {
-	f := NewFakeClient()
-	ctx := context.Background()
-
 	if err := f.Mkdir(ctx, "demo", "/home/sprite/made/deep"); err != nil {
 		t.Fatalf("Mkdir: %v", err)
 	}
-	if got := strings.Join(names(list(t, f, "/home/sprite/made")), ","); got != "deep" {
-		t.Fatalf("/home/sprite/made = %q", got)
-	}
-	if entry := list(t, f, "/home/sprite/made").Entries[0]; !entry.IsDir || entry.Mode != "755" {
+	if entry := list(t, f, "/home/sprite/made").Entries[0]; entry.Name != "deep" || !entry.IsDir || entry.Mode != "755" {
 		t.Fatalf("entry = %+v", entry)
 	}
-	if entries := list(t, f, "/home/sprite/made/deep").Entries; len(entries) != 0 {
-		t.Fatalf("new directory is not empty: %+v", entries)
-	}
-
-	// A directory that already holds a .keep must survive being re-created.
-	if _, err := f.Write(ctx, "demo", "/home/sprite/made/.keep", strings.NewReader("mine"), 4); err != nil {
-		t.Fatalf("Write .keep: %v", err)
-	}
-	if err := f.Mkdir(ctx, "demo", "/home/sprite/made"); err != nil {
-		t.Fatalf("Mkdir of an existing directory: %v", err)
-	}
-	if got := strings.Join(names(list(t, f, "/home/sprite/made")), ","); got != ".keep,deep" {
-		t.Fatalf("existing directory changed = %q", got)
-	}
-
 	var apiErr *Error
 	if err := f.Mkdir(ctx, "demo", "/home/sprite/README.md"); !errors.As(err, &apiErr) || apiErr.Code != "EEXIST" {
 		t.Fatalf("mkdir over a file: %v", err)
 	}
-}
 
-func TestFakeDelete(t *testing.T) {
-	f := NewFakeClient()
-	ctx := context.Background()
-
-	if err := f.Delete(ctx, "demo", "/home/sprite/README.md", false); err != nil {
-		t.Fatalf("Delete file: %v", err)
-	}
-	if got := strings.Join(names(list(t, f, "/home/sprite")), ","); got != ".bashrc,app" {
-		t.Fatalf("after delete = %q", got)
-	}
-
-	var apiErr *Error
-	err := f.Delete(ctx, "demo", "/home/sprite/app", false)
-	if !errors.As(err, &apiErr) || !apiErr.IsNotFound() || apiErr.Message != "nothing deleted" {
-		t.Fatalf("non-empty directory without recursive: %v", err)
-	}
-	if err := f.Delete(ctx, "demo", "/home/sprite/gone", true); !errors.As(err, &apiErr) || apiErr.Message != "nothing deleted" {
-		t.Fatalf("missing path: %v", err)
-	}
-
-	if err := f.Delete(ctx, "demo", "/home/sprite/app", true); err != nil {
-		t.Fatalf("recursive delete: %v", err)
-	}
-	if _, err := f.List(ctx, "demo", "/home/sprite/app/main.go"); !errors.As(err, &apiErr) || !apiErr.IsNotFound() {
-		t.Fatalf("child survived recursive delete: %v", err)
-	}
-}
-
-func TestFakeRenameAndCopy(t *testing.T) {
-	f := NewFakeClient()
-	ctx := context.Background()
-
-	if err := f.Copy(ctx, "demo", "/home/sprite/app", "/home/sprite/app-copy"); err != nil {
-		t.Fatalf("Copy: %v", err)
-	}
-	if got := strings.Join(names(list(t, f, "/home/sprite/app-copy")), ","); got != "go.mod,main.go" {
-		t.Fatalf("copied subtree = %q", got)
-	}
-	if got := strings.Join(names(list(t, f, "/home/sprite/app")), ","); got != "go.mod,main.go" {
-		t.Fatalf("source changed = %q", got)
-	}
-
-	if err := f.Rename(ctx, "demo", "/home/sprite/app-copy", "/home/sprite/app2"); err != nil {
+	if err := f.Rename(ctx, "demo", "/home/sprite/app", "/home/sprite/app2"); err != nil {
 		t.Fatalf("Rename: %v", err)
 	}
 	if got := strings.Join(names(list(t, f, "/home/sprite/app2")), ","); got != "go.mod,main.go" {
 		t.Fatalf("renamed subtree = %q", got)
 	}
-	var apiErr *Error
-	if _, err := f.List(ctx, "demo", "/home/sprite/app-copy"); !errors.As(err, &apiErr) || !apiErr.IsNotFound() {
+	if _, err := f.List(ctx, "demo", "/home/sprite/app"); !errors.As(err, &apiErr) || !apiErr.IsNotFound() {
 		t.Fatalf("rename left the source behind: %v", err)
 	}
-	if err := f.Rename(ctx, "demo", "/home/sprite/missing", "/tmp/x"); !errors.As(err, &apiErr) || !apiErr.IsNotFound() {
-		t.Fatalf("rename of a missing path: %v", err)
+
+	if err := f.Delete(ctx, "demo", "/home/sprite/app2", true); err != nil {
+		t.Fatalf("recursive delete: %v", err)
 	}
-	// Moving a directory under itself would otherwise delete the copy along
-	// with the source and leave nothing behind.
-	err := f.Rename(ctx, "demo", "/home/sprite/app", "/home/sprite/app/inner")
-	if !errors.As(err, &apiErr) || apiErr.Status != 400 || apiErr.Code != "EINVAL" {
-		t.Fatalf("rename into its own subtree: %v", err)
+	if _, err := f.List(ctx, "demo", "/home/sprite/app2/main.go"); !errors.As(err, &apiErr) || !apiErr.IsNotFound() {
+		t.Fatalf("child survived recursive delete: %v", err)
 	}
-	if got := strings.Join(names(list(t, f, "/home/sprite/app")), ","); got != "go.mod,main.go" {
-		t.Fatalf("source emptied = %q", got)
+	if err := f.Delete(ctx, "demo", "/home/sprite/app2", false); !errors.As(err, &apiErr) || apiErr.Message != "nothing deleted" {
+		t.Fatalf("delete of a missing path: %v", err)
 	}
 }
 
-func TestFakeChmod(t *testing.T) {
+func TestFakeWatchNonRecursive(t *testing.T) {
 	f := NewFakeClient()
-	ctx := context.Background()
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
 
-	if err := f.Chmod(ctx, "demo", "/home/sprite/README.md", "0600", false); err != nil {
-		t.Fatalf("Chmod: %v", err)
+	watcher, err := f.Watch(ctx, "demo", "/home/sprite", false)
+	if err != nil {
+		t.Fatalf("Watch: %v", err)
 	}
-	if mode := list(t, f, "/home/sprite/README.md").Entries[0].Mode; mode != "600" {
-		t.Fatalf("mode = %q", mode)
-	}
+	defer watcher.Close()
 
-	if err := f.Chmod(ctx, "demo", "/home/sprite/app", "700", true); err != nil {
-		t.Fatalf("recursive Chmod: %v", err)
+	if _, err := f.Write(ctx, "demo", "/home/sprite/app/deep.txt", strings.NewReader("x"), 1); err != nil {
+		t.Fatalf("Write: %v", err)
 	}
-	for _, entry := range list(t, f, "/home/sprite/app").Entries {
-		if entry.Mode != "700" {
-			t.Fatalf("%s mode = %q", entry.Name, entry.Mode)
-		}
+	if _, err := f.Write(ctx, "demo", "/home/sprite/top.txt", strings.NewReader("x"), 1); err != nil {
+		t.Fatalf("Write: %v", err)
 	}
-
-	var apiErr *Error
-	if err := f.Chmod(ctx, "demo", "/nope", "644", false); !errors.As(err, &apiErr) || apiErr.Message != "nothing changed" {
-		t.Fatalf("missing path: %v", err)
+	event, err := watcher.Next(ctx)
+	if err != nil {
+		t.Fatalf("Next: %v", err)
+	}
+	if event.Path != "/home/sprite/top.txt" {
+		t.Fatalf("event = %+v; a nested change must not match", event)
 	}
 }

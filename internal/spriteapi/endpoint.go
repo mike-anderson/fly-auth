@@ -55,7 +55,8 @@ func (e Endpoint) WSURL(path string, query url.Values) *url.URL {
 	return u
 }
 
-// Authorize adds the bearer token to h.
+// Authorize adds the bearer token to h, or nothing when the endpoint has no
+// token.
 func (e Endpoint) Authorize(h http.Header) {
 	if e.token != "" {
 		h.Set("Authorization", "Bearer "+e.token)

@@ -136,10 +136,10 @@ func validateSprite(entry *registry.Sprite) error {
 	if len(entry.AllowedEmails) == 0 {
 		return errors.New("at least one allowed email is required")
 	}
-	if err := registry.ValidateConsoleEmails(entry.ConsoleEmails, entry.AllowedEmails); err != nil {
+	if err := registry.ValidateGrants("console", entry.ConsoleEmails, entry.AllowedEmails); err != nil {
 		return err
 	}
-	return registry.ValidateFilesEmails(entry.FilesEmails, entry.AllowedEmails)
+	return registry.ValidateGrants("file", entry.FilesEmails, entry.AllowedEmails)
 }
 
 // renderSpriteForm draws the add/edit form. A validation message re-renders the

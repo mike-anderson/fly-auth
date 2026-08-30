@@ -31,6 +31,8 @@ type fakeFile struct {
 	modTime time.Time
 }
 
+// NewFakeClient returns an empty client; each sprite's tree is seeded on first
+// touch.
 func NewFakeClient() *FakeClient {
 	return &FakeClient{sprites: map[string]map[string]*fakeFile{}}
 }
@@ -178,8 +180,7 @@ func (f *FakeClient) Mkdir(_ context.Context, sprite, name string) error {
 		if !existing.dir {
 			return badRequest(name, "EEXIST", "file exists")
 		}
-		// An existing directory is left exactly as it is, like the HTTP
-		// client, which must not touch what is already there.
+		// Left exactly as-is, like the HTTP client.
 		return nil
 	}
 	mkdirInto(tree, name, time.Now())
@@ -248,7 +249,7 @@ func copyInto(tree map[string]*fakeFile, source, dest string) error {
 		to := dest + strings.TrimPrefix(from, source)
 		file := *tree[from]
 		file.data = append([]byte(nil), file.data...)
-		writeInto(tree, to, nil, file.modTime)
+		mkdirInto(tree, path.Dir(to), file.modTime)
 		tree[to] = &file
 	}
 	return nil

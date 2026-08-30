@@ -101,25 +101,6 @@ func listsEmail(list []string, email string) bool {
 	return false
 }
 
-// validateSubset enforces that a grant list stays inside the sprite allowlist,
-// reporting the failure as "<kind> access requires sprite access: <email>".
-func validateSubset(kind string, grants, allowed []string) error {
-	granted := map[string]struct{}{}
-	for _, email := range allowed {
-		granted[strings.ToLower(strings.TrimSpace(email))] = struct{}{}
-	}
-	for _, email := range grants {
-		email = strings.ToLower(strings.TrimSpace(email))
-		if email == "" {
-			continue
-		}
-		if _, ok := granted[email]; !ok {
-			return fmt.Errorf("%s access requires sprite access: %s", kind, email)
-		}
-	}
-	return nil
-}
-
 // Allows reports whether the sprite grants access to the email.
 func (a *Sprite) Allows(email string) bool {
 	return listsEmail(a.AllowedEmails, email)
@@ -137,16 +118,24 @@ func (a *Sprite) AllowsFiles(email string) bool {
 	return listsEmail(a.FilesEmails, email)
 }
 
-// ValidateConsoleEmails enforces that console access is a subset of sprite
-// access: a terminal is strictly more than a browser session.
-func ValidateConsoleEmails(console, allowed []string) error {
-	return validateSubset("console", console, allowed)
-}
-
-// ValidateFilesEmails enforces that file access is a subset of sprite access:
-// reading and writing the disk is strictly more than a browser session.
-func ValidateFilesEmails(files, allowed []string) error {
-	return validateSubset("file", files, allowed)
+// ValidateGrants enforces that a grant list stays inside the sprite allowlist:
+// a terminal or a writable disk is strictly more than a browser session. kind
+// names the grant in the failure.
+func ValidateGrants(kind string, grants, allowed []string) error {
+	granted := map[string]struct{}{}
+	for _, email := range allowed {
+		granted[strings.ToLower(strings.TrimSpace(email))] = struct{}{}
+	}
+	for _, email := range grants {
+		email = strings.ToLower(strings.TrimSpace(email))
+		if email == "" {
+			continue
+		}
+		if _, ok := granted[email]; !ok {
+			return fmt.Errorf("%s access requires sprite access: %s", kind, email)
+		}
+	}
+	return nil
 }
 
 // Store persists and serves the sprite registry.

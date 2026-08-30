@@ -93,21 +93,13 @@ type Client interface {
 	// List returns the directory at path, or the single entry when path is a
 	// file. Entries is never nil.
 	List(ctx context.Context, sprite, path string) (*Listing, error)
-	// Read streams a file. size is the Content-Length or -1. The caller closes
-	// body.
+	// Read streams a file. The caller closes body.
 	Read(ctx context.Context, sprite, path string) (body io.ReadCloser, size int64, err error)
-	// Write stores body at path, creating missing parent directories (the API
-	// does this itself). size is the known length or -1.
 	Write(ctx context.Context, sprite, path string, body io.Reader, size int64) (*WriteResult, error)
-	// Mkdir creates a directory and its parents, and does nothing when path is
-	// already a directory.
 	Mkdir(ctx context.Context, sprite, path string) error
-	// Delete removes a file, or a directory when recursive.
 	Delete(ctx context.Context, sprite, path string, recursive bool) error
 	Rename(ctx context.Context, sprite, source, dest string) error
-	// Copy duplicates source at dest, subtree included.
 	Copy(ctx context.Context, sprite, source, dest string) error
-	// Chmod sets the mode of path, an octal string like "644" or "0644".
 	Chmod(ctx context.Context, sprite, path, mode string, recursive bool) error
 	// Watch subscribes to changes under path. The caller must Close the
 	// returned Watcher.

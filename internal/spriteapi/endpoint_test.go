@@ -74,16 +74,12 @@ func TestWSURL(t *testing.T) {
 }
 
 func TestAuthorize(t *testing.T) {
-	header := http.Header{}
-	NewEndpoint(mustParse(t, "https://api.sprites.dev"), "tok").Authorize(header)
-	if got := header.Get("Authorization"); got != "Bearer tok" {
-		t.Fatalf("Authorization = %q", got)
-	}
-
-	empty := http.Header{}
-	NewEndpoint(mustParse(t, "https://api.sprites.dev"), "").Authorize(empty)
-	if _, ok := empty["Authorization"]; ok {
-		t.Fatal("empty token set an Authorization header")
+	for _, tt := range []struct{ token, want string }{{"tok", "Bearer tok"}, {"", ""}} {
+		header := http.Header{}
+		NewEndpoint(mustParse(t, "https://api.sprites.dev"), tt.token).Authorize(header)
+		if got := header.Get("Authorization"); got != tt.want {
+			t.Fatalf("token %q: Authorization = %q, want %q", tt.token, got, tt.want)
+		}
 	}
 }
 
