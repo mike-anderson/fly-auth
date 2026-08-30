@@ -164,6 +164,17 @@ make air-install   # go install github.com/air-verse/air@latest
 It lands in `$(go env GOPATH)/bin`; the Makefile uses that absolute path and
 falls back to whatever `air` is on `PATH`.
 
+### Git hooks
+
+`make hooks` points `core.hooksPath` at `.githooks` (one-time, per clone). Its
+`pre-commit` rebuilds the stylesheet whenever a commit touches
+`internal/web/templates`, `internal/web/static` or `internal/web/css`, and adds
+the result to the commit — Tailwind tree-shakes against those trees, so a class
+*or a comment that uses a daisyUI component's name as an ordinary word* can
+change `app.css`. It refuses the commit if those sources have unstaged edits,
+since the stylesheet it built would then describe something other than the
+commit. `make check` remains the after-the-fact guard.
+
 ### CSS build
 
 The stylesheet is **compiled**, not pulled from a CDN. `internal/web/css/input.css`

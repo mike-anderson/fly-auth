@@ -1,0 +1,42 @@
+#!/bin/bash
+# Keeps the committed stylesheet in agreement with the templates it is built
+# from: Tailwind tree-shakes against internal/web/templates and
+# internal/web/static, so any edit there — a class, or a comment that happens
+# to use a daisyUI component's name — can change internal/web/static/app.css.
+# Install with `make hooks`.
+set -euo pipefail
+
+cd "$(git rev-parse --show-toplevel)"
+
+CSS_OUT=internal/web/static/app.css
+# The @source globs, plus the theme files the build reads.
+SOURCES=(internal/web/templates internal/web/static internal/web/css)
+
+# Most commits touch none of this; skip the Tailwind run entirely.
+if [ -z "$(git diff --cached --name-only --diff-filter=ACMR -- "${SOURCES[@]}")" ]; then
+  exit 0
+fi
+
+if ! css_log=$(make css 2>&1); then
+  echo "$css_log" >&2
+  echo "pre-commit: make css failed; commit aborted." >&2
+  exit 1
+fi
+
+# Quiet means the rebuild matches what is already staged.
+if git diff --quiet -- "$CSS_OUT"; then
+  exit 0
+fi
+
+# The stylesheet is built from the working tree, so it only describes the
+# commit when the sources it was built from are the ones being committed.
+unstaged=$(git diff --name-only -- "${SOURCES[@]}" | grep -v "^${CSS_OUT}$" || true)
+if [ -n "$unstaged" ]; then
+  echo "pre-commit: $CSS_OUT needs rebuilding, but these sources have unstaged edits:" >&2
+  echo "$unstaged" | sed 's/^/  /' >&2
+  echo "  Stage or stash them so the stylesheet matches the commit." >&2
+  exit 1
+fi
+
+git add "$CSS_OUT"
+echo "pre-commit: rebuilt $CSS_OUT and added it to the commit."

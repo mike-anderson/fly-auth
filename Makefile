@@ -27,7 +27,7 @@ export BIND_HOST
 CSS_IN := internal/web/css/input.css
 CSS_OUT := internal/web/static/app.css
 
-.PHONY: dev preview build test check css css-watch tools air-install
+.PHONY: dev preview build test check css css-watch tools hooks air-install
 
 ## tools: download the pinned Tailwind standalone binary into .tools/.
 ## The daisyUI plugin bundles are committed, so nothing else to fetch.
@@ -79,6 +79,12 @@ check: css
 	@git diff --quiet -- $(CSS_OUT) || { \
 		echo "ERROR: $(CSS_OUT) is stale — run 'make css' and commit the result"; exit 1; }
 	go build ./... && go vet ./... && go test ./...
+
+## hooks: point git at .githooks, whose pre-commit rebuilds the stylesheet
+## and adds it to the commit. One-time, per clone.
+hooks:
+	@git config core.hooksPath .githooks
+	@echo "core.hooksPath -> .githooks"
 
 ## air-install: (re)install the air binary into GOPATH/bin.
 air-install:
