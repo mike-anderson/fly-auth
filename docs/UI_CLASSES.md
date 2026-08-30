@@ -17,6 +17,13 @@ only ships if it appears literally in a file under `internal/web/templates/`
   full name out, e.g. `{{if eq .Kind "success"}}bg-success-bg{{else}}bg-error-bg{{end}}`.
 - Both branches of a Go `{{if}}` are scanned, so conditional classes are fine.
 - Commit the regenerated `internal/web/static/app.css` with your template change.
+  `make check` compares the freshly built stylesheet against the committed one,
+  so a rebuild alone does not satisfy it — the result has to be committed.
+- Scanning does not know prose from markup: a comment that uses a daisyUI
+  component's name as an ordinary word compiles that whole component in. A
+  single "step" in a JSDoc line added all of `steps` (~1.5 kB). If `make check`
+  reports a stale stylesheet after an edit that touched no classes, diff the
+  selectors — the culprit is usually a word in a comment.
 
 ## Overriding daisyUI itself
 
