@@ -1,4 +1,4 @@
-{{define "invader-rects"}}<rect x="2" y="0" width="1" height="1"></rect><rect x="6" y="0" width="1" height="1"></rect><rect x="3" y="1" width="1" height="1"></rect><rect x="5" y="1" width="1" height="1"></rect><rect x="1" y="2" width="1" height="1"></rect><rect x="2" y="2" width="1" height="1"></rect><rect x="3" y="2" width="1" height="1"></rect><rect x="4" y="2" width="1" height="1"></rect><rect x="5" y="2" width="1" height="1"></rect><rect x="6" y="2" width="1" height="1"></rect><rect x="7" y="2" width="1" height="1"></rect><rect x="0" y="3" width="1" height="1"></rect><rect x="1" y="3" width="1" height="1"></rect><rect x="3" y="3" width="1" height="1"></rect><rect x="4" y="3" width="1" height="1"></rect><rect x="5" y="3" width="1" height="1"></rect><rect x="7" y="3" width="1" height="1"></rect><rect x="8" y="3" width="1" height="1"></rect><rect x="0" y="4" width="9" height="1"></rect><rect x="0" y="5" width="1" height="1"></rect><rect x="2" y="5" width="1" height="1"></rect><rect x="4" y="5" width="1" height="1"></rect><rect x="6" y="5" width="1" height="1"></rect><rect x="8" y="5" width="1" height="1"></rect><rect x="1" y="6" width="1" height="1"></rect><rect x="3" y="6" width="1" height="1"></rect><rect x="5" y="6" width="1" height="1"></rect><rect x="7" y="6" width="1" height="1"></rect><rect x="0" y="7" width="1" height="1"></rect><rect x="4" y="7" width="1" height="1"></rect><rect x="8" y="7" width="1" height="1"></rect>{{end}}<!doctype html>
+<!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
@@ -12,6 +12,7 @@
   <script defer src="https://cdn.jsdelivr.net/npm/@alpinejs/csp@3.16.3/dist/cdn.min.js"></script>
 </head>
 <body class="relative h-dvh overflow-hidden">
+  {{template "icon-sheet"}}
   <div class="pointer-events-none absolute inset-0 overflow-hidden max-sm:hidden" aria-hidden="true">
     <svg class="absolute -top-40 -left-36 opacity-55" width="460" height="460" viewBox="0 0 420 420">
       <path class="fill-primary-soft" d="M210 20c80 0 160 60 170 150 8 76-52 150-140 170-90 20-190-30-210-120C10 130 60 40 150 22c20-4 40-2 60-2Z"></path>
@@ -19,16 +20,16 @@
     <svg class="absolute -right-24 -bottom-28 opacity-15" width="320" height="320" viewBox="0 0 300 300">
       <circle class="fill-secondary" cx="150" cy="150" r="150"></circle>
     </svg>
-    <svg class="invader absolute top-22.5 left-30 fill-primary opacity-50 [--r:-8deg]" viewBox="0 0 9 8" width="46" height="41" shape-rendering="crispEdges">{{template "invader-rects"}}</svg>
-    <svg class="invader absolute top-52.5 right-37.5 fill-secondary opacity-50 [--r:10deg] [animation-delay:.8s]" viewBox="0 0 9 8" width="30" height="27" shape-rendering="crispEdges">{{template "invader-rects"}}</svg>
-    <svg class="invader absolute bottom-32.5 left-42.5 fill-primary opacity-25 [--r:6deg] [animation-delay:1.6s]" viewBox="0 0 9 8" width="34" height="30" shape-rendering="crispEdges">{{template "invader-rects"}}</svg>
-    <svg class="invader absolute right-57.5 bottom-15 fill-primary-soft opacity-70 [--r:-5deg] [animation-delay:.3s]" viewBox="0 0 9 8" width="56" height="50" shape-rendering="crispEdges">{{template "invader-rects"}}</svg>
+    <svg class="invader absolute top-22.5 left-30 fill-primary opacity-50 [--r:-8deg]" viewBox="0 0 9 8" width="46" height="41" shape-rendering="crispEdges"><use href="#icon-mascot"></use></svg>
+    <svg class="invader absolute top-52.5 right-37.5 fill-secondary opacity-50 [--r:10deg] [animation-delay:.8s]" viewBox="0 0 9 8" width="30" height="27" shape-rendering="crispEdges"><use href="#icon-mascot"></use></svg>
+    <svg class="invader absolute bottom-32.5 left-42.5 fill-primary opacity-25 [--r:6deg] [animation-delay:1.6s]" viewBox="0 0 9 8" width="34" height="30" shape-rendering="crispEdges"><use href="#icon-mascot"></use></svg>
+    <svg class="invader absolute right-57.5 bottom-15 fill-primary-soft opacity-70 [--r:-5deg] [animation-delay:.3s]" viewBox="0 0 9 8" width="56" height="50" shape-rendering="crispEdges"><use href="#icon-mascot"></use></svg>
   </div>
 
   <div class="relative grid w-dvw h-dvh place-items-center overflow-scroll p-4">
     <div class="relative w-full max-w-110 rounded-box border border-base-300 bg-base-100 px-9.5 py-10.5 shadow-float max-[480px]:px-5.5 max-[480px]:py-7.5" x-data="{{if .Login}}login{{else}}complete{{end}}">
       <div class="mb-6.5 flex items-center gap-3 text-primary">
-        <svg class="h-7 w-8 shrink-0" viewBox="0 0 9 8" fill="currentColor" shape-rendering="crispEdges" aria-hidden="true">{{template "invader-rects"}}</svg>
+        {{template "icon-mascot"}}
         <span class="font-display text-xl leading-none font-extrabold">SPRITES</span>
       </div>
 
@@ -38,12 +39,12 @@
         <div class="mb-6 flex flex-col gap-3">
           <button type="button" class="btn btn-quiet btn-block h-12.5 gap-2.5 text-base"
                   x-bind:disabled="busy" x-on:click="social('google')">
-            {{template "icon-google"}}
+            {{template "icon" "google"}}
             Continue with Google
           </button>
           <button type="button" class="btn btn-quiet btn-block h-12.5 gap-2.5 text-base"
                   x-bind:disabled="busy" x-on:click="social('github')">
-            {{template "icon-github"}}
+            {{template "icon" "github"}}
             Continue with GitHub
           </button>
         </div>

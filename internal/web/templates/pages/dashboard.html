@@ -4,7 +4,7 @@
   <div>
     <p class="text-base pl-2 text-muted">{{if .IsAdmin}}Sprites the gateway knows about, and who can reach them.{{else}}Sprites you can reach through the gateway.{{end}}</p>
   </div>
-  {{if .IsAdmin}}<a class="btn btn-primary btn-chunky" href="/dashboard/sprites/new">{{template "icon-plus"}}Add sprite</a>{{end}}
+  {{if .IsAdmin}}<a class="btn btn-primary btn-chunky" href="/dashboard/sprites/new">{{template "icon-sm" "plus"}}Add sprite</a>{{end}}
 </div>
 <div id="sprites">
 {{if .Sprites}}
@@ -17,22 +17,22 @@
         <th></th>
       </tr>
     </thead>
-    <tbody>
-    {{range $i, $sprite := .Sprites}}
+    <tbody class="hue-cycle">
+    {{range $sprite := .Sprites}}
       <tr>
         <td data-label="">
           <span class="flex items-center gap-3">
-            <span class="tile tile-sm {{template "tile-hue" $i}}"><span class="glyph uppercase">{{if $sprite.Name}}{{slice $sprite.Name 0 1}}{{end}}</span></span>
-            <a class="inline-flex items-center gap-1.5 text-base font-bold link link-primary link-hover" href="https://{{$sprite.Name}}.{{$.Domain}}">{{$sprite.Name}}<span class="text-muted">{{template "icon-external"}}</span></a>
+            <span class="tile tile-sm"><span class="glyph uppercase">{{if $sprite.Name}}{{slice $sprite.Name 0 1}}{{end}}</span></span>
+            <a class="inline-flex items-center gap-1.5 text-base font-bold link link-primary link-hover" href="https://{{$sprite.Name}}.{{$.Domain}}">{{$sprite.Name}}<span class="text-muted">{{template "icon-xs" "external"}}</span></a>
           </span>
         </td>
         {{if $.IsAdmin}}<td class="text-muted" data-label="Allowed emails">{{join $sprite.AllowedEmails ", "}}</td>{{end}}
         <td class="text-right whitespace-nowrap">
           <span class="flex justify-end gap-2 max-md:mt-1.5 max-md:justify-stretch [&>*]:max-md:flex-1">
             {{if $.IsAdmin}}<a class="btn btn-sm btn-outline" href="/dashboard/sprites/{{$sprite.Name}}/edit">Edit</a>{{end}}
-            {{if $sprite.CanConsole}}<a class="btn btn-sm btn-outline" href="/console/{{$sprite.Name}}">{{template "icon-console"}}Console</a>{{end}}
-            {{if $sprite.CanFiles}}<a class="btn btn-sm btn-outline" href="/files/{{$sprite.Name}}">{{template "icon-files"}}Files</a>{{end}}
-            <a class="btn btn-sm btn-outline" href="/keys/{{$sprite.Name}}">{{template "icon-key"}}API keys</a>
+            {{if $sprite.CanConsole}}<a class="btn btn-sm btn-outline" href="/console/{{$sprite.Name}}">{{template "icon" "console"}}Console</a>{{end}}
+            {{if $sprite.CanFiles}}<a class="btn btn-sm btn-outline" href="/files/{{$sprite.Name}}">{{template "icon" "files"}}Files</a>{{end}}
+            <a class="btn btn-sm btn-outline" href="/keys/{{$sprite.Name}}">{{template "icon" "key"}}API keys</a>
             {{if $.IsAdmin}}
             <form method="post" action="/dashboard/sprites/{{$sprite.Name}}/delete"
                   data-confirm="Delete sprite {{$sprite.Name}}? The sprite itself is not destroyed.">

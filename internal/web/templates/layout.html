@@ -15,6 +15,7 @@
   {{block "head" .}}{{end}}
 </head>
 <body class="flex min-h-dvh flex-col">
+  {{template "icon-sheet"}}
   <header class="flex h-15 shrink-0 items-center border-b border-base-300 bg-base-100 lg:h-18">
     <div class="mx-auto flex w-full max-w-6xl items-center justify-between gap-3 px-4.5 lg:px-12">
       <div class="flex min-w-0 items-center gap-3">
@@ -25,15 +26,15 @@
       </div>
       <div class="flex min-w-0 items-center gap-4">
         <button type="button" class="btn btn-square btn-ghost btn-sm text-muted" x-data="theme" x-bind:title="title" x-on:click="cycle" x-cloak>
-          <span x-show="isSystem">{{template "icon-monitor"}}</span>
-          <span x-show="isLight">{{template "icon-sun"}}</span>
-          <span x-show="isDark">{{template "icon-moon"}}</span>
+          <span x-show="isSystem">{{template "icon" "monitor"}}</span>
+          <span x-show="isLight">{{template "icon" "sun"}}</span>
+          <span x-show="isDark">{{template "icon" "moon"}}</span>
         </button>
         <div class="dropdown dropdown-end">
           <div tabindex="0" role="button" aria-label="Account menu" class="flex cursor-pointer items-center gap-3 text-muted">
             <span class="hidden max-w-[28ch] truncate text-sm sm:block">{{.Email}}</span>
             <span class="flex size-8 items-center justify-center rounded-full bg-primary-soft text-xs leading-none font-extrabold text-primary-soft-text lg:size-10 lg:text-sm" aria-hidden="true">{{.Initial}}</span>
-            {{template "icon-chevron"}}
+            {{template "icon-sm" "chevron"}}
           </div>
           <ul tabindex="0" class="menu dropdown-content bg-base-100 rounded-box z-30 w-52 p-2 shadow-lg border border-base-300">
             <li><a href="/account">Account</a></li>

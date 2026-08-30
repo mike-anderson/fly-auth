@@ -10,7 +10,7 @@
 
 {{if .Error}}
 <div role="alert" class="alert alert-soft alert-warning w-fit">
-  {{template "icon-warn"}}<span>{{.Error}}</span>
+  {{template "icon-sm" "warn"}}<span>{{.Error}}</span>
 </div>
 {{end}}
 
@@ -27,7 +27,7 @@
             <div role="tab" x-bind:class="tabClass(session)" x-bind:aria-selected="ariaSelected(session)" x-bind:title="tabTitle(session)" x-on:click="selectTab(session)">
               <span class="max-w-40 truncate" x-text="sessionLabel(session)"></span>
               <button type="button" class="flex size-4 shrink-0 items-center justify-center rounded-full text-inherit opacity-60 hover:bg-error-bg hover:text-error-text hover:opacity-100"
-                      x-bind:aria-label="'Kill session ' + session.id" x-on:click.stop="killSession(session)">{{template "icon-x"}}</button>
+                      x-bind:aria-label="'Kill session ' + session.id" x-on:click.stop="killSession(session)">{{template "icon-xs" "x"}}</button>
             </div>
           </template>
           <div role="tab" class="tab tab-active gap-2 text-xs font-semibold whitespace-nowrap text-terminal-content select-none"
@@ -37,7 +37,7 @@
           </div>
         </div>
         <button type="button" class="flex shrink-0 items-center justify-center gap-1 self-center rounded-selector px-2.5 py-1.75 text-muted hover:bg-base-300/50 hover:text-base-content"
-                aria-label="New session" x-on:click="fresh">{{template "icon-plus"}}</button>
+                aria-label="New session" x-on:click="fresh">{{template "icon-sm" "plus"}}</button>
       </div>
       <span class="mb-2 max-w-72 shrink truncate self-center text-xs font-semibold text-error-text" x-show="notice" x-text="notice"></span>
       <button type="button" title="Reconnect"

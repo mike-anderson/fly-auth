@@ -8,7 +8,7 @@
 
 {{if .Error}}
 <div role="alert" class="alert alert-soft alert-warning w-fit">
-  {{template "icon-warn"}}<span>{{.Error}}</span>
+  {{template "icon-sm" "warn"}}<span>{{.Error}}</span>
 </div>
 {{end}}
 
@@ -38,10 +38,10 @@
     </label>
 
     <button type="button" class="btn btn-sm btn-outline" x-on:click="newFolder">
-      {{template "icon-plus"}}New folder
+      {{template "icon-sm" "plus"}}New folder
     </button>
     <button type="button" class="btn btn-sm btn-primary btn-chunky" x-on:click="$refs.picker.click()">
-      {{template "icon-upload"}}Upload
+      {{template "icon" "upload"}}Upload
     </button>
     <input type="file" multiple hidden x-ref="picker" x-on:change="pickFiles">
   </div>
@@ -60,7 +60,7 @@
         <tr x-show="path !== '/'">
           <td colspan="5">
             <button type="button" class="link link-primary link-hover flex items-center gap-3" x-on:click="up">
-              <span class="tile tile-xs hue-primary">{{template "icon-folder"}}</span>..
+              <span class="tile tile-xs hue-primary">{{template "icon" "folder"}}</span>..
             </button>
           </td>
         </tr>
@@ -68,12 +68,12 @@
           <tr>
             <td>
               <span class="flex items-center gap-3">
-                <span class="tile tile-xs hue-primary" x-show="entry.isDir">{{template "icon-folder"}}</span>
-                <span class="tile tile-xs hue-teal" x-show="!entry.isDir">{{template "icon-file"}}</span>
+                <span class="tile tile-xs hue-primary" x-show="entry.isDir">{{template "icon" "folder"}}</span>
+                <span class="tile tile-xs hue-teal" x-show="!entry.isDir">{{template "icon" "file"}}</span>
                 <button type="button" x-show="entry.isDir" class="link link-primary link-hover" x-on:click="openPath(entry)" x-text="entry.name"></button>
                 <a x-show="!entry.isDir" class="link link-hover inline-flex items-center gap-1.5 font-semibold hover:text-primary"
                    x-bind:href="downloadURL(entry)" x-bind:download="entry.name">
-                  <span x-text="entry.name"></span>{{template "icon-download"}}
+                  <span x-text="entry.name"></span>{{template "icon-sm" "download"}}
                 </a>
               </span>
             </td>
@@ -82,7 +82,7 @@
             <td class="text-muted max-md:hidden" x-bind:title="entry.modTime" x-text="entry.modLabel"></td>
             <td class="text-right">
               <div class="dropdown dropdown-end">
-                <button type="button" tabindex="0" class="btn btn-ghost btn-xs btn-square" x-bind:aria-label="'Actions for ' + entry.name">{{template "icon-more"}}</button>
+                <button type="button" tabindex="0" class="btn btn-ghost btn-xs btn-square" x-bind:aria-label="'Actions for ' + entry.name">{{template "icon-sm" "more"}}</button>
                 <ul tabindex="0" class="menu dropdown-content bg-base-100 rounded-box z-30 w-44 p-1.5 shadow-lg border border-base-300">
                   <li x-show="!entry.isDir"><a x-bind:href="downloadURL(entry)" x-bind:download="entry.name">Download</a></li>
                   <li><button type="button" x-on:click="rename(entry)">Rename</button></li>
@@ -117,7 +117,7 @@
         <span class="font-semibold text-muted" x-show="!upload.uploading && !upload.error">done</span>
         <span class="font-semibold text-error-text" x-show="upload.error" x-text="'failed: ' + upload.error"></span>
         <button type="button" class="tile tile-xs hue-error" aria-label="Dismiss" x-show="!upload.uploading" x-on:click="dismissUpload(upload)">
-          {{template "icon-x"}}
+          {{template "icon-xs" "x"}}
         </button>
       </div>
     </template>

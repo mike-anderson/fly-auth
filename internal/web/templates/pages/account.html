@@ -9,7 +9,7 @@
   <form class="card card-border bg-base-100" x-on:submit.prevent="saveProfile">
     <div class="card-body">
     <h2 class="card-title gap-3">
-      <span class="tile tile-lg hue-primary">{{template "icon-user"}}</span>Profile</h2>
+      <span class="tile tile-lg hue-primary">{{template "icon" "user"}}</span>Profile</h2>
     <fieldset class="fieldset">
       <legend class="fieldset-legend">Name</legend>
       <input class="input w-full" type="text" autocomplete="name" x-model="name">
@@ -27,7 +27,7 @@
   <form class="card card-border bg-base-100" x-on:submit.prevent="changePassword">
     <div class="card-body">
     <h2 class="card-title gap-3">
-      <span class="tile tile-lg hue-primary">{{template "icon-lock"}}</span>Update password</h2>
+      <span class="tile tile-lg hue-primary">{{template "icon" "lock"}}</span>Update password</h2>
     <fieldset class="fieldset">
       <legend class="fieldset-legend">Current password</legend>
       <input class="input w-full" type="password" autocomplete="current-password" required x-model="currentPassword">
@@ -49,7 +49,7 @@
   <form class="card card-border bg-base-100" x-on:submit.prevent="savePhone">
     <div class="card-body">
     <h2 class="card-title gap-3">
-      <span class="tile tile-lg hue-teal">{{template "icon-phone"}}</span>Update phone number</h2>
+      <span class="tile tile-lg hue-teal">{{template "icon" "phone"}}</span>Update phone number</h2>
     <fieldset class="fieldset">
       <legend class="fieldset-legend">Phone number</legend>
       <input class="input w-full" type="tel" autocomplete="tel" placeholder="+15555550123" x-model="phone">

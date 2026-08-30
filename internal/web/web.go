@@ -118,14 +118,6 @@ type Views struct {
 
 var funcs = template.FuncMap{
 	"join": strings.Join,
-	// mod cycles per-row tile hues; the tree-shaken CSS forbids building class
-	// names from parts.
-	"mod": func(a, b int) int {
-		if b == 0 {
-			return 0
-		}
-		return a % b
-	},
 	// dict builds a map from alternating key/value arguments, so a partial can
 	// take more than the single value a pipeline carries.
 	"dict": func(pairs ...any) (map[string]any, error) {

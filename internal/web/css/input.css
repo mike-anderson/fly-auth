@@ -287,11 +287,14 @@
 @utility hue-pink    { --hue: oklch(60% 0.24 340); }
 @utility hue-teal    { --hue: oklch(55% 0.19 170); }
 @utility hue-error   { --hue: var(--error-solid); }
-@utility hue-1 { --hue: var(--color-primary); }
-@utility hue-2 { --hue: oklch(60% 0.24 340); }
-@utility hue-3 { --hue: oklch(55% 0.19 170); }
-@utility hue-4 { --hue: oklch(75% 0.16 80); }
-@utility hue-5 { --hue: oklch(58% 0.19 250); }
+/* Cycles tile hues by row so a list of lettered tiles is not a wall of one colour. */
+@utility hue-cycle {
+  & > :nth-child(5n + 1) .tile { --hue: var(--color-primary); }
+  & > :nth-child(5n + 2) .tile { --hue: oklch(60% 0.24 340); }
+  & > :nth-child(5n + 3) .tile { --hue: oklch(55% 0.19 170); }
+  & > :nth-child(5n + 4) .tile { --hue: oklch(75% 0.16 80); }
+  & > :nth-child(5n + 5) .tile { --hue: oklch(58% 0.19 250); }
+}
 
 @utility icon { @apply size-5 shrink-0; }
 @utility icon-sm { @apply size-4; }

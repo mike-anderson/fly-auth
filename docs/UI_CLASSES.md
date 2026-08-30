@@ -79,9 +79,8 @@ All are `@utility`, so their CSS variables are the API.
 
 - `tile` — embossed icon container, 36px/r13. Sizes `tile-xs` `tile-sm`
   `tile-lg` (each sets `--tile-size` `--tile-radius` `--tile-glyph-size`
-  `--tile-icon-size`). Hues `hue-primary hue-pink hue-teal hue-error`, plus
-  `hue-1 … hue-5` to cycle per row (the `tile-hue` partial picks one from an
-  int index) — all set `--hue`. Light/dark is entirely numeric theme tokens
+  `--tile-icon-size`). Hues `hue-primary hue-pink hue-teal hue-error` set
+  `--hue`; `hue-cycle` on a `<tbody>`/list cycles five hues over its children. Light/dark is entirely numeric theme tokens
   (`--tile-lift` `--tile-nudge` `--tile-outline` `--tile-fill`
   `--tile-glyph-mix`): light = filled hue with an embossed glyph, dark = hue
   outline. Content: an icon template or `<span class="glyph">S</span>`.
@@ -98,11 +97,14 @@ All are `@utility`, so their CSS variables are the API.
   so rows stay one line on a phone.
 - `invader` — bobbing login mascot (`--r` rotates it).
 
-## Icon templates
+## Icons
 
-`{{template "icon-X"}}` for X in `mascot sprites key user console edit external
-plus check warn chevron back copy lock phone mail x monitor sun moon
-github google folder file files upload download more`.
+`partials/icons.html` is one `<symbol>` sheet (`{{template "icon" "sheet"}}`,
+emitted once by the layout) so an icon name is plain data. Draw one with
+`{{template "icon" "key"}}`, or `icon-sm` / `icon-xs` for the smaller sizes;
+`{{template "icon-mascot"}}` is the wordmark invader. Names: `sprites key user
+console edit external plus check warn chevron back copy lock phone mail x
+monitor sun moon github google folder file files upload download more`.
 
 ## Recipes
 
@@ -113,10 +115,10 @@ github google folder file files upload download more`.
     <h1 class="font-display text-2xl font-extrabold lg:text-4xl">Sprites</h1>
     <p class="mt-2 text-base text-muted">Sprites the gateway knows about.</p>
   </div>
-  <a class="btn btn-primary btn-chunky" href="/dashboard/sprites/new">{{template "icon-plus"}}Add sprite</a>
+  <a class="btn btn-primary btn-chunky" href="/dashboard/sprites/new">{{template "icon-sm" "plus"}}Add sprite</a>
 </div>
 <a class="flex w-fit items-center gap-1.5 text-sm font-bold text-muted" href="/dashboard">
-  {{template "icon-back"}}Sprites</a>
+  {{template "icon-xs" "back"}}Sprites</a>
 
 <!-- table card (add `table-stack` to card into rows on mobile) -->
 <div class="table-card table-stack">
@@ -125,12 +127,12 @@ github google folder file files upload download more`.
       <th class="px-6 py-4 text-left text-2xs font-extrabold tracking-wider text-muted uppercase">Name</th>
       <th class="px-6 py-4"></th>
     </tr></thead>
-    <tbody>
-      <tr class="border-t border-base-300 even:bg-surface-3">
+    <tbody class="hue-cycle">
+      <tr>
         <td class="px-6 py-4.5" data-label="Name">
           <span class="flex items-center gap-3 font-bold">
-            <span class="tile tile-sm hue-1"><span class="glyph">S</span></span>
-            <a class="text-primary hover:underline" href="…">sandbox</a>{{template "icon-external"}}
+            <span class="tile tile-sm"><span class="glyph">S</span></span>
+            <a class="text-primary hover:underline" href="…">sandbox</a>{{template "icon-xs" "external"}}
           </span></td>
         <td class="px-6 py-4.5 text-right whitespace-nowrap" data-label="">
           <span class="flex justify-end gap-2 max-md:justify-stretch [&>*]:max-md:flex-1">
@@ -144,7 +146,7 @@ github google folder file files upload download more`.
 <!-- card form -->
 <form class="flex max-w-135 flex-col gap-4.5 rounded-box border border-base-300 bg-base-100 p-6.5" method="post">
   <h2 class="font-display flex items-center gap-3 text-lg font-extrabold">
-    <span class="tile tile-lg hue-teal">{{template "icon-lock"}}</span>Update password</h2>
+    <span class="tile tile-lg hue-teal">{{template "icon" "lock"}}</span>Update password</h2>
   <fieldset class="fieldset">
     <legend class="fieldset-legend">Name</legend>
     <input class="input w-full" name="name">
@@ -164,15 +166,15 @@ a height or a fieldset `gap`. `select` draws its own chevron (CSS gradients, no
 ```html
 <!-- alert pill (success | error | warn) -->
 <div role="alert" class="flex w-fit items-center gap-2.5 rounded-field bg-success-bg px-4.5 py-3 text-sm font-bold text-success-text">
-  {{template "icon-check"}}<span>Sprite saved.</span></div>
+  {{template "icon-sm" "check"}}<span>Sprite saved.</span></div>
 
 <!-- one-time key banner -->
 <div class="flex flex-col gap-3.5 rounded-box border border-warn-border bg-warn-bg p-6">
   <div class="flex items-center gap-2.5 text-base font-extrabold text-warn-text">
-    {{template "icon-warn"}}Copy this key now — it will not be shown again.</div>
+    {{template "icon-sm" "warn"}}Copy this key now — it will not be shown again.</div>
   <div class="flex items-center gap-3 rounded-field border border-warn-border bg-base-100 px-4.5 py-3.5">
     <span class="flex-1 font-mono text-sm break-all">…</span>
-    <button class="btn btn-sm">{{template "icon-copy"}}Copy</button></div></div>
+    <button class="btn btn-sm">{{template "icon-xs" "copy"}}Copy</button></div></div>
 
 <!-- empty state -->
 <div class="flex flex-col items-center gap-3 rounded-field border-2 border-dashed border-border-strong p-9 text-center text-sm text-muted">
@@ -182,7 +184,7 @@ a height or a fieldset `gap`. `select` draws its own chevron (CSS gradients, no
 <div class="flex items-center gap-3 rounded-field bg-surface-2 px-4 py-3 text-sm font-semibold">
   <span class="min-w-0 flex-1 break-all">team@example.com</span>
   <span class="badge badge-soft rounded-selector text-2xs font-extrabold">You</span>
-  <button class="tile tile-xs hue-error" aria-label="Remove">{{template "icon-x"}}</button></div>
+  <button class="tile tile-xs hue-error" aria-label="Remove">{{template "icon-xs" "x"}}</button></div>
 
 <!-- inline code -->
 <code class="rounded-selector bg-code-bg px-2 py-0.5 font-mono text-xs">X-API-Key</code>

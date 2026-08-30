@@ -6,7 +6,7 @@
 </div>
 {{if .Error}}
 <div role="alert" class="alert alert-soft alert-error w-fit">
-  {{template "icon-warn"}}<span>{{.Error}}</span>
+  {{template "icon-sm" "warn"}}<span>{{.Error}}</span>
 </div>
 {{end}}
 <form method="post" class="flex max-w-180 flex-col gap-6">
@@ -55,7 +55,7 @@
     <div class="flex flex-col gap-4.5" x-cloak x-on:combobox-submit="add">
       <div class="flex items-start gap-2.5">
         {{template "combobox" (dict "id" "allowed-entry" "model" "entry" "type" "email" "icon" "mail" "placeholder" "name@company.com" "options" .Suggestions "label" "Email suggestions")}}
-        <button class="btn btn-primary btn-chunky shrink-0" type="button" x-on:click="add">{{template "icon-plus"}}Add</button>
+        <button class="btn btn-primary btn-chunky shrink-0" type="button" x-on:click="add">{{template "icon-sm" "plus"}}Add</button>
       </div>
       <table class="table" x-show="emails.length">
         <thead>
@@ -77,7 +77,7 @@
                 <input type="checkbox" class="checkbox checkbox-sm checkbox-primary block" x-model="row.files" x-bind:aria-label="'File access for ' + row.email">
               </td>
               <td class="text-right">
-                <button class="tile tile-xs hue-error" type="button" x-bind:aria-label="'Remove ' + row.email" x-on:click="remove(row)">{{template "icon-x"}}</button>
+                <button class="tile tile-xs hue-error" type="button" x-bind:aria-label="'Remove ' + row.email" x-on:click="remove(row)">{{template "icon-xs" "x"}}</button>
               </td>
             </tr>
           </template>

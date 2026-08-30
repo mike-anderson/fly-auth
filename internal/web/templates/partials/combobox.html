@@ -4,23 +4,15 @@
      listens for "combobox-submit". Behaviour is in static/app.js.
 
      dict keys: id (unique, ids the input and its options) · model (the host
-     property to bind) · options (suggestions) · placeholder · icon (glyph
-     name, see "combobox-glyph"; omit for no glyph) · hue (glyph tile hue —
-     primary, teal, pink, error) · type (input type, default "text") · label
+     property to bind) · options (suggestions) · placeholder · icon (icon
+     name; omit for no glyph) · hue (full tile hue class, e.g. hue-teal;
+     default hue-primary) · type (input type, default "text") · label
      (accessible name for the suggestion list, default "Suggestions"). */}}
-
-{{/* The glyphs the combobox accepts. Go templates cannot select a template by
-     a runtime name, so the mapping is spelled out. */}}
-{{define "combobox-glyph"}}{{if eq . "mail"}}{{template "icon-mail"}}{{else if eq . "user"}}{{template "icon-user"}}{{else if eq . "key"}}{{template "icon-key"}}{{else if eq . "lock"}}{{template "icon-lock"}}{{else if eq . "phone"}}{{template "icon-phone"}}{{else if eq . "sprites"}}{{template "icon-sprites"}}{{else if eq . "console"}}{{template "icon-console"}}{{end}}{{end}}
-
-{{/* Hues written out in full: the tree-shaken CSS forbids building class names
-     from parts. */}}
-{{define "combobox-hue"}}{{if eq . "teal"}}hue-teal{{else if eq . "pink"}}hue-pink{{else if eq . "error"}}hue-error{{else}}hue-primary{{end}}{{end}}
 
 {{define "combobox"}}
 <div class="dropdown w-full" x-bind:class="openClass" x-data="combobox" x-modelable="value" x-model="{{.model}}"
      data-options="{{join .options ", "}}">
-  {{if .icon}}<span class="tile {{template "combobox-hue" .hue}} absolute top-1/2 left-1.5 z-10 size-7.5 -translate-y-1/2 rounded-selector">{{template "combobox-glyph" .icon}}</span>{{end}}
+  {{if .icon}}<span class="tile {{with .hue}}{{.}}{{else}}hue-primary{{end}} absolute top-1/2 left-1.5 z-10 size-7.5 -translate-y-1/2 rounded-selector">{{template "icon" .icon}}</span>{{end}}
   {{/* No tabindex: daisyUI gives a .dropdown's first tabindex child
        pointer-events:none while open, which would kill typing. */}}
   <input class="input w-full{{if .icon}} pl-12.5{{end}}" id="{{.id}}" type="{{with .type}}{{.}}{{else}}text{{end}}"

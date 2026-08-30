@@ -9,15 +9,15 @@
 </div>
 {{if .Error}}
 <div role="alert" class="alert alert-soft alert-error w-fit">
-  {{template "icon-warn"}}<span>{{.Error}}</span></div>
+  {{template "icon-sm" "warn"}}<span>{{.Error}}</span></div>
 {{end}}
 {{if .NewKey}}
 <div role="alert" class="alert alert-soft alert-warning alert-vertical" x-data="copyKey">
   <div class="flex items-center gap-2.5 text-base font-extrabold">
-    {{template "icon-warn"}}Copy this key now — it will not be shown again.</div>
+    {{template "icon-sm" "warn"}}Copy this key now — it will not be shown again.</div>
   <div class="flex items-center gap-3 rounded-field border border-warn-border bg-base-100 px-4.5 py-3.5">
     <span x-ref="key" class="flex-1 font-mono text-sm break-all">{{.NewKey}}</span>
-    <button class="btn btn-sm" type="button" x-on:click="copy">{{template "icon-copy"}}<span x-text="label">Copy</span></button>
+    <button class="btn btn-sm" type="button" x-on:click="copy">{{template "icon-xs" "copy"}}<span x-text="label">Copy</span></button>
   </div>
 </div>
 {{end}}
