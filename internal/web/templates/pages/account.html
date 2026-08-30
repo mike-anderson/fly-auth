@@ -2,10 +2,6 @@
 {{define "content"}}
 <div class="mx-auto flex w-full max-w-165 flex-col gap-5 lg:gap-7" x-data="account" data-name="{{.Name}}">
 
-  <div class="flex flex-wrap items-center justify-between gap-4">
-    <h1 class="font-display text-2xl font-extrabold lg:text-4xl">Account</h1>
-  </div>
-
   <form class="card card-border bg-base-100" x-on:submit.prevent="saveProfile">
     <div class="card-body">
     <h2 class="card-title gap-3">
