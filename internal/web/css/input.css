@@ -371,33 +371,6 @@
 }
 
 @layer components {
-  /* Outward fillets where the selected tab meets the terminal panel: a
-     radial gradient per corner, transparent inside the arc, a hairline of
-     border on it, panel fill beyond. */
-  .console-tab-fused::before,
-  .console-tab-fused::after {
-    content: "";
-    @apply pointer-events-none absolute bottom-0 size-2.5;
-  }
-  .console-tab-fused::before {
-    left: -10px;
-    background: radial-gradient(
-      circle at 0 0,
-      transparent 9.3px,
-      var(--color-base-300) 9.8px 10.2px,
-      var(--color-terminal) 10.7px
-    );
-  }
-  .console-tab-fused::after {
-    right: -10px;
-    background: radial-gradient(
-      circle at 100% 0,
-      transparent 9.3px,
-      var(--color-base-300) 9.8px 10.2px,
-      var(--color-terminal) 10.7px
-    );
-  }
-
   /* macOS overlay scrollbars would hide that there is scrollback, and
      uncontained scrolling hands momentum to the page at either end. */
   .xterm .xterm-viewport {
@@ -421,91 +394,85 @@
   }
 }
 
-/* Unlayered on purpose: daisyUI emits its components into nested daisyui.*
- * sub-layers of @layer utilities, so @layer components can never beat them
- * and only an unlayered rule (or a top-level utility) can. Unlayered rules
- * also block per-instance utilities on the same properties, so keep this to
- * house looks that every instance wants. */
+/* House looks for daisyUI's own classes, set once so templates carry only
+ * the component class. daisyUI emits its components into nested daisyui.*
+ * sub-layers of @layer utilities, so a rule placed directly in @layer
+ * utilities beats them whatever its specificity, while @layer components
+ * never can. Every selector is wrapped in :where() so it stays at zero
+ * specificity: a per-instance utility (px-0, text-right) and the table-stack
+ * reset both still win. Nothing in this file is unlayered. */
+@layer utilities {
+  :where(.btn) { @apply rounded-[17px]; }
+  :where(.btn-sm) { @apply rounded-[13px]; }
 
-.btn { @apply rounded-[17px]; }
-.btn-sm { @apply rounded-[13px]; }
+  /* At --radius-selector a 20px box is a circle, so a checkbox reads as a radio. */
+  :where(.checkbox) { @apply rounded-[7px]; }
 
-/* At --radius-selector a 20px box is a circle, so a checkbox reads as a radio. */
-.checkbox { @apply rounded-[7px]; }
+  :where(.btn-outline:not(.btn-error, .btn-primary)) {
+    --btn-border: var(--border-strong);
+  }
+  :where(.btn-outline.btn-error) {
+    --btn-border: var(--error-border);
+    --btn-rest-fg: var(--error-text);
+  }
 
-.btn-outline:not(.btn-error, .btn-primary) {
-  --btn-border: var(--border-strong);
-}
-.btn-outline.btn-error {
-  --btn-border: var(--error-border);
-  --btn-rest-fg: var(--error-text);
-}
+  /* daisyUI's resting field border is base-content at 20%; the mockup's is a
+   * token. Focus still gets daisyUI's stronger outline. */
+  :where(.input, .select, .textarea) {
+    --input-color: var(--border-strong);
+  }
+  :where(.input, .select, .textarea):where(:focus-within) {
+    --input-color: var(--color-base-content);
+  }
 
-/* daisyUI's resting field border is base-content at 20%; the mockup's is a
- * token. Focus still gets daisyUI's stronger outline. */
-.input,
-.select,
-.textarea {
-  --input-color: var(--border-strong);
-}
-.input:focus-within,
-.select:focus-within,
-.textarea:focus-within {
-  --input-color: var(--color-base-content);
-}
+  :where(.fieldset-legend) {
+    @apply text-xs font-bold text-muted;
+  }
 
-.fieldset-legend {
-  @apply text-xs font-bold text-muted;
-}
+  :where(.table) {
+    @apply text-sm;
+  }
+  :where(.table th, .table td) {
+    @apply px-6;
+  }
+  :where(.table thead th) {
+    @apply bg-base-200 py-4 text-2xs font-extrabold tracking-wider text-muted uppercase;
+  }
+  :where(.table tbody td) {
+    @apply py-4.5;
+  }
+  :where(.table thead tr :is(td, th), .table tbody tr:not(:last-child) :is(td, th)) {
+    border-bottom-color: var(--color-base-300);
+  }
+  :where(.table-zebra tbody tr:nth-child(even)) {
+    background-color: var(--surface-3);
+  }
 
-/* House looks for daisyUI components, set once so templates carry only the
- * component class. Each overrides a value daisyUI sets on the same class. */
+  :where(.alert) {
+    @apply gap-2.5 rounded-field px-4.5 py-3 text-sm font-bold;
+  }
 
-.table {
-  @apply text-sm;
-}
-.table :where(th, td) {
-  @apply px-6;
-}
-.table :where(thead th) {
-  @apply bg-base-200 py-4 text-2xs font-extrabold tracking-wider text-muted uppercase;
-}
-.table :where(tbody td) {
-  @apply py-4.5;
-}
-.table :where(thead tr :is(td, th), tbody tr:not(:last-child) :is(td, th)) {
-  border-bottom-color: var(--color-base-300);
-}
-.table-zebra tbody tr:where(:nth-child(even)) {
-  background-color: var(--surface-3);
-}
+  :where(.card-border) {
+    border-color: var(--color-base-300);
+  }
+  :where(.card-dash) {
+    border-width: 2px;
+    border-color: var(--border-strong);
+  }
+  :where(.card-body) {
+    --card-p: 1.625rem;
+    @apply gap-4.5;
+  }
+  :where(.card-title) {
+    @apply font-display text-lg font-extrabold;
+  }
 
-.alert {
-  @apply gap-2.5 rounded-field px-4.5 py-3 text-sm font-bold;
-}
+  :where(.divider) {
+    --divider-color: var(--color-base-300);
+    @apply text-xs font-bold text-muted;
+  }
 
-.card-border,
-.card-dash {
-  border-color: var(--color-base-300);
+  :where(.link) {
+    @apply font-bold;
+  }
 }
-.card-dash {
-  border-width: 2px;
-  border-color: var(--border-strong);
-}
-.card-body {
-  --card-p: 1.625rem;
-  @apply gap-4.5;
-}
-.card-title {
-  @apply font-display text-lg font-extrabold;
-}
-
-.divider {
-  --divider-color: var(--color-base-300);
-  @apply text-xs font-bold text-muted;
-}
-
-.link {
-  @apply font-bold;
-}
-

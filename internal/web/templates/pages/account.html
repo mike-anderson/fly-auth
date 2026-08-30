@@ -6,8 +6,9 @@
     <h1 class="font-display text-2xl font-extrabold lg:text-4xl">Account</h1>
   </div>
 
-  <form class="flex flex-col gap-4.5 rounded-box border border-base-300 bg-base-100 p-6.5" x-on:submit.prevent="saveProfile">
-    <h2 class="font-display flex items-center gap-3 text-lg font-extrabold">
+  <form class="card card-border bg-base-100" x-on:submit.prevent="saveProfile">
+    <div class="card-body">
+    <h2 class="card-title gap-3">
       <span class="tile tile-lg hue-primary">{{template "icon-user"}}</span>Profile</h2>
     <fieldset class="fieldset">
       <legend class="fieldset-legend">Name</legend>
@@ -20,10 +21,12 @@
       <span class="text-xs text-faint">Contact an admin to change your email.</span>
     </fieldset>
     <button class="btn btn-primary btn-chunky self-start" type="submit" x-bind:disabled="loading">Save</button>
+    </div>
   </form>
 
-  <form class="flex flex-col gap-4.5 rounded-box border border-base-300 bg-base-100 p-6.5" x-on:submit.prevent="changePassword">
-    <h2 class="font-display flex items-center gap-3 text-lg font-extrabold">
+  <form class="card card-border bg-base-100" x-on:submit.prevent="changePassword">
+    <div class="card-body">
+    <h2 class="card-title gap-3">
       <span class="tile tile-lg hue-primary">{{template "icon-lock"}}</span>Update password</h2>
     <fieldset class="fieldset">
       <legend class="fieldset-legend">Current password</legend>
@@ -40,16 +43,19 @@
       </fieldset>
     </div>
     <button class="btn btn-primary btn-chunky self-start" type="submit" x-bind:disabled="loading">Update password</button>
+    </div>
   </form>
 
-  <form class="flex flex-col gap-4.5 rounded-box border border-base-300 bg-base-100 p-6.5" x-on:submit.prevent="savePhone">
-    <h2 class="font-display flex items-center gap-3 text-lg font-extrabold">
+  <form class="card card-border bg-base-100" x-on:submit.prevent="savePhone">
+    <div class="card-body">
+    <h2 class="card-title gap-3">
       <span class="tile tile-lg hue-teal">{{template "icon-phone"}}</span>Update phone number</h2>
     <fieldset class="fieldset">
       <legend class="fieldset-legend">Phone number</legend>
       <input class="input w-full" type="tel" autocomplete="tel" placeholder="+15555550123" x-model="phone">
     </fieldset>
     <button class="btn btn-primary btn-chunky self-start" type="submit" x-bind:disabled="loading">Save phone number</button>
+    </div>
   </form>
 
   <p class="text-sm" x-text="status" x-bind:class="statusClass"></p>

@@ -25,10 +25,13 @@ nested `daisyui.*` sub-layers **inside `@layer utilities`**. Consequences:
 - A rule in `@layer components` can never beat them, whatever its specificity.
 - A top-level utility can — including everything `@utility` emits. That is the
   first choice for our own components.
-- So can an *unlayered* rule at the bottom of `input.css`. That block is only
-  for house looks on daisyUI's own classes (`.btn`/`.btn-sm` radius,
-  `.checkbox` radius, `.btn-outline`, `--input-color`, `.fieldset-legend`);
-  unlayered rules also block per-instance utilities, so keep it short.
+- So can a rule placed directly in a user `@layer utilities { … }` block. The
+  one at the bottom of `input.css` holds every house look for daisyUI's own
+  classes (`.btn` radius, `.checkbox` radius, `.btn-outline`, `--input-color`,
+  `.fieldset-legend`, `.table`, `.alert`, `.card-*`, `.divider`, `.link`).
+  Every selector there is wrapped in `:where()` so it has zero specificity:
+  a per-instance utility on the same element still wins. Nothing in
+  `input.css` is unlayered.
 - Prefer a component's own CSS variables (`--btn-shadow`, `--btn-color`,
   `--btn-border`, `--input-color`, `--radius-*`, `--size-*`) over redeclaring
   properties. Never reach for `!`.

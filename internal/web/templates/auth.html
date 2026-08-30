@@ -36,27 +36,23 @@
       {{if .Login}}
       <div x-show="isMain">
         <div class="mb-6 flex flex-col gap-3">
-          <button type="button" class="btn btn-quiet btn-block btn-lg"
+          <button type="button" class="btn btn-quiet btn-block h-12.5 gap-2.5 text-base"
                   x-bind:disabled="busy" x-on:click="social('google')">
             {{template "icon-google"}}
             Continue with Google
           </button>
-          <button type="button" class="btn btn-quiet btn-block btn-lg"
+          <button type="button" class="btn btn-quiet btn-block h-12.5 gap-2.5 text-base"
                   x-bind:disabled="busy" x-on:click="social('github')">
             {{template "icon-github"}}
             Continue with GitHub
           </button>
         </div>
 
-        <div class="mb-6 flex items-center gap-3">
-          <span class="h-px flex-1 bg-base-300"></span>
-          <span class="text-xs font-bold text-muted">or</span>
-          <span class="h-px flex-1 bg-base-300"></span>
-        </div>
+        <div class="divider my-0 mb-6">or</div>
 
-        <div class="tabs tabs-box mb-6 gap-0 rounded-field bg-base-200 p-1">
-          <button type="button" class="tab tab-active h-auto flex-1 rounded-field py-2.75 text-sm font-bold" x-bind:class="signinTabClass" x-on:click="selectTab('signin')">Sign in</button>
-          <button type="button" class="tab h-auto flex-1 rounded-field py-2.75 text-sm font-bold" x-bind:class="signupTabClass" x-on:click="selectTab('signup')">Create account</button>
+        <div class="tabs tabs-box mb-6">
+          <button type="button" class="tab flex-1 font-bold" x-bind:class="signinTabClass" x-on:click="selectTab('signin')">Sign in</button>
+          <button type="button" class="tab flex-1 font-bold" x-bind:class="signupTabClass" x-on:click="selectTab('signup')">Create account</button>
         </div>
 
         <form class="flex flex-col gap-4" x-show="isSignin" x-on:submit.prevent="submitSignin">
@@ -78,9 +74,9 @@
         </form>
 
         <div class="mt-5.5 flex flex-col items-center gap-2.75">
-          <div x-show="showMagicLink"><button type="button" class="cursor-pointer text-sm font-bold text-primary hover:underline" x-bind:disabled="busy" x-on:click="magicLink">Email me a sign-in link instead</button></div>
-          <div x-show="isSignin"><button type="button" class="cursor-pointer text-sm font-bold text-primary hover:underline" x-on:click="togglePhoneMode" x-text="phoneModeLabel">Use a phone code instead</button></div>
-          <div><button type="button" class="cursor-pointer text-sm font-semibold text-muted hover:underline" x-bind:disabled="busy" x-on:click="forgotPassword">Forgot password?</button></div>
+          <div x-show="showMagicLink"><button type="button" class="link link-primary link-hover text-sm" x-bind:disabled="busy" x-on:click="magicLink">Email me a sign-in link instead</button></div>
+          <div x-show="isSignin"><button type="button" class="link link-primary link-hover text-sm" x-on:click="togglePhoneMode" x-text="phoneModeLabel">Use a phone code instead</button></div>
+          <div><button type="button" class="link link-hover text-muted text-sm" x-bind:disabled="busy" x-on:click="forgotPassword">Forgot password?</button></div>
         </div>
 
         <form class="flex flex-col gap-4" x-show="isSignup" x-cloak x-on:submit.prevent="submitSignup">
@@ -111,7 +107,7 @@
           <input class="input w-full" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]*" required x-ref="otp" x-model="otp">
         </fieldset>
         <button class="btn btn-primary btn-chunky btn-block" type="submit" x-bind:disabled="busy" x-text="otpLabel">Verify</button>
-        <button type="button" class="cursor-pointer self-center text-sm font-bold text-primary hover:underline" x-bind:disabled="busy" x-on:click="resendOtp">Resend code</button>
+        <button type="button" class="link link-primary link-hover self-center text-sm" x-bind:disabled="busy" x-on:click="resendOtp">Resend code</button>
       </form>
 
       <form class="flex flex-col gap-4" x-show="isReset" x-cloak x-on:submit.prevent="submitReset">

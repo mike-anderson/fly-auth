@@ -5,14 +5,15 @@
   <h1 class="font-display text-2xl font-extrabold lg:text-4xl">{{.Title}}</h1>
 </div>
 {{if .Error}}
-<div role="alert" class="flex w-fit items-center gap-2.5 rounded-field bg-error-bg px-4.5 py-3 text-sm font-bold text-error-text">
+<div role="alert" class="alert alert-soft alert-error w-fit">
   {{template "icon-warn"}}<span>{{.Error}}</span>
 </div>
 {{end}}
 <form method="post" class="flex max-w-180 flex-col gap-6">
   <input type="hidden" name="csrf" value="{{.CSRF}}">
 
-  <div class="flex flex-col gap-5 rounded-box border border-base-300 bg-base-100 p-6.5">
+  <div class="card card-border bg-base-100">
+    <div class="card-body">
     <fieldset class="fieldset">
       <legend class="fieldset-legend">Name</legend>
       <input class="input w-full read-only:cursor-not-allowed read-only:bg-base-200 read-only:text-muted"
@@ -25,16 +26,18 @@
       <input class="input w-full" name="upstream_url" value="{{.Sprite.UpstreamURL}}" placeholder="https://name-{{.OrgID}}.sprites.app">
       <span class="text-xs text-faint">Leave blank to derive https://&lt;name&gt;-{{.OrgID}}.sprites.app</span>
     </fieldset>
+    </div>
   </div>
 
   {{/* Chip editor over three plain comma-separated inputs, which stay the
        submitted fields. Console and Files are per-row flags rather than
        second lists: each is only ever a subset of this one, which the server
        re-checks. */}}
-  <div class="flex flex-col gap-5 rounded-box border border-base-300 bg-base-100 p-6.5"
+  <div class="card card-border bg-base-100"
        x-data="emailList" data-allowed="{{join .Sprite.AllowedEmails ", "}}" data-console="{{join .Sprite.ConsoleEmails ", "}}" data-files="{{join .Sprite.FilesEmails ", "}}">
+    <div class="card-body">
     <div>
-      <h2 class="font-display text-lg font-extrabold">Allowed emails</h2>
+      <h2 class="card-title">Allowed emails</h2>
       <p class="mt-1.5 text-xs text-faint">People who can sign in to this sprite. Tick <span class="font-bold">Console</span> to also let them open a terminal, <span class="font-bold">Files</span> to browse and upload files.</p>
     </div>
 
@@ -54,35 +57,38 @@
         {{template "combobox" (dict "id" "allowed-entry" "model" "entry" "type" "email" "icon" "mail" "placeholder" "name@company.com" "options" .Suggestions "label" "Email suggestions")}}
         <button class="btn btn-primary btn-chunky shrink-0" type="button" x-on:click="add">{{template "icon-plus"}}Add</button>
       </div>
-      <table class="w-full border-collapse text-sm" x-show="emails.length">
+      <table class="table" x-show="emails.length">
         <thead>
-          <tr class="border-b border-base-300">
-            <th class="pb-3 text-left text-2xs font-extrabold tracking-wider text-muted uppercase">Email</th>
-            <th class="w-px pb-3 pl-4 text-left text-2xs font-extrabold tracking-wider text-muted uppercase">Console</th>
-            <th class="w-px pb-3 pl-4 text-left text-2xs font-extrabold tracking-wider text-muted uppercase">Files</th>
-            <th class="w-px pb-3"></th>
+          <tr>
+            <th>Email</th>
+            <th class="w-px">Console</th>
+            <th class="w-px">Files</th>
+            <th class="w-px"></th>
           </tr>
         </thead>
         <tbody>
           <template x-for="row in emails" x-bind:key="row.email">
-            <tr class="border-b border-base-300 last:border-0">
-              <td class="py-3.5 pr-4 font-semibold break-all" x-text="row.email"></td>
-              <td class="py-3.5 pl-4">
+            <tr>
+              <td class="font-semibold break-all" x-text="row.email"></td>
+              <td>
                 <input type="checkbox" class="checkbox checkbox-sm checkbox-primary block" x-model="row.console" x-bind:aria-label="'Console access for ' + row.email">
               </td>
-              <td class="py-3.5 pl-4">
+              <td>
                 <input type="checkbox" class="checkbox checkbox-sm checkbox-primary block" x-model="row.files" x-bind:aria-label="'File access for ' + row.email">
               </td>
-              <td class="py-3.5 pl-4 text-right">
+              <td class="text-right">
                 <button class="tile tile-xs hue-error" type="button" x-bind:aria-label="'Remove ' + row.email" x-on:click="remove(row)">{{template "icon-x"}}</button>
               </td>
             </tr>
           </template>
         </tbody>
       </table>
-      <div class="flex flex-col items-center gap-3 rounded-field border-2 border-dashed border-border-strong p-9 text-center text-sm text-muted" x-show="!emails.length">
-        <span class="text-faint">{{template "icon-mascot"}}</span>No one added yet — start typing an email above.
+      <div class="card card-dash" x-show="!emails.length">
+        <div class="card-body items-center text-center text-sm text-muted">
+          <span class="text-faint">{{template "icon-mascot"}}</span>No one added yet — start typing an email above.
+        </div>
       </div>
+    </div>
     </div>
   </div>
 

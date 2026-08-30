@@ -7,7 +7,7 @@
 </div>
 
 {{if .Error}}
-<div role="alert" class="flex w-fit items-center gap-2.5 rounded-field border border-warn-border bg-warn-bg px-4.5 py-3 text-sm font-bold text-warn-text">
+<div role="alert" class="alert alert-soft alert-warning w-fit">
   {{template "icon-warn"}}<span>{{.Error}}</span>
 </div>
 {{end}}
@@ -28,7 +28,7 @@
     </div>
 
     <button type="button" title="Refresh the listing and reconnect live updates" class="flex items-center gap-2 rounded-selector px-2 py-1 text-xs font-semibold text-muted hover:bg-base-300/60 hover:text-base-content" x-on:click="reconnectLive">
-      <span class="inline-block size-2.5 rounded-full" x-bind:class="liveDotClass"></span>
+      <span class="status status-md" x-bind:class="liveDotClass"></span>
       <span x-text="liveLabel"></span>
     </button>
 
@@ -46,44 +46,44 @@
     <input type="file" multiple hidden x-ref="picker" x-on:change="pickFiles">
   </div>
 
-  <table class="w-full border-collapse text-sm" x-bind:class="tableClass">
+  <table class="table table-zebra table-pin-rows" x-bind:class="tableClass">
       <thead>
-        <tr class="bg-base-200">
-          <th scope="col" class="px-6 py-4 text-left text-2xs font-extrabold tracking-wider text-muted uppercase">Name</th>
-          <th scope="col" class="px-6 py-4 text-left text-2xs font-extrabold tracking-wider text-muted uppercase max-md:hidden">Size</th>
-          <th scope="col" class="px-6 py-4 text-left text-2xs font-extrabold tracking-wider text-muted uppercase max-md:hidden">Mode</th>
-          <th scope="col" class="px-6 py-4 text-left text-2xs font-extrabold tracking-wider text-muted uppercase max-md:hidden">Modified</th>
-          <th scope="col" class="px-6 py-4"></th>
+        <tr>
+          <th scope="col">Name</th>
+          <th scope="col" class="max-md:hidden">Size</th>
+          <th scope="col" class="max-md:hidden">Mode</th>
+          <th scope="col" class="max-md:hidden">Modified</th>
+          <th scope="col"></th>
         </tr>
       </thead>
       <tbody>
-        <tr class="border-t border-base-300 even:bg-surface-3" x-show="path !== '/'">
-          <td class="px-6 py-3.5" colspan="5">
-            <button type="button" class="flex items-center gap-3 font-bold text-primary hover:underline" x-on:click="up">
+        <tr x-show="path !== '/'">
+          <td colspan="5">
+            <button type="button" class="link link-primary link-hover flex items-center gap-3" x-on:click="up">
               <span class="tile tile-xs hue-primary">{{template "icon-folder"}}</span>..
             </button>
           </td>
         </tr>
         <template x-for="entry in visible" x-bind:key="entry.path">
-          <tr class="border-t border-base-300 even:bg-surface-3">
-            <td class="px-6 py-3.5">
+          <tr>
+            <td>
               <span class="flex items-center gap-3">
                 <span class="tile tile-xs hue-primary" x-show="entry.isDir">{{template "icon-folder"}}</span>
                 <span class="tile tile-xs hue-teal" x-show="!entry.isDir">{{template "icon-file"}}</span>
-                <button type="button" x-show="entry.isDir" class="font-bold text-primary hover:underline" x-on:click="openPath(entry)" x-text="entry.name"></button>
-                <a x-show="!entry.isDir" class="inline-flex items-center gap-1.5 font-semibold hover:text-primary hover:underline"
+                <button type="button" x-show="entry.isDir" class="link link-primary link-hover" x-on:click="openPath(entry)" x-text="entry.name"></button>
+                <a x-show="!entry.isDir" class="link link-hover inline-flex items-center gap-1.5 font-semibold hover:text-primary"
                    x-bind:href="downloadURL(entry)" x-bind:download="entry.name">
                   <span x-text="entry.name"></span>{{template "icon-download"}}
                 </a>
               </span>
             </td>
-            <td class="px-6 py-3.5 text-muted max-md:hidden" x-text="entry.sizeLabel"></td>
-            <td class="px-6 py-3.5 font-mono text-muted max-md:hidden" x-text="entry.mode"></td>
-            <td class="px-6 py-3.5 text-muted max-md:hidden" x-bind:title="entry.modTime" x-text="entry.modLabel"></td>
-            <td class="px-6 py-3.5 text-right">
+            <td class="text-muted max-md:hidden" x-text="entry.sizeLabel"></td>
+            <td class="font-mono text-muted max-md:hidden" x-text="entry.mode"></td>
+            <td class="text-muted max-md:hidden" x-bind:title="entry.modTime" x-text="entry.modLabel"></td>
+            <td class="text-right">
               <div class="dropdown dropdown-end">
                 <button type="button" tabindex="0" class="btn btn-ghost btn-xs btn-square" x-bind:aria-label="'Actions for ' + entry.name">{{template "icon-more"}}</button>
-                <ul tabindex="0" class="menu dropdown-content z-30 w-44 rounded-field border border-base-300 bg-base-100 p-1.5 text-sm font-semibold shadow-lg">
+                <ul tabindex="0" class="menu dropdown-content bg-base-100 rounded-box z-30 w-44 p-1.5 shadow-lg border border-base-300">
                   <li x-show="!entry.isDir"><a x-bind:href="downloadURL(entry)" x-bind:download="entry.name">Download</a></li>
                   <li><button type="button" x-on:click="rename(entry)">Rename</button></li>
                   <li><button type="button" x-on:click="copyTo(entry)">Copy to…</button></li>
@@ -97,11 +97,11 @@
       </tbody>
     </table>
 
-  <div class="flex flex-col items-center gap-3 p-9 text-center text-sm text-muted" x-show="empty">
+  <div class="card-body items-center text-center text-sm text-muted" x-show="empty">
     <span class="text-faint">{{template "icon-mascot"}}</span>This folder is empty. Drop files here or use Upload.
   </div>
 
-  <div class="flex flex-col items-center gap-3 p-9 text-center text-sm text-muted" x-show="hiddenOnly">
+  <div class="card-body items-center text-center text-sm text-muted" x-show="hiddenOnly">
     <span class="text-faint">{{template "icon-mascot"}}</span>Only hidden items here — tick Show hidden.
   </div>
 
@@ -109,10 +109,10 @@
     <span class="text-xs font-semibold text-error-text" x-text="notice"></span>
   </div>
 
-  <div class="flex flex-col gap-2.5 rounded-b-box border-t border-base-300 bg-base-200 p-4" x-show="uploads.length">
+  <div class="list gap-2.5 rounded-b-box border-t border-base-300 bg-base-200 p-4" x-show="uploads.length">
     <template x-for="upload in uploads" x-bind:key="upload.id">
-      <div class="flex items-center gap-3 rounded-field bg-base-100 px-4 py-3 text-xs">
-        <span class="min-w-0 flex-1 truncate font-semibold" x-text="upload.name"></span>
+      <div class="list-row items-center bg-base-100 text-xs">
+        <span class="list-col-grow min-w-0 truncate font-semibold" x-text="upload.name"></span>
         <progress class="progress progress-primary w-32" x-bind:value="upload.percent" max="100" x-bind:aria-label="'Uploading ' + upload.name" x-show="upload.uploading"></progress>
         <span class="font-semibold text-muted" x-show="!upload.uploading && !upload.error">done</span>
         <span class="font-semibold text-error-text" x-show="upload.error" x-text="'failed: ' + upload.error"></span>
@@ -134,7 +134,7 @@
           <legend class="fieldset-legend" x-text="prompt.label"></legend>
           <input class="input w-full font-mono" x-model="prompt.value" x-ref="promptInput">
         </fieldset>
-        <div class="modal-action mt-0 flex justify-end gap-2.5">
+        <div class="modal-action mt-0 gap-2.5">
           <button type="button" class="btn btn-sm btn-outline" x-on:click="$refs.prompt.close()">Cancel</button>
           <button type="submit" class="btn btn-sm btn-primary btn-chunky">OK</button>
         </div>
@@ -178,8 +178,8 @@ const LOADING = "opacity-60";
 const TABLE_ROUNDED = "[&_tbody_tr:last-child>td:first-child]:rounded-bl-box [&_tbody_tr:last-child>td:last-child]:rounded-br-box";
 const CRUMB_LINK = "rounded-selector px-1.5 py-0.5 text-muted hover:bg-base-300/60 hover:text-base-content";
 const CRUMB_LAST = "rounded-selector px-1.5 py-0.5 text-base-content";
-const DOT_BASE = "inline-block size-2.5 rounded-full ";
-const LIVE_DOT = { live: "bg-success-text", connecting: "bg-warn-text animate-pulse", offline: "bg-muted", paused: "bg-muted" };
+const DOT_BASE = "status status-md ";
+const LIVE_DOT = { live: "status-success", connecting: "status-warning animate-pulse", offline: "status-neutral", paused: "status-neutral" };
 const LIVE_LABEL = { paused: "paused — click to resume" };
 const SIZE_UNITS = ["B", "KB", "MB", "GB", "TB"];
 /** How many of each unit make up the next one, smallest first; anything past the last is years. */
