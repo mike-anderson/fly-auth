@@ -18,6 +18,7 @@ CREATE TABLE IF NOT EXISTS apps (
   upstream_url   text NOT NULL,
   allowed_emails text[] NOT NULL DEFAULT '{}',
   console_emails text[] NOT NULL DEFAULT '{}',
+  files_emails   text[] NOT NULL DEFAULT '{}',
   created_at     timestamptz NOT NULL DEFAULT now(),
   updated_at     timestamptz NOT NULL DEFAULT now()
 )`
@@ -26,6 +27,10 @@ CREATE TABLE IF NOT EXISTS apps (
 // tool, so columns added after the first release arrive additively.
 const consoleColumn = `
 ALTER TABLE apps ADD COLUMN IF NOT EXISTS console_emails text[] NOT NULL DEFAULT '{}'`
+
+// filesColumn is applied at startup for the same reason as consoleColumn.
+const filesColumn = `
+ALTER TABLE apps ADD COLUMN IF NOT EXISTS files_emails text[] NOT NULL DEFAULT '{}'`
 
 // PGStore is a Postgres-backed registry Store.
 type PGStore struct {
@@ -41,15 +46,18 @@ func NewPGStore(ctx context.Context, pool *pgxpool.Pool) (*PGStore, error) {
 	if _, err := pool.Exec(ctx, consoleColumn); err != nil {
 		return nil, fmt.Errorf("ensure console_emails column: %w", err)
 	}
+	if _, err := pool.Exec(ctx, filesColumn); err != nil {
+		return nil, fmt.Errorf("ensure files_emails column: %w", err)
+	}
 	return &PGStore{pool: pool}, nil
 }
 
 func (s *PGStore) Get(ctx context.Context, name string) (*Sprite, error) {
 	var sprite Sprite
 	err := s.pool.QueryRow(ctx,
-		`SELECT name, upstream_url, allowed_emails, console_emails, created_at, updated_at FROM apps WHERE name = $1`,
+		`SELECT name, upstream_url, allowed_emails, console_emails, files_emails, created_at, updated_at FROM apps WHERE name = $1`,
 		name,
-	).Scan(&sprite.Name, &sprite.UpstreamURL, &sprite.AllowedEmails, &sprite.ConsoleEmails, &sprite.CreatedAt, &sprite.UpdatedAt)
+	).Scan(&sprite.Name, &sprite.UpstreamURL, &sprite.AllowedEmails, &sprite.ConsoleEmails, &sprite.FilesEmails, &sprite.CreatedAt, &sprite.UpdatedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -61,7 +69,7 @@ func (s *PGStore) Get(ctx context.Context, name string) (*Sprite, error) {
 
 func (s *PGStore) List(ctx context.Context) ([]Sprite, error) {
 	rows, err := s.pool.Query(ctx,
-		`SELECT name, upstream_url, allowed_emails, console_emails, created_at, updated_at FROM apps ORDER BY name`)
+		`SELECT name, upstream_url, allowed_emails, console_emails, files_emails, created_at, updated_at FROM apps ORDER BY name`)
 	if err != nil {
 		return nil, fmt.Errorf("list sprites: %w", err)
 	}
@@ -70,7 +78,7 @@ func (s *PGStore) List(ctx context.Context) ([]Sprite, error) {
 	sprites := []Sprite{}
 	for rows.Next() {
 		var sprite Sprite
-		if err := rows.Scan(&sprite.Name, &sprite.UpstreamURL, &sprite.AllowedEmails, &sprite.ConsoleEmails, &sprite.CreatedAt, &sprite.UpdatedAt); err != nil {
+		if err := rows.Scan(&sprite.Name, &sprite.UpstreamURL, &sprite.AllowedEmails, &sprite.ConsoleEmails, &sprite.FilesEmails, &sprite.CreatedAt, &sprite.UpdatedAt); err != nil {
 			return nil, fmt.Errorf("scan sprite: %w", err)
 		}
 		sprites = append(sprites, sprite)
@@ -80,23 +88,22 @@ func (s *PGStore) List(ctx context.Context) ([]Sprite, error) {
 
 func (s *PGStore) Upsert(ctx context.Context, sprite *Sprite) error {
 	// The columns are NOT NULL, and a nil slice encodes as SQL NULL.
-	consoleEmails := sprite.ConsoleEmails
-	if consoleEmails == nil {
-		consoleEmails = []string{}
-	}
-	allowedEmails := sprite.AllowedEmails
-	if allowedEmails == nil {
-		allowedEmails = []string{}
+	notNull := func(s []string) []string {
+		if s == nil {
+			return []string{}
+		}
+		return s
 	}
 	_, err := s.pool.Exec(ctx, `
-INSERT INTO apps (name, upstream_url, allowed_emails, console_emails)
-VALUES ($1, $2, $3, $4)
+INSERT INTO apps (name, upstream_url, allowed_emails, console_emails, files_emails)
+VALUES ($1, $2, $3, $4, $5)
 ON CONFLICT (name) DO UPDATE
 SET upstream_url = EXCLUDED.upstream_url,
     allowed_emails = EXCLUDED.allowed_emails,
     console_emails = EXCLUDED.console_emails,
+    files_emails = EXCLUDED.files_emails,
     updated_at = now()`,
-		sprite.Name, sprite.UpstreamURL, allowedEmails, consoleEmails,
+		sprite.Name, sprite.UpstreamURL, notNull(sprite.AllowedEmails), notNull(sprite.ConsoleEmails), notNull(sprite.FilesEmails),
 	)
 	if err != nil {
 		return fmt.Errorf("upsert sprite %q: %w", sprite.Name, err)

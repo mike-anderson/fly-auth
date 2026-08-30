@@ -20,6 +20,7 @@ import (
 	"fly-auth/internal/auth"
 	"fly-auth/internal/config"
 	"fly-auth/internal/console"
+	"fly-auth/internal/files"
 	"fly-auth/internal/registry"
 )
 
@@ -32,7 +33,7 @@ const (
 
 func main() {
 	cfg := previewConfig()
-	handler := autoSignIn(cfg, app.New(cfg, allowAnyToken, seedRegistry(), seedKeys(), console.NewFakeClient()))
+	handler := autoSignIn(cfg, app.New(cfg, allowAnyToken, seedRegistry(), seedKeys(), console.NewFakeClient(), files.NewFakeClient()))
 	server := &http.Server{
 		Addr:              cfg.Addr(),
 		Handler:           handler,
@@ -111,6 +112,7 @@ func printRoutes(cfg *config.Config) {
 		{"/dashboard/sprites/new", "register a sprite"},
 		{"/dashboard/sprites/sandbox/edit", "edit a sprite"},
 		{"/console/sandbox", "browser console"},
+		{"/files/sandbox", "file explorer"},
 		{"/keys/sandbox", "API keys for one sprite"},
 		{"/account", "account settings"},
 		{"/auth/login", "real login page (not auto-signed-in)"},
@@ -198,6 +200,7 @@ func seedRegistry() *registry.MemStore {
 			UpstreamURL:   "https://sandbox-4kd91.sprites.app",
 			AllowedEmails: []string{previewEmail, "team@andersonapps.ca"},
 			ConsoleEmails: []string{previewEmail, "team@andersonapps.ca"},
+			FilesEmails:   []string{previewEmail, "team@andersonapps.ca"},
 			CreatedAt:     now.Add(-30 * 24 * time.Hour),
 			UpdatedAt:     now.Add(-2 * 24 * time.Hour),
 		},
@@ -213,6 +216,7 @@ func seedRegistry() *registry.MemStore {
 			UpstreamURL:   "https://workbench-2plq7.sprites.app",
 			AllowedEmails: []string{previewEmail, "guest@andersonapps.ca"},
 			ConsoleEmails: []string{"guest@andersonapps.ca"},
+			FilesEmails:   []string{"guest@andersonapps.ca"},
 			CreatedAt:     now.Add(-5 * 24 * time.Hour),
 			UpdatedAt:     now.Add(-1 * time.Hour),
 		},

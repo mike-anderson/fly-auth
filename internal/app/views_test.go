@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"fly-auth/internal/apikey"
+	"fly-auth/internal/auth"
 	"fly-auth/internal/registry"
 	"fly-auth/internal/web"
 )
@@ -22,6 +23,7 @@ var pageViews = map[string]func() web.View{
 	"account":     func() web.View { return &accountView{} },
 	"api_keys":    func() web.View { return &apiKeysView{Sprite: &registry.Sprite{}} },
 	"console":     func() web.View { return &consoleView{Sprite: &registry.Sprite{}, SessionsJSON: "[]"} },
+	"files":       func() web.View { return &filesView{Sprite: &registry.Sprite{}, ListingJSON: "[]"} },
 	"error":       func() web.View { return &errorView{} },
 }
 
@@ -226,9 +228,38 @@ func TestSpriteFormSuggestsKnownEmails(t *testing.T) {
 	if strings.Count(body, `<option value="friend@example.com">`) != 1 {
 		t.Fatalf("expected one option per address, got %q", body)
 	}
-	for _, field := range []string{`name="allowed_emails"`, `name="console_emails"`} {
+	for _, field := range []string{`name="allowed_emails"`, `name="console_emails"`, `name="files_emails"`} {
 		if !strings.Contains(body, field) {
 			t.Fatalf("expected %s on the form, got %q", field, body)
 		}
+	}
+}
+
+func TestDashboardRowsCarryPerSpriteGrants(t *testing.T) {
+	cfg := baseConfig(t)
+	a := &App{cfg: cfg, views: views, logger: slog.Default()}
+	sprites := []registry.Sprite{{
+		Name:          "igor",
+		AllowedEmails: []string{"member@example.com", "ops@example.com"},
+		ConsoleEmails: []string{"ops@example.com"},
+		FilesEmails:   []string{"member@example.com"},
+	}}
+	cases := []struct {
+		email                string
+		wantConsole, wantFil bool
+	}{
+		{"allowed@example.com", true, true},
+		{"member@example.com", false, true},
+		{"ops@example.com", true, false},
+	}
+	req := httptest.NewRequest("GET", "https://sprites.example.com/dashboard", nil)
+	for _, tc := range cases {
+		t.Run(tc.email, func(t *testing.T) {
+			view := a.dashboard(req, &auth.Session{Email: tc.email}, sprites)
+			row := view.Sprites[0]
+			if row.CanConsole != tc.wantConsole || row.CanFiles != tc.wantFil {
+				t.Fatalf("CanConsole=%v CanFiles=%v, want %v/%v", row.CanConsole, row.CanFiles, tc.wantConsole, tc.wantFil)
+			}
+		})
 	}
 }

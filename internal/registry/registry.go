@@ -20,8 +20,11 @@ type Sprite struct {
 	// ConsoleEmails is the subset of AllowedEmails that may open a browser
 	// TTY on the sprite. Admins bypass it.
 	ConsoleEmails []string
-	CreatedAt     time.Time
-	UpdatedAt     time.Time
+	// FilesEmails is the subset of AllowedEmails that may browse, upload, and
+	// download the sprite's files. Admins bypass it.
+	FilesEmails []string
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
 }
 
 var ErrNotFound = errors.New("sprite not found")
@@ -87,22 +90,10 @@ func ValidateUpstream(raw string, isSpriteHost func(*url.URL) bool) error {
 	return nil
 }
 
-// Allows reports whether the sprite grants access to the email.
-func (a *Sprite) Allows(email string) bool {
+// listsEmail reports whether a grant list names the email, case-insensitively.
+func listsEmail(list []string, email string) bool {
 	email = strings.ToLower(email)
-	for _, allowed := range a.AllowedEmails {
-		if allowed == email {
-			return true
-		}
-	}
-	return false
-}
-
-// AllowsConsole reports whether the sprite grants console (TTY) access to the
-// email. It says nothing about HTTP access, which Allows governs.
-func (a *Sprite) AllowsConsole(email string) bool {
-	email = strings.ToLower(email)
-	for _, granted := range a.ConsoleEmails {
+	for _, granted := range list {
 		if granted == email {
 			return true
 		}
@@ -110,20 +101,38 @@ func (a *Sprite) AllowsConsole(email string) bool {
 	return false
 }
 
-// ValidateConsoleEmails enforces that console access is a subset of sprite
-// access: a terminal is strictly more than a browser session.
-func ValidateConsoleEmails(console, allowed []string) error {
+// Allows reports whether the sprite grants access to the email.
+func (a *Sprite) Allows(email string) bool {
+	return listsEmail(a.AllowedEmails, email)
+}
+
+// AllowsConsole reports whether the sprite grants console (TTY) access to the
+// email. It says nothing about HTTP access, which Allows governs.
+func (a *Sprite) AllowsConsole(email string) bool {
+	return listsEmail(a.ConsoleEmails, email)
+}
+
+// AllowsFiles reports whether the sprite grants file access to the email. It
+// says nothing about HTTP access, which Allows governs.
+func (a *Sprite) AllowsFiles(email string) bool {
+	return listsEmail(a.FilesEmails, email)
+}
+
+// ValidateGrants enforces that a grant list stays inside the sprite allowlist:
+// a terminal or a writable disk is strictly more than a browser session. kind
+// names the grant in the failure.
+func ValidateGrants(kind string, grants, allowed []string) error {
 	granted := map[string]struct{}{}
 	for _, email := range allowed {
 		granted[strings.ToLower(strings.TrimSpace(email))] = struct{}{}
 	}
-	for _, email := range console {
+	for _, email := range grants {
 		email = strings.ToLower(strings.TrimSpace(email))
 		if email == "" {
 			continue
 		}
 		if _, ok := granted[email]; !ok {
-			return fmt.Errorf("console access requires sprite access: %s", email)
+			return fmt.Errorf("%s access requires sprite access: %s", kind, email)
 		}
 	}
 	return nil

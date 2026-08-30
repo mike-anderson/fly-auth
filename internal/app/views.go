@@ -18,6 +18,7 @@ var views = must(web.Load(web.Assets))
 type spriteRow struct {
 	registry.Sprite
 	CanConsole bool
+	CanFiles   bool
 }
 
 type dashboardView struct {
@@ -59,6 +60,19 @@ type consoleView struct {
 	// where html/template escapes a plain string correctly.
 	SessionsJSON string
 	// Error explains a failed session list; the terminal still works.
+	Error string
+}
+
+// filesView drives the file explorer page.
+type filesView struct {
+	web.Page
+	Sprite *registry.Sprite
+	// Path is the directory shown first.
+	Path string
+	// ListingJSON is the first directory listing as JSON, embedded so the
+	// table renders without a round trip.
+	ListingJSON string
+	// Error explains a failed first listing; the page still works.
 	Error string
 }
 

@@ -100,6 +100,12 @@ func TestSpriteSaveValidatesAndDerivesUpstream(t *testing.T) {
 			want: http.StatusBadRequest,
 		},
 		{
+			name:     "file access without app access",
+			form:     url.Values{"name": {"igor"}, "allowed_emails": {"friend@example.com"}, "files_emails": {"stranger@example.com"}},
+			want:     http.StatusBadRequest,
+			wantBody: "file access requires sprite access: stranger@example.com",
+		},
+		{
 			name:     "console access without app access",
 			form:     url.Values{"name": {"igor"}, "allowed_emails": {"friend@example.com"}, "console_emails": {"stranger@example.com"}},
 			want:     http.StatusBadRequest,
@@ -165,5 +171,44 @@ func TestSpriteSaveStoresConsoleGrants(t *testing.T) {
 	entry, _ = store.Get(context.Background(), "igor")
 	if len(entry.ConsoleEmails) != 0 {
 		t.Fatalf("expected console list cleared, got %+v", entry.ConsoleEmails)
+	}
+}
+
+func TestSpriteSaveStoresFileGrants(t *testing.T) {
+	cfg := baseConfig(t)
+	store := registry.NewMemStore()
+	server := newServer(cfg, store, apikey.NewMemStore())
+	cookie := sessionCookie(t, cfg, "allowed@example.com")
+
+	form := url.Values{
+		"name":           {"igor"},
+		"upstream_url":   {"https://igor-org.sprites.app"},
+		"allowed_emails": {"friend@example.com, Ops@Example.com"},
+		"files_emails":   {"OPS@example.com"},
+	}
+	if rec := postForm(t, server, cfg, cookie, "/dashboard/sprites/new", form); rec.Code != http.StatusSeeOther {
+		t.Fatalf("expected 303, got %d (%s)", rec.Code, rec.Body.String())
+	}
+	entry, err := store.Get(context.Background(), "igor")
+	if err != nil {
+		t.Fatalf("expected sprite created: %v", err)
+	}
+	if !entry.AllowsFiles("ops@example.com") {
+		t.Fatalf("expected file grant, got %+v", entry.FilesEmails)
+	}
+	if entry.AllowsFiles("friend@example.com") {
+		t.Fatalf("sprite access must not imply file access: %+v", entry.FilesEmails)
+	}
+	if entry.AllowsConsole("ops@example.com") {
+		t.Fatalf("file access must not imply console access: %+v", entry.ConsoleEmails)
+	}
+
+	form.Set("files_emails", "")
+	if rec := postForm(t, server, cfg, cookie, "/dashboard/sprites/igor/edit", form); rec.Code != http.StatusSeeOther {
+		t.Fatalf("expected 303, got %d (%s)", rec.Code, rec.Body.String())
+	}
+	entry, _ = store.Get(context.Background(), "igor")
+	if len(entry.FilesEmails) != 0 {
+		t.Fatalf("expected files list cleared, got %+v", entry.FilesEmails)
 	}
 }

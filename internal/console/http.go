@@ -2,7 +2,6 @@ package console
 
 import (
 	"context"
-	"crypto/tls"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -11,6 +10,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"fly-auth/internal/spriteapi"
 
 	"github.com/coder/websocket"
 )
@@ -24,11 +25,10 @@ const (
 
 // HTTPClient talks to the Sprites API over HTTPS and WSS.
 type HTTPClient struct {
-	base  *url.URL
-	token string
+	spriteapi.Endpoint
 
-	// http serves the JSON endpoints; dialHTTP is pinned to HTTP/1.1 because
-	// a WebSocket upgrade cannot travel over an HTTP/2 connection.
+	// http serves the JSON endpoints; dialHTTP carries the exec upgrade and is
+	// pinned to HTTP/1.1 (see spriteapi.WSTransport).
 	http     *http.Client
 	dialHTTP *http.Client
 }
@@ -39,41 +39,10 @@ var _ Client = (*HTTPClient)(nil)
 // base and Go drops Authorization on a cross-host redirect, so the token never
 // leaves base's own host.
 func NewHTTPClient(base *url.URL, token string) *HTTPClient {
-	transport := http.DefaultTransport.(*http.Transport).Clone()
-	// An empty (non-nil) TLSNextProto disables HTTP/2 for this transport.
-	transport.TLSNextProto = map[string]func(string, *tls.Conn) http.RoundTripper{}
-	transport.ForceAttemptHTTP2 = false
-	normalized := *base
 	return &HTTPClient{
-		base:     &normalized,
-		token:    token,
+		Endpoint: spriteapi.NewEndpoint(base, token),
 		http:     &http.Client{},
-		dialHTTP: &http.Client{Transport: transport},
-	}
-}
-
-func (c *HTTPClient) apiURL(path string, query url.Values) *url.URL {
-	u := *c.base
-	u.Path = strings.TrimRight(c.base.Path, "/") + path
-	u.RawQuery = query.Encode()
-	return &u
-}
-
-// wsURL is apiURL with the scheme swapped to ws/wss.
-func (c *HTTPClient) wsURL(path string, query url.Values) *url.URL {
-	u := c.apiURL(path, query)
-	switch strings.ToLower(u.Scheme) {
-	case "https":
-		u.Scheme = "wss"
-	case "http":
-		u.Scheme = "ws"
-	}
-	return u
-}
-
-func (c *HTTPClient) authorize(header http.Header) {
-	if c.token != "" {
-		header.Set("Authorization", "Bearer "+c.token)
+		dialHTTP: &http.Client{Transport: spriteapi.WSTransport()},
 	}
 }
 
@@ -83,12 +52,12 @@ func (c *HTTPClient) ListSessions(ctx context.Context, sprite string) ([]Session
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
 
-	target := c.apiURL("/v1/sprites/"+url.PathEscape(sprite)+"/exec", nil)
+	target := c.URL(spriteapi.SpritePath(sprite, "/exec"), nil)
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, target.String(), nil)
 	if err != nil {
 		return nil, err
 	}
-	c.authorize(req.Header)
+	c.Authorize(req.Header)
 	resp, err := c.http.Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("list sessions: %w", err)
@@ -118,12 +87,12 @@ func (c *HTTPClient) Kill(ctx context.Context, sprite, id string) error {
 	defer cancel()
 
 	query := url.Values{"signal": {killSignal}, "timeout": {killTimeout.String()}}
-	target := c.apiURL("/v1/sprites/"+url.PathEscape(sprite)+"/exec/"+url.PathEscape(id)+"/kill", query)
+	target := c.URL(spriteapi.SpritePath(sprite, "/exec/"+url.PathEscape(id)+"/kill"), query)
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, target.String(), nil)
 	if err != nil {
 		return err
 	}
-	c.authorize(req.Header)
+	c.Authorize(req.Header)
 	resp, err := c.http.Do(req)
 	if err != nil {
 		return fmt.Errorf("kill session: %w", err)
@@ -143,7 +112,7 @@ func (c *HTTPClient) Dial(ctx context.Context, sprite string, opts DialOptions) 
 	if opts.SessionID != "" {
 		target = c.attachURL(sprite, opts)
 	}
-	ws, err := c.dial(ctx, target)
+	ws, err := c.DialWS(ctx, c.dialHTTP, target)
 	if err != nil {
 		return nil, err
 	}
@@ -178,7 +147,7 @@ func (c *HTTPClient) newSessionURL(sprite string, opts DialOptions) *url.URL {
 	query.Set("stdin", "true")
 	query.Set("rows", strconv.Itoa(opts.Rows))
 	query.Set("cols", strconv.Itoa(opts.Cols))
-	return c.wsURL("/v1/sprites/"+url.PathEscape(sprite)+"/exec", query)
+	return c.WSURL(spriteapi.SpritePath(sprite, "/exec"), query)
 }
 
 // attachURL re-attaches to a running session. The path form is used because
@@ -190,26 +159,5 @@ func (c *HTTPClient) attachURL(sprite string, opts DialOptions) *url.URL {
 		"rows": {strconv.Itoa(opts.Rows)},
 		"cols": {strconv.Itoa(opts.Cols)},
 	}
-	return c.wsURL("/v1/sprites/"+url.PathEscape(sprite)+"/exec/"+url.PathEscape(opts.SessionID), query)
-}
-
-func (c *HTTPClient) dial(ctx context.Context, target *url.URL) (*websocket.Conn, error) {
-	header := http.Header{}
-	c.authorize(header)
-	conn, resp, err := websocket.Dial(ctx, target.String(), &websocket.DialOptions{
-		HTTPClient: c.dialHTTP,
-		HTTPHeader: header,
-	})
-	if resp != nil && resp.Body != nil {
-		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 1<<16))
-		resp.Body.Close()
-	}
-	if err != nil {
-		status := 0
-		if resp != nil {
-			status = resp.StatusCode
-		}
-		return nil, fmt.Errorf("websocket dial failed (HTTP %d): %w", status, err)
-	}
-	return conn, nil
+	return c.WSURL(spriteapi.SpritePath(sprite, "/exec/"+url.PathEscape(opts.SessionID)), query)
 }

@@ -67,23 +67,78 @@ func TestAllowsConsoleIsCaseInsensitive(t *testing.T) {
 	}
 }
 
-func TestValidateConsoleEmailsRequiresSpriteAccess(t *testing.T) {
+func TestAllowsFilesIsCaseInsensitive(t *testing.T) {
+	entry := &Sprite{FilesEmails: []string{"ops@example.com"}}
+	if !entry.AllowsFiles("OPS@Example.com") {
+		t.Fatal("expected case-insensitive files match")
+	}
+	if entry.AllowsFiles("other@example.com") {
+		t.Fatal("unexpected file access for unlisted email")
+	}
+	if entry.Allows("ops@example.com") {
+		t.Fatal("files list must not grant app access")
+	}
+	if (&Sprite{AllowedEmails: []string{"user@example.com"}}).AllowsFiles("user@example.com") {
+		t.Fatal("allowlist must not imply file access")
+	}
+	if (&Sprite{ConsoleEmails: []string{"user@example.com"}}).AllowsFiles("user@example.com") {
+		t.Fatal("console grant must not imply file access")
+	}
+}
+
+func TestValidateGrantsRequiresSpriteAccess(t *testing.T) {
 	allowed := []string{"a@example.com", "b@example.com"}
-	if err := ValidateConsoleEmails(nil, allowed); err != nil {
-		t.Fatalf("empty console list should be valid: %v", err)
+	for _, kind := range []string{"console", "file"} {
+		t.Run(kind, func(t *testing.T) {
+			if err := ValidateGrants(kind, nil, allowed); err != nil {
+				t.Fatalf("empty grant list should be valid: %v", err)
+			}
+			if err := ValidateGrants(kind, []string{"b@example.com"}, allowed); err != nil {
+				t.Fatalf("subset should be valid: %v", err)
+			}
+			if err := ValidateGrants(kind, []string{" A@Example.com "}, allowed); err != nil {
+				t.Fatalf("normalized comparison expected: %v", err)
+			}
+			err := ValidateGrants(kind, []string{"a@example.com", "c@example.com"}, allowed)
+			if err == nil {
+				t.Fatal("expected an error for a grant outside the allowlist")
+			}
+			if err.Error() != kind+" access requires sprite access: c@example.com" {
+				t.Fatalf("unexpected message %q", err.Error())
+			}
+		})
 	}
-	if err := ValidateConsoleEmails([]string{"b@example.com"}, allowed); err != nil {
-		t.Fatalf("subset should be valid: %v", err)
+}
+
+func TestMemStoreRoundTripsGrantLists(t *testing.T) {
+	store := NewMemStore()
+	ctx := context.Background()
+	entry := &Sprite{
+		Name:          "igor",
+		UpstreamURL:   "https://igor-x.sprites.app",
+		AllowedEmails: []string{"ops@example.com", "friend@example.com"},
+		ConsoleEmails: []string{"ops@example.com"},
+		FilesEmails:   []string{"friend@example.com"},
 	}
-	err := ValidateConsoleEmails([]string{"a@example.com", "c@example.com"}, allowed)
-	if err == nil {
-		t.Fatal("expected error for console email outside the allowlist")
+	if err := store.Upsert(ctx, entry); err != nil {
+		t.Fatalf("upsert: %v", err)
 	}
-	if err.Error() != "console access requires sprite access: c@example.com" {
-		t.Fatalf("unexpected message %q", err.Error())
+	got, err := store.Get(ctx, "igor")
+	if err != nil {
+		t.Fatalf("get: %v", err)
 	}
-	if err := ValidateConsoleEmails([]string{" A@Example.com "}, allowed); err != nil {
-		t.Fatalf("normalized comparison expected: %v", err)
+	if !got.AllowsFiles("friend@example.com") || got.AllowsFiles("ops@example.com") {
+		t.Fatalf("files list did not round trip: %+v", got.FilesEmails)
+	}
+	if !got.AllowsConsole("ops@example.com") {
+		t.Fatalf("console list did not round trip: %+v", got.ConsoleEmails)
+	}
+	listed, err := store.List(ctx)
+	if err != nil || len(listed) != 1 {
+		t.Fatalf("list: %v %+v", err, listed)
+	}
+	if !listed[0].AllowsFiles("friend@example.com") {
+		t.Fatalf("files list missing from List: %+v", listed[0])
 	}
 }
 

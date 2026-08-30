@@ -14,7 +14,7 @@ Brand: name is **fly-auth**. Tone: quiet, technical, trustworthy. Primary colour
 ## Technical constraints that shape the design
 
 - Server-rendered HTML styled with **Tailwind CSS 4 + daisyUI 5**, compiled ahead of time by the standalone Tailwind CLI (no Node) from `internal/web/css/input.css`. Tailwind utilities and daisyUI components are both available; the custom theme, tokens and the few bespoke component classes are documented in `docs/UI_CLASSES.md`. The compiled CSS is tree-shaken, so class names must appear literally in templates.
-- No JavaScript framework. Forms post and redirect; local UI state uses **Alpine.js** (CSP build: no inline expressions). Anything that needs rich client state is out of scope.
+- No JavaScript framework. Forms post and redirect; local UI state uses **Alpine.js** (CSP build: expressions are interpreted, never `eval`ed — operators, ternaries and method calls work; arrow functions do not). Anything that needs rich client state is out of scope.
 - No icon font. Icons are inline SVG (currently: sun, moon, monitor, and the section/crumb glyphs).
 - Strict CSP: no inline `<script>` or `style=""` attributes.
 - Must work on mobile. There is no sidebar at any width; tables scroll horizontally inside their container.
@@ -70,8 +70,8 @@ Purpose: a single form to register or update a sprite.
 - First card, two fields, each with a legend and a muted helper line:
   - **Name** — "Subdomain label; lowercase letters, digits, hyphens." (read-only when editing)
   - **Upstream URL** — "Leave blank to derive https://<name>-<org>.sprites.app"
-- Second card, **Allowed emails**: a suggestion combobox plus *Add*, then a table with one row per person. The combobox filters every address already known to the gateway as you type, is drivable by keyboard (arrows highlight, Enter takes the highlight or the typed text, Escape closes), and accepts an address nobody has used before. The table has an `EMAIL | CONSOLE` header row; each row carries the address, a **Console** checkbox, and a red remove button. Console is a checkbox rather than a second list because it can only ever be a subset of this one; removing a person takes their console grant with them. Empty state: "No one added yet — start typing an email above."
-- Without JavaScript the same section degrades to two labelled comma-separated inputs (*Allowed*, *Console*), which are the fields actually submitted.
+- Second card, **Allowed emails**: a suggestion combobox plus *Add*, then a table with one row per person. The combobox filters every address already known to the gateway as you type, is drivable by keyboard (arrows highlight, Enter takes the highlight or the typed text, Escape closes), and accepts an address nobody has used before. The table has an `EMAIL | CONSOLE | FILES` header row; each row carries the address and two checkboxes, **Console** and **Files**, plus a red remove button. Both are checkboxes rather than separate lists because each can only ever be a subset of the allowed list; removing a person takes their console and files grants with them. Empty state: "No one added yet — start typing an email above."
+- Without JavaScript the same section degrades to three labelled comma-separated inputs (*Allowed*, *Console*, *Files*), which are the fields actually submitted.
 - Primary *Save*. Success redirects to Sprites with the "Sprite saved." flash.
 
 ### 4. API keys — `/keys/<sprite>`, anyone with access to that sprite
@@ -103,6 +103,15 @@ Inside the normal layout so the user isn't stranded: heading with a red status b
 ### 7. Planned: Console — `/console/<sprite>` (not built yet; design for it)
 
 A permission-gated browser terminal (xterm.js) attached to a sprite. Expect: heading **<sprite> console** with an *admin* badge, a full-width dark terminal panel filling the remaining viewport height, and a thin toolbar (connection status dot, reconnect, clear). Reuses the shared layout and is linked per-row from the Sprites table.
+
+### 8. Files — `/files/<sprite>`
+
+A permission-gated file browser for a sprite's filesystem, reached the same way as the console. Header row: breadcrumbs *Sprites › \<sprite\> › Files*, *admin* badge. A single card holds the whole component:
+
+- **Toolbar** (`bg-base-200`): the current path as clickable breadcrumb segments, a tiny live/connecting/paused/offline status dot with label — the one manual control: clicking it refetches the listing and reconnects, a *Show hidden* checkbox, *New folder*, and a primary *Upload* button (opens the file picker; the whole card also accepts drag-and-drop).
+- **Listing table**: Name (folder or file tile + name; folders open in place, files download), Size, Mode, Modified — the last three collapse under `md` so the page stays usable on a phone — plus a trailing per-row action menu (kebab button → dropdown): Download (files only), Rename, Copy to…, Permissions, and a red Delete, each confirmed or collected through one shared prompt dialog. A `..` row goes up a level; an empty folder shows the mascot and "This folder is empty."; a reload dims the existing rows rather than blanking them.
+- **Uploads panel**: one row per in-flight or finished upload with a progress bar, a status word, and a dismiss button once it settles.
+- The path is kept in `?path=` so a listing is shareable and back/forward works; the listing itself re-fetches automatically shortly after the gateway reports a filesystem change under the current directory, so multiple viewers (or a shell session) stay in sync without a manual reload.
 
 ## Things to keep
 

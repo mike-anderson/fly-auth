@@ -61,6 +61,8 @@ drop-shadow duo.
 - `.stack-table` — table rows become cards under `md`; add `data-label` per `<td>`.
   Its `md` block is unlayered in `input.css`, since it has to undo the card
   utilities the recipe below puts on the same elements.
+  Dense listings (the files page) skip it and hide the Size/Mode/Modified
+  columns under `md` instead, so rows stay one line on a phone.
 - `.invader` — bobbing login mascot (`--r` rotates it). `.form-status.error` and
   `.tabs .tab.active` back the states the static JS toggles.
 
@@ -68,7 +70,7 @@ drop-shadow duo.
 
 `{{template "icon-X"}}` for X in `mascot sprites key user console edit external
 plus check warn chevron back copy lock phone mail x monitor sun moon
-github google`.
+github google folder file files upload download more`.
 
 ## Recipes
 

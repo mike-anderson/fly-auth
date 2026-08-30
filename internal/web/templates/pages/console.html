@@ -270,8 +270,7 @@ const consoleTerm = function () {
       this.liveTitle = "";
       this.sessionID = sessionID || "";
 
-      const proto = location.protocol === "https:" ? "wss:" : "ws:";
-      let url = `${proto}//${location.host}${this.base}/ws?rows=${this.term.rows || 24}&cols=${this.term.cols || 80}`;
+      let url = window.spritesWS(`${this.base}/ws?rows=${this.term.rows || 24}&cols=${this.term.cols || 80}`);
       if (sessionID) url += `&session=${encodeURIComponent(sessionID)}`;
 
       let socket;

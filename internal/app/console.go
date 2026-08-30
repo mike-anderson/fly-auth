@@ -94,13 +94,6 @@ func (a *App) handleConsoleWS(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	// A websocket request carries no CSRF token and is exempt from the
-	// same-origin policy, so Origin is the only control keeping another site
-	// from opening a terminal with the caller's cookie.
-	if !a.sameOriginWS(r) {
-		http.Error(w, "forbidden origin", http.StatusForbidden)
-		return
-	}
 	sessionID := r.URL.Query().Get("session")
 	if sessionID != "" && !sessionIDPattern.MatchString(sessionID) {
 		http.Error(w, "invalid session id", http.StatusBadRequest)
@@ -108,10 +101,8 @@ func (a *App) handleConsoleWS(w http.ResponseWriter, r *http.Request) {
 	}
 	sprite := a.spriteName(entry)
 
-	// Origin is already checked above against the gateway's base URL.
-	browser, err := websocket.Accept(w, r, &websocket.AcceptOptions{InsecureSkipVerify: true})
-	if err != nil {
-		a.logger.Warn("console websocket accept failed", "sprite", entry.Name, "err", err)
+	browser, ok := a.acceptWS(w, r, "console")
+	if !ok {
 		return
 	}
 	defer browser.CloseNow()
@@ -150,6 +141,24 @@ func (a *App) handleConsoleWS(w http.ResponseWriter, r *http.Request) {
 		"session", upstream.SessionID, "reason", result.Reason,
 		"exit_code", result.ExitCode, "bytes_in", result.BytesToUpstream,
 		"bytes_out", result.BytesToBrowser)
+}
+
+// acceptWS upgrades a browser connection to a websocket. Such a request
+// carries no CSRF token and is exempt from the same-origin policy, so Origin
+// is the only control keeping another site from opening one with the caller's
+// cookie — and having checked it here is what makes skipping the library's own
+// check safe.
+func (a *App) acceptWS(w http.ResponseWriter, r *http.Request, feature string) (*websocket.Conn, bool) {
+	if !a.sameOriginWS(r) {
+		http.Error(w, "forbidden origin", http.StatusForbidden)
+		return nil, false
+	}
+	conn, err := websocket.Accept(w, r, &websocket.AcceptOptions{InsecureSkipVerify: true})
+	if err != nil {
+		a.logger.Warn(feature+" websocket accept failed", "sprite", r.PathValue("sprite"), "err", err)
+		return nil, false
+	}
+	return conn, true
 }
 
 func (a *App) sameOriginWS(r *http.Request) bool {

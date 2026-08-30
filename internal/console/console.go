@@ -12,6 +12,8 @@ import (
 	"sync"
 	"time"
 
+	"fly-auth/internal/spriteapi"
+
 	"github.com/coder/websocket"
 )
 
@@ -82,13 +84,9 @@ type controlMessage struct {
 	Signal string `json:"signal,omitempty"`
 }
 
-const (
-	// sessionInfoTimeout bounds the wait for the server's first text frame,
-	// which includes waking a cold sprite.
-	sessionInfoTimeout = 15 * time.Second
-	// pingInterval matches the SDK's cadence (docs/CONSOLE_PROTOCOL.md §9).
-	pingInterval = 15 * time.Second
-)
+// sessionInfoTimeout bounds the wait for the server's first text frame, which
+// includes waking a cold sprite.
+const sessionInfoTimeout = 15 * time.Second
 
 // Conn wraps an upstream exec WebSocket. It is safe for one reader and one
 // writer goroutine, which is exactly what Bridge uses.
@@ -113,27 +111,8 @@ func newConn(ws *websocket.Conn) *Conn {
 	// session on a large burst.
 	ws.SetReadLimit(-1)
 	c := &Conn{ws: ws, stop: make(chan struct{})}
-	go c.pingLoop()
+	go spriteapi.KeepAlive(ws, c.stop)
 	return c
-}
-
-// pingLoop keeps the connection alive, and the sprite awake, while attached.
-func (c *Conn) pingLoop() {
-	ticker := time.NewTicker(pingInterval)
-	defer ticker.Stop()
-	for {
-		select {
-		case <-c.stop:
-			return
-		case <-ticker.C:
-			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-			err := c.ws.Ping(ctx)
-			cancel()
-			if err != nil {
-				return
-			}
-		}
-	}
 }
 
 // Read returns the next frame, replaying anything buffered during the
