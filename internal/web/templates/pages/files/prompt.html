@@ -1,0 +1,86 @@
+{{define "files-prompt"}}
+<dialog class="modal" x-data="promptDialog" x-ref="prompt" x-on:close="promptClosed">
+  <div class="modal-box flex w-85 max-w-[calc(100vw-2rem)] flex-col gap-4.5 border border-base-300">
+    <form method="dialog" class="flex flex-col gap-4.5" x-on:submit.prevent="promptOK">
+      <div>
+        <h3 class="font-display text-base font-extrabold" x-text="prompt.title"></h3>
+        <p class="mt-1 text-xs text-muted" x-show="prompt.hint" x-text="prompt.hint"></p>
+      </div>
+      <fieldset class="fieldset">
+        <legend class="fieldset-legend" x-text="prompt.label"></legend>
+        <input class="input w-full font-mono" x-model="prompt.value" x-ref="promptInput">
+      </fieldset>
+      <div class="modal-action mt-0 gap-2.5">
+        <button type="button" class="btn btn-sm btn-outline" x-on:click="$refs.prompt.close()">Cancel</button>
+        <button type="submit" class="btn btn-sm btn-primary btn-chunky">OK</button>
+      </div>
+    </form>
+  </div>
+</dialog>
+{{end}}
+
+{{define "files-prompt-scripts"}}
+<script nonce="{{.Nonce}}">
+/**
+ * A one-field modal prompt (x-data="promptDialog").
+ *
+ * Contract — announces itself with "prompt-ready" (detail: this component) so
+ * the explorer can `await ask(opts)`.
+ */
+const promptDialog = function () {
+  return {
+    prompt: { title: "", label: "", hint: "", value: "" },
+
+    init() {
+      this.$dispatch("prompt-ready", this);
+    },
+
+    /**
+     * Open the dialog and resolve with the entered value, or null if it was
+     * cancelled or dismissed with Escape.
+     * @param {object} opts
+     * @param {string} opts.title
+     * @param {string} opts.label
+     * @param {string} [opts.value]
+     * @param {string} [opts.hint]
+     * @returns {Promise<string|null>}
+     */
+    ask(opts) {
+      this.prompt = { title: opts.title || "", label: opts.label || "", hint: opts.hint || "", value: opts.value || "" };
+      this.$refs.prompt.showModal();
+      this.$nextTick(() => {
+        this.$refs.promptInput.focus();
+        this.$refs.promptInput.select();
+      });
+      return new Promise((resolve) => {
+        this.promptResolve = resolve;
+      });
+    },
+
+    /**
+     * Resolve the pending ask() once, whichever way the dialog ended.
+     * @param {string|null} value
+     */
+    settle(value) {
+      const resolve = this.promptResolve;
+      this.promptResolve = null;
+      if (resolve) resolve(value);
+    },
+
+    promptOK() {
+      this.settle(this.prompt.value);
+      this.$refs.prompt.close();
+    },
+
+    /** Fires on Escape and on Cancel too, so any pending prompt still resolves. */
+    promptClosed() {
+      this.settle(null);
+    },
+  };
+};
+
+document.addEventListener("alpine:init", () => {
+  window.Alpine.data("promptDialog", promptDialog);
+});
+</script>
+{{end}}

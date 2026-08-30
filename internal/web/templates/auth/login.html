@@ -31,16 +31,16 @@
           <div class="flex flex-col gap-4" x-show="!phoneMode">
             <fieldset class="fieldset">
               <legend class="fieldset-legend">Email</legend>
-              <input class="input w-full" type="email" autocomplete="email" x-ref="email" x-model="email">
+              <input class="input w-full" type="email" autocomplete="email" x-ref="email" x-model="signin.email">
             </fieldset>
             <fieldset class="fieldset">
               <legend class="fieldset-legend">Password</legend>
-              <input class="input w-full" type="password" autocomplete="current-password" minlength="8" x-model="password">
+              <input class="input w-full" type="password" autocomplete="current-password" minlength="8" x-model="signin.password">
             </fieldset>
           </div>
           <fieldset class="fieldset" x-show="phoneMode" x-cloak>
             <legend class="fieldset-legend">Phone number</legend>
-            <input class="input w-full" type="tel" autocomplete="tel" placeholder="+15555550123" x-model="phone" x-bind:required="phoneMode">
+            <input class="input w-full" type="tel" autocomplete="tel" placeholder="+15555550123" x-model="signin.phone" x-bind:required="phoneMode">
           </fieldset>
           <button class="btn btn-primary btn-chunky btn-block" type="submit" x-bind:disabled="busy" x-text="signinLabel">Sign in</button>
         </form>
@@ -54,29 +54,29 @@
         <form class="flex flex-col gap-4" x-show="isSignup" x-cloak x-on:submit.prevent="submitSignup">
           <fieldset class="fieldset">
             <legend class="fieldset-legend">Name</legend>
-            <input class="input w-full" type="text" autocomplete="name" required x-model="signupName">
+            <input class="input w-full" type="text" autocomplete="name" required x-model="signup.name">
           </fieldset>
           <fieldset class="fieldset">
             <legend class="fieldset-legend">Email</legend>
-            <input class="input w-full" type="email" autocomplete="email" required x-model="signupEmail">
+            <input class="input w-full" type="email" autocomplete="email" required x-model="signup.email">
           </fieldset>
           <fieldset class="fieldset">
             <legend class="fieldset-legend block">Phone <span class="font-medium text-faint">(optional, enables sign-in by text message code)</span></legend>
-            <input class="input w-full" type="tel" autocomplete="tel" placeholder="+15555550123" x-model="signupPhone">
+            <input class="input w-full" type="tel" autocomplete="tel" placeholder="+15555550123" x-model="signup.phone">
           </fieldset>
           <fieldset class="fieldset">
             <legend class="fieldset-legend block">Password <span class="font-medium text-faint">(optional - you can always sign in with an email link instead)</span></legend>
-            <input class="input w-full" type="password" autocomplete="new-password" minlength="8" x-model="signupPassword">
+            <input class="input w-full" type="password" autocomplete="new-password" minlength="8" x-model="signup.password">
           </fieldset>
           <button class="btn btn-primary btn-chunky btn-block" type="submit" x-bind:disabled="busy">Create account</button>
         </form>
       </div>
 
       <form class="flex flex-col gap-4" x-show="isOtp" x-cloak x-on:submit.prevent="submitOtp">
-        <p class="text-sm leading-relaxed text-muted" x-text="otpPrompt">Enter the verification code sent to you.</p>
+        <p class="text-sm leading-relaxed text-muted" x-text="otp.prompt">Enter the verification code sent to you.</p>
         <fieldset class="fieldset">
           <legend class="fieldset-legend">Code</legend>
-          <input class="input w-full" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]*" required x-ref="otp" x-model="otp">
+          <input class="input w-full" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]*" required x-ref="otp" x-model="otp.code">
         </fieldset>
         <button class="btn btn-primary btn-chunky btn-block" type="submit" x-bind:disabled="busy" x-text="otpLabel">Verify</button>
         <button type="button" class="link link-primary link-hover self-center text-sm" x-bind:disabled="busy" x-on:click="resendOtp">Resend code</button>
@@ -86,7 +86,7 @@
         <p class="text-sm leading-relaxed text-muted">Choose a new password for your account.</p>
         <fieldset class="fieldset">
           <legend class="fieldset-legend">New password</legend>
-          <input class="input w-full" type="password" autocomplete="new-password" required minlength="8" x-model="newPassword">
+          <input class="input w-full" type="password" autocomplete="new-password" required minlength="8" x-model="reset.password">
         </fieldset>
         <button class="btn btn-primary btn-chunky btn-block" type="submit" x-bind:disabled="busy">Reset password</button>
       </form>
@@ -104,20 +104,18 @@
     busy: true,
     status: "",
     statusError: false,
-    otpContext: "email",
-    otpPrompt: "",
-    auth: null,
-    resetToken: params.get("token"),
-    email: "", password: "", phone: "", otp: "", newPassword: "",
-    signupName: "", signupEmail: "", signupPhone: "", signupPassword: "",
+    signin: { email: "", password: "", phone: "" },
+    signup: { name: "", email: "", phone: "", password: "" },
+    otp: { code: "", context: "email", prompt: "" },
+    reset: { password: "", token: params.get("token") },
 
     async init() {
-      if (this.resetToken) {
+      if (this.reset.token) {
         this.view = "reset";
         this.say("Enter a new password to finish resetting your account.");
       }
       try {
-        this.auth = await authClient();
+        await neon.client();
       } catch (e) {
         this.say("Sign-in is unavailable right now.", true);
       } finally {
@@ -136,7 +134,7 @@
     get signupTabClass() { return this.tab === "signup" ? "tab-active" : ""; },
     get signinLabel() { return this.phoneMode ? "Text me a sign-in code" : "Sign in"; },
     get phoneModeLabel() { return this.phoneMode ? "Use email and password instead" : "Use a phone code instead"; },
-    get otpLabel() { return this.otpContext === "phone" ? "Sign in" : "Verify email"; },
+    get otpLabel() { return this.otp.context === "phone" ? "Sign in" : "Verify email"; },
 
     /** @param {string} message @param {boolean} [isError] */
     say(message, isError) {
@@ -159,17 +157,18 @@
     async social(provider) {
       this.busy = true;
       this.say(`Redirecting to ${provider}...`);
-      const result = await this.auth.signIn.social({ provider: provider, callbackURL: completeURL() });
-      if (result?.error) {
-        this.say(result.error.message || "Unable to start sign-in.", true);
+      try {
+        await neon.social(provider, completeURL());
+      } catch (error) {
+        this.say(error.message || "Unable to start sign-in.", true);
         this.busy = false;
       }
     },
 
     /** @param {"phone"|"email"} context what the code verifies @param {string} prompt */
     beginOtp(context, prompt) {
-      this.otpContext = context;
-      this.otpPrompt = prompt;
+      this.otp.context = context;
+      this.otp.prompt = prompt;
       this.view = "otp";
       this.$nextTick(() => this.$refs.otp.focus());
     },
@@ -178,22 +177,20 @@
       this.busy = true;
       try {
         if (this.phoneMode) {
-          const phone = this.phone.trim();
+          const phone = this.signin.phone.trim();
           if (!phone) throw new Error("Enter your phone number.");
-          const sent = await this.auth.phoneNumber.sendOtp({ phoneNumber: phone });
-          if (sent?.error) throw new Error(sent.error.message || "Unable to send code");
+          await neon.sendPhoneOtp(phone);
           this.beginOtp("phone", `Enter the code texted to ${phone}.`);
         } else {
-          const email = this.email.trim();
-          if (!email || !this.password) throw new Error("Enter your email and password.");
-          const result = await this.auth.signIn.email({ email: email, password: this.password });
-          if (!result?.error) {
+          const email = this.signin.email.trim();
+          if (!email || !this.signin.password) throw new Error("Enter your email and password.");
+          try {
+            await neon.signInEmail(email, this.signin.password);
             location.assign(completeURL());
-          } else if (this.unverified(result.error)) {
-            await this.auth.emailOtp.sendVerificationOtp({ email: email, type: "email-verification" });
+          } catch (error) {
+            if (!neon.unverified(error)) throw error;
+            await neon.sendEmailOtp(email);
             this.beginOtp("email", `Your email is not verified yet. We sent a new verification code to ${email}.`);
-          } else {
-            throw new Error(result.error.message || "Unable to sign in");
           }
         }
       } catch (error) {
@@ -203,30 +200,23 @@
       }
     },
 
-    /** @param {Object} error an SDK error @returns {boolean} whether it means "verify your email first" */
-    unverified(error) {
-      return (error.code || "").includes("EMAIL_NOT_VERIFIED") || /not verified/i.test(error.message || "");
-    },
-
     /** A blank password creates the account passwordlessly and emails a magic link instead. */
     async submitSignup() {
       this.busy = true;
-      const name = this.signupName.trim();
-      const email = this.signupEmail.trim();
-      const phone = this.signupPhone.trim();
+      const name = this.signup.name.trim();
+      const email = this.signup.email.trim();
+      const phone = this.signup.phone.trim();
       try {
-        if (!this.signupPassword) {
-          const link = await this.auth.signIn.magicLink({ email: email, name: name, callbackURL: completeURL() });
-          if (link?.error) throw new Error(link.error.message || "Unable to create account");
+        if (!this.signup.password) {
+          await neon.magicLink(email, completeURL(), name);
           this.view = "sent";
           this.say("Account started. Check your email for a sign-in link to finish.");
           return;
         }
-        const payload = { email: email, password: this.signupPassword, name: name };
+        const payload = { email: email, password: this.signup.password, name: name };
         if (phone) payload.phoneNumber = phone;
-        const result = await this.auth.signUp.email(payload);
-        if (result?.error) throw new Error(result.error.message || "Unable to create account");
-        this.email = email;
+        await neon.signUpEmail(payload);
+        this.signin.email = email;
         this.beginOtp("email", "Check your email for a verification code.");
       } catch (error) {
         this.say(error.message || "Unable to create account.", true);
@@ -238,11 +228,12 @@
     async submitOtp() {
       this.busy = true;
       try {
-        const otp = this.otp.trim();
-        const result = this.otpContext === "phone"
-          ? await this.auth.phoneNumber.verify({ phoneNumber: this.phone.trim(), code: otp })
-          : await this.auth.emailOtp.verifyEmail({ email: this.email.trim(), otp: otp });
-        if (result?.error) throw new Error(result.error.message || "Unable to verify code");
+        const code = this.otp.code.trim();
+        if (this.otp.context === "phone") {
+          await neon.verifyPhoneOtp(this.signin.phone.trim(), code);
+        } else {
+          await neon.verifyEmailOtp(this.signin.email.trim(), code);
+        }
         location.assign(completeURL());
       } catch (error) {
         this.say(error.message || "Unable to verify code.", true);
@@ -251,18 +242,28 @@
     },
 
     async resendOtp() {
-      const result = this.otpContext === "phone"
-        ? await this.auth.phoneNumber.sendOtp({ phoneNumber: this.phone.trim() })
-        : await this.auth.emailOtp.sendVerificationOtp({ email: this.email.trim(), type: "email-verification" });
-      this.say(result?.error ? (result.error.message || "Unable to resend code.") : "Code resent.", Boolean(result?.error));
+      try {
+        if (this.otp.context === "phone") {
+          await neon.sendPhoneOtp(this.signin.phone.trim());
+        } else {
+          await neon.sendEmailOtp(this.signin.email.trim());
+        }
+        this.say("Code resent.");
+      } catch (error) {
+        this.say(error.message || "Unable to resend code.", true);
+      }
     },
 
     async magicLink() {
-      const email = this.email.trim();
+      const email = this.signin.email.trim();
       if (!email) return this.needEmail();
       this.say("Sending sign-in link...");
-      const result = await this.auth.signIn.magicLink({ email: email, callbackURL: completeURL() });
-      this.say(result?.error ? (result.error.message || "Unable to send link.") : "Check your email for a sign-in link.", Boolean(result?.error));
+      try {
+        await neon.magicLink(email, completeURL());
+        this.say("Check your email for a sign-in link.");
+      } catch (error) {
+        this.say(error.message || "Unable to send link.", true);
+      }
     },
 
     needEmail() {
@@ -271,19 +272,22 @@
     },
 
     async forgotPassword() {
-      const email = this.email.trim();
+      const email = this.signin.email.trim();
       if (!email) return this.needEmail();
       this.say("Sending reset link...");
       const redirectTo = new URL("/auth/login", location.origin).href;
-      const result = await this.auth.requestPasswordReset({ email: email, redirectTo: redirectTo });
-      this.say(result?.error ? (result.error.message || "Unable to send reset link.") : "If that email has an account, a reset link is on its way.", Boolean(result?.error));
+      try {
+        await neon.requestPasswordReset(email, redirectTo);
+        this.say("If that email has an account, a reset link is on its way.");
+      } catch (error) {
+        this.say(error.message || "Unable to send reset link.", true);
+      }
     },
 
     async submitReset() {
       this.busy = true;
       try {
-        const result = await this.auth.resetPassword({ newPassword: this.newPassword, token: this.resetToken });
-        if (result?.error) throw new Error(result.error.message || "Unable to reset password");
+        await neon.resetPassword(this.reset.password, this.reset.token);
         this.view = "main";
         this.selectTab("signin");
         this.say("Password reset. Sign in with your new password.");

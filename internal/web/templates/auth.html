@@ -9,6 +9,7 @@
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Sora:wght@600;700;800&family=Manrope:wght@400;500;600;700;800&display=swap">
   <link rel="stylesheet" href="/static/app.css">
   <script src="/static/app.js"></script>
+  <script src="/static/neon.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/@alpinejs/csp@3.16.3/dist/cdn.min.js"></script>
 </head>
 <body class="relative h-dvh overflow-hidden">
@@ -38,12 +39,6 @@
     const url = new URL("/auth/complete", location.origin);
     url.searchParams.set("return_to", returnTo);
     return url.href;
-  };
-
-  /** @returns {Promise<object>} the Neon auth client, loaded on demand */
-  const authClient = async () => {
-    const sdk = await import("https://esm.sh/@neondatabase/neon-js@0.6.2-beta/auth");
-    return sdk.createAuthClient(new URL("/api/auth", location.origin).href, { fetchOptions: { credentials: "include" } });
   };
   </script>
   {{block "scripts" .}}{{end}}

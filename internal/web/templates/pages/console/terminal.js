@@ -1,0 +1,72 @@
+const consoleTerminal = (() => {
+  /** duskfox palette. The panel is always dark regardless of page theme. */
+  const THEME = {
+    background: "#232136", foreground: "#e0def4", cursor: "#e0def4", cursorAccent: "#232136", selectionBackground: "#433c59",
+    black: "#393552", red: "#eb6f92", green: "#a3be8c", yellow: "#f6c177", blue: "#569fba", magenta: "#c4a7e7", cyan: "#9ccfd8", white: "#e0def4",
+    brightBlack: "#47407d", brightRed: "#f083a2", brightGreen: "#b1d196", brightYellow: "#f9cb8c", brightBlue: "#65b1cd", brightMagenta: "#ccb1ed", brightCyan: "#a6dae3", brightWhite: "#e2e0f7",
+  };
+
+  /**
+   * Build an xterm.js terminal wired to the fit addon, opened on `el`.
+   * @param {HTMLElement} el
+   * @returns {{term: Object, fit: Object, fitNow: () => void}}
+   */
+  const createTerminal = (el) => {
+    const term = new window.Terminal({
+      cursorBlink: true,
+      fontFamily: "ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace",
+      fontSize: 13,
+      theme: THEME,
+    });
+    const fit = new window.FitAddon.FitAddon();
+    term.loadAddon(fit);
+    term.open(el);
+    // The DOM renderer injects a per-cell colour stylesheet at runtime,
+    // which style-src blocks; the canvas renderer paints from THEME.
+    // (static/xterm.css is the layout stylesheet and is needed either way.)
+    try {
+      term.loadAddon(new window.CanvasAddon.CanvasAddon());
+    } catch (e) {
+      /* addon unavailable: xterm falls back to its DOM renderer */
+    }
+
+    const fitNow = () => {
+      try {
+        fit.fit();
+      } catch (e) {
+        /* not laid out yet; x-resize will retry */
+      }
+    };
+
+    return { term, fit, fitNow };
+  };
+
+  /**
+   * POSIX basename: trailing slashes stripped, last segment returned.
+   * @param {string} path
+   * @returns {string} "" for "" or "/"
+   */
+  const basename = (path) => {
+    const trimmed = (path || "").replace(/\/+$/, "");
+    return trimmed.slice(trimmed.lastIndexOf("/") + 1);
+  };
+
+  /**
+   * @param {string} path
+   * @returns {boolean} whether path is a user's home directory itself
+   */
+  const isHomeDir = (path) => path === "~" || /\/home\/[^/]+$/.test(path);
+
+  /**
+   * Working directory from a bash window title ("user@host: /etc/apt").
+   * @param {string} title
+   * @returns {string} "" when the title is not a prompt title
+   */
+  const promptPath = (title) => {
+    const at = (title || "").lastIndexOf(": ");
+    if (at === -1 || title.slice(0, at).indexOf("@") === -1) return "";
+    return title.slice(at + 2).trim();
+  };
+
+  return Object.freeze({ THEME, createTerminal, basename, isHomeDir, promptPath });
+})();

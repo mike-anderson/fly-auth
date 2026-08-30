@@ -19,17 +19,8 @@
 
     async init() {
       try {
-        const auth = await authClient();
-        const sessionResult = await auth.getSession();
-        if (sessionResult.error) throw new Error(sessionResult.error.message || "Unable to establish Neon session");
-        let token = sessionResult.data?.session?.access_token;
-        if (!token) {
-          const tokenResponse = await fetch("/api/auth/token", { credentials: "same-origin" });
-          const tokenResult = await tokenResponse.json();
-          if (!tokenResponse.ok) throw new Error(tokenResult.message || "Unable to retrieve access token");
-          token = tokenResult.token;
-        }
-        if (!token) throw new Error("No access token returned");
+        const session = await neon.getSession();
+        const token = session?.session?.access_token || await neon.accessToken();
         const response = await fetch("/auth/callback", {
           method: "POST",
           credentials: "same-origin",
