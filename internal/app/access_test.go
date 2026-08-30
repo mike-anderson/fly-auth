@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strings"
 	"testing"
 
 	"fly-auth/internal/apikey"
@@ -64,6 +65,37 @@ func TestPostRoutesRequireCSRF(t *testing.T) {
 	}
 }
 
+// The header is for bodies that cannot carry a form field; a form post must
+// still be judged on its field, whatever header came with it.
+func TestCSRFAcceptsEitherTheHeaderOrTheField(t *testing.T) {
+	cfg := baseConfig(t)
+	app := &App{cfg: cfg}
+	cookie := sessionCookie(t, cfg, "allowed@example.com")
+	token := csrfToken(cfg, cookie)
+
+	form := url.Values{"csrf": {token}}
+	request := func(header string) *http.Request {
+		req := httptest.NewRequest("POST", "https://sprites.example.com/x", strings.NewReader(form.Encode()))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		req.AddCookie(cookie)
+		if header != "" {
+			req.Header.Set(headerCSRFToken, header)
+		}
+		return req
+	}
+	for _, header := range []string{"", "stray"} {
+		if !app.csrfValid(request(header)) {
+			t.Fatalf("form field rejected with header %q", header)
+		}
+	}
+	headerOnly := httptest.NewRequest("PUT", "https://sprites.example.com/x", strings.NewReader("raw body"))
+	headerOnly.AddCookie(cookie)
+	headerOnly.Header.Set(headerCSRFToken, token)
+	if !app.csrfValid(headerOnly) {
+		t.Fatal("header token rejected on a body that carries no field")
+	}
+}
+
 func TestCanConsole(t *testing.T) {
 	a := &App{cfg: baseConfig(t)}
 	entry := &registry.Sprite{
@@ -94,6 +126,42 @@ func TestCanConsole(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := a.canConsole(tc.entry, tc.email); got != tc.want {
 				t.Fatalf("canConsole(%q) = %v, want %v", tc.email, got, tc.want)
+			}
+		})
+	}
+}
+
+func TestCanFiles(t *testing.T) {
+	a := &App{cfg: baseConfig(t)}
+	entry := &registry.Sprite{
+		Name:          "igor",
+		AllowedEmails: []string{"friend@example.com", "ops@example.com"},
+		FilesEmails:   []string{"ops@example.com"},
+	}
+	// A row written outside the form can hold a files grant the allowlist does
+	// not: file access must never outrank plain HTTP access.
+	stale := &registry.Sprite{
+		Name:          "igor",
+		AllowedEmails: []string{"friend@example.com"},
+		FilesEmails:   []string{"ghost@example.com"},
+	}
+	cases := []struct {
+		name  string
+		entry *registry.Sprite
+		email string
+		want  bool
+	}{
+		{"admin", entry, "allowed@example.com", true},
+		{"listed for files", entry, "OPS@Example.com", true},
+		{"sprite access only", entry, "friend@example.com", false},
+		{"missing sprite", nil, "ops@example.com", false},
+		{"files without sprite access", stale, "ghost@example.com", false},
+		{"nobody", entry, "stranger@example.com", false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := a.canFiles(tc.entry, tc.email); got != tc.want {
+				t.Fatalf("canFiles(%q) = %v, want %v", tc.email, got, tc.want)
 			}
 		})
 	}

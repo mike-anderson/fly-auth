@@ -27,23 +27,26 @@
     </fieldset>
   </div>
 
-  {{/* Chip editor over two plain comma-separated inputs, which stay the
-       submitted fields. Console is a per-row flag rather than a second list:
-       it is only ever a subset of this one, which the server re-checks. */}}
+  {{/* Chip editor over three plain comma-separated inputs, which stay the
+       submitted fields. Console and Files are per-row flags rather than
+       second lists: each is only ever a subset of this one, which the server
+       re-checks. */}}
   <div class="flex flex-col gap-5 rounded-3xl border border-base-300 bg-base-100 p-[26px]"
-       x-data="emailList" data-allowed="{{join .Sprite.AllowedEmails ", "}}" data-console="{{join .Sprite.ConsoleEmails ", "}}">
+       x-data="emailList" data-allowed="{{join .Sprite.AllowedEmails ", "}}" data-console="{{join .Sprite.ConsoleEmails ", "}}" data-files="{{join .Sprite.FilesEmails ", "}}">
     <div>
       <h2 class="font-display text-base font-extrabold">Allowed emails</h2>
-      <p class="mt-1.5 text-[12.5px] text-faint">People who can sign in to this sprite. Tick <span class="font-bold">Console</span> to also let them open a terminal on the sprite.</p>
+      <p class="mt-1.5 text-[12.5px] text-faint">People who can sign in to this sprite. Tick <span class="font-bold">Console</span> to also let them open a terminal, <span class="font-bold">Files</span> to browse and upload files.</p>
     </div>
 
-    {{/* The no-JS view of the same two fields; Alpine hides it once it boots. */}}
+    {{/* The no-JS view of the same three fields; Alpine hides it once it boots. */}}
     <div class="flex flex-col gap-[7px]" x-show="false">
       <label class="text-[12.5px] font-bold text-muted" for="allowed-emails">Allowed</label>
       <input class="input w-full border-border-strong" id="allowed-emails" name="allowed_emails" value="{{join .Sprite.AllowedEmails ", "}}" list="email-suggestions" x-bind:value="allowedValue">
       <label class="mt-2 text-[12.5px] font-bold text-muted" for="console-emails">Console</label>
       <input class="input w-full border-border-strong" id="console-emails" name="console_emails" value="{{join .Sprite.ConsoleEmails ", "}}" list="email-suggestions" x-bind:value="consoleValue">
-      <span class="text-xs text-faint">Comma-separated; every console address must also appear above.</span>
+      <label class="mt-2 text-[12.5px] font-bold text-muted" for="files-emails">Files</label>
+      <input class="input w-full border-border-strong" id="files-emails" name="files_emails" value="{{join .Sprite.FilesEmails ", "}}" list="email-suggestions" x-bind:value="filesValue">
+      <span class="text-xs text-faint">Comma-separated; every console and file address must also appear above.</span>
     </div>
 
     <div class="flex flex-col gap-[18px]" x-cloak x-on:combobox-submit="add">
@@ -56,6 +59,7 @@
           <tr class="border-b border-base-300">
             <th class="pb-3 text-left text-[11.5px] font-extrabold tracking-[0.06em] text-muted uppercase">Email</th>
             <th class="w-px pb-3 pl-4 text-left text-[11.5px] font-extrabold tracking-[0.06em] text-muted uppercase">Console</th>
+            <th class="w-px pb-3 pl-4 text-left text-[11.5px] font-extrabold tracking-[0.06em] text-muted uppercase">Files</th>
             <th class="w-px pb-3"></th>
           </tr>
         </thead>
@@ -65,6 +69,9 @@
               <td class="py-3.5 pr-4 font-semibold break-all" x-text="row.email"></td>
               <td class="py-3.5 pl-4">
                 <input type="checkbox" class="checkbox checkbox-sm checkbox-primary block" x-model="row.console" x-bind:aria-label="row.consoleLabel">
+              </td>
+              <td class="py-3.5 pl-4">
+                <input type="checkbox" class="checkbox checkbox-sm checkbox-primary block" x-model="row.files" x-bind:aria-label="row.filesLabel">
               </td>
               <td class="py-3.5 pl-4 text-right">
                 <button class="tile tile-xs hue-error" type="button" x-bind:aria-label="row.removeLabel" x-on:click="remove(row)">{{template "icon-x"}}</button>
@@ -89,25 +96,28 @@ document.addEventListener("alpine:init", () => {
   const parse = (value) => [...new Set(value.split(",").map((s) => s.trim().toLowerCase()).filter(Boolean))];
 
   /** One table row. The labels are precomputed: the CSP build cannot concatenate in an attribute. */
-  const row = (email, granted) => ({
+  const row = (email, granted, filesGranted) => ({
     email,
     console: granted,
+    files: filesGranted,
     consoleLabel: "Console access for " + email,
+    filesLabel: "File access for " + email,
     removeLabel: "Remove " + email,
   });
 
   /**
-   * Chip editor (x-data="emailList") over the two hidden comma-separated
+   * Chip editor (x-data="emailList") over the three hidden comma-separated
    * inputs, which stay the submitted fields. One row per person; its console
-   * flag is what feeds console_emails, so that list cannot drift out of the
-   * allowlist.
+   * and files flags are what feed console_emails and files_emails, so neither
+   * list can drift out of the allowlist.
    */
   Alpine.data("emailList", () => ({
     emails: [],
     entry: "",
     init() {
       const granted = new Set(parse(this.$el.dataset.console || ""));
-      this.emails = parse(this.$el.dataset.allowed || "").map((email) => row(email, granted.has(email)));
+      const files = new Set(parse(this.$el.dataset.files || ""));
+      this.emails = parse(this.$el.dataset.allowed || "").map((email) => row(email, granted.has(email), files.has(email)));
     },
     get allowedValue() {
       return this.emails.map((row) => row.email).join(", ");
@@ -115,11 +125,14 @@ document.addEventListener("alpine:init", () => {
     get consoleValue() {
       return this.emails.filter((row) => row.console).map((row) => row.email).join(", ");
     },
+    get filesValue() {
+      return this.emails.filter((row) => row.files).map((row) => row.email).join(", ");
+    },
     /** Called by the combobox on Enter, a picked suggestion, or the Add button. */
     add() {
       const email = this.entry.trim().toLowerCase();
       if (!email) return;
-      if (!this.emails.some((r) => r.email === email)) this.emails.push(row(email, false));
+      if (!this.emails.some((r) => r.email === email)) this.emails.push(row(email, false, false));
       this.entry = "";
     },
     remove(row) {

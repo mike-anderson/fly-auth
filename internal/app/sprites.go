@@ -31,7 +31,11 @@ func (a *App) handleDashboard(w http.ResponseWriter, r *http.Request) {
 func (a *App) dashboard(r *http.Request, session *auth.Session, sprites []registry.Sprite) *dashboardView {
 	rows := make([]spriteRow, 0, len(sprites))
 	for _, entry := range sprites {
-		rows = append(rows, spriteRow{Sprite: entry, CanConsole: a.canConsole(&entry, session.Email)})
+		rows = append(rows, spriteRow{
+			Sprite:     entry,
+			CanConsole: a.canConsole(&entry, session.Email),
+			CanFiles:   a.canFiles(&entry, session.Email),
+		})
 	}
 	return &dashboardView{
 		Page:    a.page(r, session, "Sprites"),
@@ -105,6 +109,7 @@ func (a *App) handleSpriteSave(w http.ResponseWriter, r *http.Request, editing b
 		UpstreamURL:   strings.TrimSpace(r.PostFormValue("upstream_url")),
 		AllowedEmails: registry.NormalizeEmails(strings.Split(r.PostFormValue("allowed_emails"), ",")),
 		ConsoleEmails: registry.NormalizeEmails(strings.Split(r.PostFormValue("console_emails"), ",")),
+		FilesEmails:   registry.NormalizeEmails(strings.Split(r.PostFormValue("files_emails"), ",")),
 	}
 	if (entry.UpstreamURL == "" || strings.Contains(entry.UpstreamURL, "<name>")) && a.cfg.SpriteOrgID != "" {
 		entry.UpstreamURL = fmt.Sprintf("https://%s-%s.sprites.app", entry.Name, a.cfg.SpriteOrgID)
@@ -131,7 +136,10 @@ func validateSprite(entry *registry.Sprite) error {
 	if len(entry.AllowedEmails) == 0 {
 		return errors.New("at least one allowed email is required")
 	}
-	return registry.ValidateConsoleEmails(entry.ConsoleEmails, entry.AllowedEmails)
+	if err := registry.ValidateConsoleEmails(entry.ConsoleEmails, entry.AllowedEmails); err != nil {
+		return err
+	}
+	return registry.ValidateFilesEmails(entry.FilesEmails, entry.AllowedEmails)
 }
 
 // renderSpriteForm draws the add/edit form. A validation message re-renders the

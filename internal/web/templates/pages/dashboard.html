@@ -31,6 +31,7 @@
           <span class="flex justify-end gap-2 max-md:mt-1.5 max-md:justify-stretch [&>*]:max-md:flex-1">
             {{if $.IsAdmin}}<a class="btn btn-sm btn-outline" href="/dashboard/sprites/{{$sprite.Name}}/edit">Edit</a>{{end}}
             {{if $sprite.CanConsole}}<a class="btn btn-sm btn-outline" href="/console/{{$sprite.Name}}">{{template "icon-console"}}Console</a>{{end}}
+            {{if $sprite.CanFiles}}<a class="btn btn-sm btn-outline" href="/files/{{$sprite.Name}}">{{template "icon-files"}}Files</a>{{end}}
             <a class="btn btn-sm btn-outline" href="/keys/{{$sprite.Name}}">{{template "icon-key"}}API keys</a>
             {{if $.IsAdmin}}
             <form method="post" action="/dashboard/sprites/{{$sprite.Name}}/delete"

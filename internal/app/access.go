@@ -84,6 +84,12 @@ func (a *App) consoleAccess(w http.ResponseWriter, r *http.Request, page bool) (
 	return a.spriteAccess(w, r, page, a.canConsole, "Console access is required for this sprite.")
 }
 
+// filesAccess gates the file explorer routes: the caller must hold file
+// access on the sprite.
+func (a *App) filesAccess(w http.ResponseWriter, r *http.Request, page bool) (*auth.Session, *registry.Sprite, bool) {
+	return a.spriteAccess(w, r, page, a.canFiles, "File access is required for this sprite.")
+}
+
 // keysAccess gates the per-sprite API key routes: a signed-in caller who may
 // reach the sprite may manage their own keys for it.
 func (a *App) keysAccess(w http.ResponseWriter, r *http.Request) (*auth.Session, *registry.Sprite, bool) {
@@ -130,4 +136,18 @@ func (a *App) canConsole(entry *registry.Sprite, email string) bool {
 	// Both lists are required: a terminal must never outrank the allowlist,
 	// whatever a row written outside the form says.
 	return entry.Allows(email) && entry.AllowsConsole(email)
+}
+
+// canFiles reports whether the email may browse one sprite's files. It is
+// separate from HTTP access: proxying never consults it.
+func (a *App) canFiles(entry *registry.Sprite, email string) bool {
+	if a.isAdmin(email) {
+		return true
+	}
+	if entry == nil {
+		return false
+	}
+	// Both lists are required: reading and writing the disk must never
+	// outrank the allowlist, whatever a row written outside the form says.
+	return entry.Allows(email) && entry.AllowsFiles(email)
 }
