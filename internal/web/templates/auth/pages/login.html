@@ -275,9 +275,12 @@
       const email = this.signin.email.trim();
       if (!email) return this.needEmail();
       this.say("Sending reset link...");
-      const redirectTo = new URL("/auth/login", location.origin).href;
+      // The reset link lands back here, so it has to carry where the person
+      // was heading or the new password drops them on the dashboard instead.
+      const redirectTo = new URL("/auth/login", location.origin);
+      redirectTo.searchParams.set("return_to", returnTo);
       try {
-        await neon.requestPasswordReset(email, redirectTo);
+        await neon.requestPasswordReset(email, redirectTo.href);
         this.say("If that email has an account, a reset link is on its way.");
       } catch (error) {
         this.say(error.message || "Unable to send reset link.", true);
