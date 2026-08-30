@@ -5,48 +5,52 @@
 {{define "content"}}
 <div class="flex flex-wrap items-center justify-between gap-3">
   {{template "breadcrumbs" .}}
-  {{if .IsAdmin}}<span class="badge badge-soft rounded-[8px] text-[11px] font-extrabold uppercase">Admin</span>{{end}}
+  {{if .IsAdmin}}<span class="badge badge-soft rounded-selector text-2xs font-extrabold uppercase">Admin</span>{{end}}
 </div>
 
 {{if .Error}}
-<div role="alert" class="flex w-fit items-center gap-2.5 rounded-2xl border border-warn-border bg-warn-bg px-[18px] py-3 text-[13.5px] font-bold text-warn-text">
-  {{template "icon-warn"}}<span>{{.Error}}</span>
+<div role="alert" class="alert alert-soft alert-warning w-fit">
+  {{template "icon-sm" "warn"}}<span>{{.Error}}</span>
 </div>
 {{end}}
 
 <div id="console" class="flex flex-col gap-4" x-data="consoleTerm" data-sessions="{{.SessionsJSON}}" data-csrf="{{.CSRF}}">
-  <div class="w-full overflow-hidden rounded-[26px] border border-base-300 bg-base-100 shadow-sm">
+  <div class="card card-border overflow-hidden bg-base-100 shadow-sm">
     <div class="flex items-end gap-2 bg-base-200 px-2 pt-2">
       {{/* -ml-2 pl-2 moves the padding inside the scroll box so the selected
-           tab's left fillet is not clipped by overflow-x-auto. */}}
+           tab's left fillet is not clipped by overflow-x-auto. The "+" button
+           sits outside the tablist so the rightmost real tab stays :last-child
+           for tabs-lift's own corner treatment. */}}
       <div class="-ml-2 flex min-w-0 flex-1 flex-nowrap items-stretch gap-1 overflow-x-auto pl-2">
-        <template x-for="session in sortedSessions" x-bind:key="session.id">
-          <div role="tab" x-bind:class="tabClass(session)" x-bind:title="tabTitle(session)" x-on:click="selectTab(session)">
-            <span class="max-w-[10rem] truncate" x-text="sessionLabel(session)"></span>
-            <button type="button" class="flex size-4 shrink-0 items-center justify-center rounded-full text-inherit opacity-60 hover:bg-error-bg hover:text-error-text hover:opacity-100"
-                    x-bind:aria-label="'Kill session ' + session.id" x-on:click.stop="killSession(session)">{{template "icon-x"}}</button>
+        <div role="tablist" class="tabs tabs-lift flex-nowrap [--tab-bg:var(--color-terminal)]">
+          <template x-for="session in sortedSessions" x-bind:key="session.id">
+            <div role="tab" x-bind:class="tabClass(session)" x-bind:aria-selected="ariaSelected(session)" x-bind:title="tabTitle(session)" x-on:click="selectTab(session)">
+              <span class="max-w-40 truncate" x-text="sessionLabel(session)"></span>
+              <button type="button" class="flex size-4 shrink-0 items-center justify-center rounded-full text-inherit opacity-60 hover:bg-error-bg hover:text-error-text hover:opacity-100"
+                      x-bind:aria-label="'Kill session ' + session.id" x-on:click.stop="killSession(session)">{{template "icon-xs" "x"}}</button>
+            </div>
+          </template>
+          <div role="tab" class="tab tab-active gap-2 text-xs font-semibold whitespace-nowrap text-terminal-content select-none"
+               aria-selected="true" x-show="pending" title="Starting a new session…">
+            <span class="loading loading-spinner loading-xs shrink-0"></span>
+            <span class="max-w-40 truncate">starting…</span>
           </div>
-        </template>
-        <div class="console-tab-fused group relative z-10 flex shrink-0 cursor-pointer items-center gap-2 rounded-t-[10px] border border-b-0 border-base-300 bg-[#232136] px-3 py-2 text-[12.5px] font-semibold whitespace-nowrap text-[#e0def4] select-none"
-             x-show="pending" title="Starting a new session…">
-          <span class="loading loading-spinner loading-xs shrink-0"></span>
-          <span class="max-w-[10rem] truncate">starting…</span>
         </div>
-        <button type="button" class="flex shrink-0 items-center justify-center gap-1 self-center rounded-[10px] px-2.5 py-[7px] text-muted hover:bg-base-300/50 hover:text-base-content"
-                aria-label="New session" x-on:click="fresh">{{template "icon-plus"}}</button>
+        <button type="button" class="flex shrink-0 items-center justify-center gap-1 self-center rounded-selector px-2.5 py-1.75 text-muted hover:bg-base-300/50 hover:text-base-content"
+                aria-label="New session" x-on:click="fresh">{{template "icon-sm" "plus"}}</button>
       </div>
-      <span class="mb-2 max-w-[18rem] shrink truncate self-center text-[12px] font-semibold text-error-text" x-show="notice" x-text="notice"></span>
+      <span class="mb-2 max-w-72 shrink truncate self-center text-xs font-semibold text-error-text" x-show="notice" x-text="notice"></span>
       <button type="button" title="Reconnect"
-              class="mb-2 flex shrink-0 cursor-pointer items-center gap-2 rounded-[10px] px-2 py-1 text-[12px] font-semibold text-muted hover:bg-base-300/60 hover:text-base-content"
+              class="mb-2 flex shrink-0 cursor-pointer items-center gap-2 rounded-selector px-2 py-1 text-xs font-semibold text-muted hover:bg-base-300/60 hover:text-base-content"
               x-on:click="reconnect">
-        <span class="inline-block size-2.5 rounded-full" x-bind:class="dotClass"></span>
+        <span x-bind:class="dotClass"></span>
         <span x-text="statusLabel"></span>
       </button>
     </div>
     {{/* Padding on #terminal itself would be counted by the fit addon and
          clip the last row. */}}
-    <div class="w-full bg-[#232136] p-3">
-      <div id="terminal" x-ref="terminal" x-resize="fitNow" class="h-[calc(100dvh-274px)] max-h-[70vh] min-h-[360px] w-full"></div>
+    <div class="w-full bg-terminal p-3">
+      <div id="terminal" x-ref="terminal" x-resize="fitNow" class="h-[calc(100dvh-274px)] max-h-[70vh] min-h-90 w-full"></div>
     </div>
   </div>
 </div>
@@ -58,12 +62,13 @@
 <script src="https://cdn.jsdelivr.net/npm/@xterm/addon-canvas@0.7.0/lib/addon-canvas.js" integrity="sha384-NiQxEwzgZwxfdmonmpBzYd6t4XVlrRhyJyK14uhj/+QxRxLbG5giPTMEk4bL2qhp" crossorigin="anonymous"></script>
 <script nonce="{{.Nonce}}">
 /** Browser terminal over the gateway's websocket; protocol in docs/CONSOLE_PROTOCOL.md. */
-const DOT_BASE = "inline-block size-2.5 rounded-full ";
-const DOT = { connecting: "bg-warn-text animate-pulse", waking: "bg-warn-text animate-pulse", connected: "bg-success-text", detached: "bg-muted", exited: "bg-muted", error: "bg-error-text" };
+const DOT_BASE = "status status-md ";
+const DOT = { connecting: "status-warning animate-pulse", waking: "status-warning animate-pulse", connected: "status-success", detached: "status-neutral", exited: "status-neutral", error: "status-error" };
 const LABEL = { connecting: "connecting", waking: "waking sprite…", detached: "detached" };
-const TAB_SELECTED = "console-tab-fused group relative z-10 flex shrink-0 cursor-pointer items-center gap-2 rounded-t-[10px] border border-b-0 border-base-300 bg-[#232136] px-3 py-2 text-[12.5px] font-semibold whitespace-nowrap text-[#e0def4] select-none";
-const TAB_LIVE = "group relative flex shrink-0 cursor-pointer items-center gap-2 rounded-t-[10px] border border-b-0 border-transparent px-3 py-2 text-[12.5px] font-semibold whitespace-nowrap text-base-content hover:bg-base-300/50 select-none";
-const TAB_IDLE = "group relative flex shrink-0 cursor-pointer items-center gap-2 rounded-t-[10px] border border-b-0 border-transparent px-3 py-2 text-[12.5px] font-semibold whitespace-nowrap text-faint hover:bg-base-300/40 select-none";
+const TAB_BASE = "tab gap-2 text-xs font-semibold whitespace-nowrap select-none";
+const TAB_SELECTED = TAB_BASE + " tab-active text-terminal-content";
+const TAB_LIVE = TAB_BASE + " text-base-content hover:bg-base-300/50";
+const TAB_IDLE = TAB_BASE + " text-faint hover:bg-base-300/40";
 
 /** duskfox palette. The panel is always dark regardless of page theme. */
 const THEME = {
@@ -185,6 +190,11 @@ const consoleTerm = function () {
 
     tabClass(session) {
       return session.id === this.sessionID ? TAB_SELECTED : session.is_active ? TAB_LIVE : TAB_IDLE;
+    },
+
+    /** @param {Session} session @returns {"true"|"false"} for the tab's aria-selected */
+    ariaSelected(session) {
+      return session.id === this.sessionID ? "true" : "false";
     },
 
     selectTab(session) {

@@ -15,27 +15,28 @@
   {{block "head" .}}{{end}}
 </head>
 <body class="flex min-h-dvh flex-col">
-  <header class="flex h-[60px] shrink-0 items-center border-b border-base-300 bg-base-100 lg:h-[72px]">
-    <div class="mx-auto flex w-full max-w-6xl items-center justify-between gap-3 px-[18px] lg:px-12">
+  {{template "icon-sheet"}}
+  <header class="flex h-15 shrink-0 items-center border-b border-base-300 bg-base-100 lg:h-18">
+    <div class="mx-auto flex w-full max-w-6xl items-center justify-between gap-3 px-4.5 lg:px-12">
       <div class="flex min-w-0 items-center gap-3">
         <a class="flex items-center gap-3 text-primary" href="/dashboard">
           {{template "icon-mascot"}}
-          <span class="font-display text-base font-extrabold tracking-[0.01em] lg:text-[19px]">SPRITES</span>
+          <span class="font-display text-lg font-extrabold lg:text-xl">SPRITES</span>
         </a>
       </div>
       <div class="flex min-w-0 items-center gap-4">
         <button type="button" class="btn btn-square btn-ghost btn-sm text-muted" x-data="theme" x-bind:title="title" x-on:click="cycle" x-cloak>
-          <span x-show="isSystem">{{template "icon-monitor"}}</span>
-          <span x-show="isLight">{{template "icon-sun"}}</span>
-          <span x-show="isDark">{{template "icon-moon"}}</span>
+          <span x-show="isSystem">{{template "icon" "monitor"}}</span>
+          <span x-show="isLight">{{template "icon" "sun"}}</span>
+          <span x-show="isDark">{{template "icon" "moon"}}</span>
         </button>
         <div class="dropdown dropdown-end">
           <div tabindex="0" role="button" aria-label="Account menu" class="flex cursor-pointer items-center gap-3 text-muted">
-            <span class="hidden max-w-[28ch] truncate text-[13.5px] sm:block">{{.Email}}</span>
+            <span class="hidden max-w-[28ch] truncate text-sm sm:block">{{.Email}}</span>
             <span class="flex size-8 items-center justify-center rounded-full bg-primary-soft text-xs leading-none font-extrabold text-primary-soft-text lg:size-10 lg:text-sm" aria-hidden="true">{{.Initial}}</span>
-            {{template "icon-chevron"}}
+            {{template "icon-sm" "chevron"}}
           </div>
-          <ul tabindex="0" class="menu dropdown-content z-30 w-52 rounded-[18px] border border-base-300 bg-base-100 p-2 text-sm font-semibold shadow-lg">
+          <ul tabindex="0" class="menu dropdown-content bg-base-100 rounded-box z-30 w-52 p-2 shadow-lg border border-base-300">
             <li><a href="/account">Account</a></li>
             <li><a href="/auth/logout">Log out</a></li>
           </ul>
@@ -44,14 +45,14 @@
     </div>
   </header>
 
-  <main id="content" class="mx-auto flex min-h-0 w-full max-w-6xl flex-1 flex-col gap-5 px-[18px] py-6 lg:gap-7 lg:px-12 lg:py-10">
+  <main id="content" class="mx-auto flex min-h-0 w-full max-w-6xl flex-1 flex-col gap-5 px-4.5 py-6 lg:gap-7 lg:px-12 lg:py-10">
     {{template "flash" .}}
     {{block "content" .}}{{end}}
   </main>
 
   <dialog id="confirm" class="modal">
-    <div class="modal-box flex w-[340px] max-w-[calc(100vw-2rem)] flex-col gap-[18px] rounded-[22px] border border-base-300 bg-base-100 p-6 shadow-[0_16px_34px_oklch(30%_0.05_292/0.14)]">
-      <p id="confirm-message" class="text-[14.5px] leading-relaxed"></p>
+    <div class="modal-box flex w-85 max-w-[calc(100vw-2rem)] flex-col gap-4.5 border border-base-300">
+      <p id="confirm-message" class="text-base leading-relaxed"></p>
       <div class="modal-action mt-0 flex justify-end gap-2.5">
         <button id="confirm-cancel" type="button" class="btn btn-sm btn-outline">Cancel</button>
         <button id="confirm-ok" type="button" class="btn btn-sm btn-error btn-chunky text-error-content">OK</button>

@@ -2,15 +2,15 @@
 {{define "content"}}
 <div class="flex flex-wrap items-start justify-between gap-4">
   <div>
-    <h1 class="font-display flex items-center gap-3 text-[21px] font-extrabold lg:text-[28px]">
-      <span class="badge badge-error badge-soft rounded-[10px] px-3 py-1.5 text-[12.5px] font-extrabold">{{.Status}}</span>
+    <h1 class="font-display flex items-center gap-3 text-2xl font-extrabold lg:text-4xl">
+      <span class="badge badge-error badge-soft rounded-selector px-3 py-1.5 text-xs font-extrabold">{{.Status}}</span>
       {{.Title}}
     </h1>
-    <p class="mt-2 text-[14.5px] text-muted">Something on the way in stopped this page from loading.</p>
+    <p class="mt-2 text-base text-muted">Something on the way in stopped this page from loading.</p>
   </div>
 </div>
-<div role="alert" class="flex w-fit items-center gap-2.5 rounded-2xl bg-error-bg px-[18px] py-3 text-[13.5px] font-bold text-error-text">
-  {{template "icon-warn"}}
+<div role="alert" class="alert alert-soft alert-error w-fit">
+  {{template "icon-sm" "warn"}}
   <span>{{.Message}}</span>
 </div>
 <div>

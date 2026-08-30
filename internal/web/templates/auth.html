@@ -1,4 +1,4 @@
-{{define "invader-rects"}}<rect x="2" y="0" width="1" height="1"></rect><rect x="6" y="0" width="1" height="1"></rect><rect x="3" y="1" width="1" height="1"></rect><rect x="5" y="1" width="1" height="1"></rect><rect x="1" y="2" width="1" height="1"></rect><rect x="2" y="2" width="1" height="1"></rect><rect x="3" y="2" width="1" height="1"></rect><rect x="4" y="2" width="1" height="1"></rect><rect x="5" y="2" width="1" height="1"></rect><rect x="6" y="2" width="1" height="1"></rect><rect x="7" y="2" width="1" height="1"></rect><rect x="0" y="3" width="1" height="1"></rect><rect x="1" y="3" width="1" height="1"></rect><rect x="3" y="3" width="1" height="1"></rect><rect x="4" y="3" width="1" height="1"></rect><rect x="5" y="3" width="1" height="1"></rect><rect x="7" y="3" width="1" height="1"></rect><rect x="8" y="3" width="1" height="1"></rect><rect x="0" y="4" width="9" height="1"></rect><rect x="0" y="5" width="1" height="1"></rect><rect x="2" y="5" width="1" height="1"></rect><rect x="4" y="5" width="1" height="1"></rect><rect x="6" y="5" width="1" height="1"></rect><rect x="8" y="5" width="1" height="1"></rect><rect x="1" y="6" width="1" height="1"></rect><rect x="3" y="6" width="1" height="1"></rect><rect x="5" y="6" width="1" height="1"></rect><rect x="7" y="6" width="1" height="1"></rect><rect x="0" y="7" width="1" height="1"></rect><rect x="4" y="7" width="1" height="1"></rect><rect x="8" y="7" width="1" height="1"></rect>{{end}}<!doctype html>
+<!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
@@ -12,6 +12,7 @@
   <script defer src="https://cdn.jsdelivr.net/npm/@alpinejs/csp@3.16.3/dist/cdn.min.js"></script>
 </head>
 <body class="relative h-dvh overflow-hidden">
+  {{template "icon-sheet"}}
   <div class="pointer-events-none absolute inset-0 overflow-hidden max-sm:hidden" aria-hidden="true">
     <svg class="absolute -top-40 -left-36 opacity-55" width="460" height="460" viewBox="0 0 420 420">
       <path class="fill-primary-soft" d="M210 20c80 0 160 60 170 150 8 76-52 150-140 170-90 20-190-30-210-120C10 130 60 40 150 22c20-4 40-2 60-2Z"></path>
@@ -19,112 +20,108 @@
     <svg class="absolute -right-24 -bottom-28 opacity-15" width="320" height="320" viewBox="0 0 300 300">
       <circle class="fill-secondary" cx="150" cy="150" r="150"></circle>
     </svg>
-    <svg class="invader absolute top-[90px] left-[120px] fill-primary opacity-50 [--r:-8deg]" viewBox="0 0 9 8" width="46" height="41" shape-rendering="crispEdges">{{template "invader-rects"}}</svg>
-    <svg class="invader absolute top-[210px] right-[150px] fill-secondary opacity-50 [--r:10deg] [animation-delay:.8s]" viewBox="0 0 9 8" width="30" height="27" shape-rendering="crispEdges">{{template "invader-rects"}}</svg>
-    <svg class="invader absolute bottom-[130px] left-[170px] fill-primary opacity-25 [--r:6deg] [animation-delay:1.6s]" viewBox="0 0 9 8" width="34" height="30" shape-rendering="crispEdges">{{template "invader-rects"}}</svg>
-    <svg class="invader absolute right-[230px] bottom-[60px] fill-primary-soft opacity-70 [--r:-5deg] [animation-delay:.3s]" viewBox="0 0 9 8" width="56" height="50" shape-rendering="crispEdges">{{template "invader-rects"}}</svg>
+    <svg class="invader absolute top-22.5 left-30 fill-primary opacity-50 [--r:-8deg]" viewBox="0 0 9 8" width="46" height="41" shape-rendering="crispEdges"><use href="#icon-mascot"></use></svg>
+    <svg class="invader absolute top-52.5 right-37.5 fill-secondary opacity-50 [--r:10deg] [animation-delay:.8s]" viewBox="0 0 9 8" width="30" height="27" shape-rendering="crispEdges"><use href="#icon-mascot"></use></svg>
+    <svg class="invader absolute bottom-32.5 left-42.5 fill-primary opacity-25 [--r:6deg] [animation-delay:1.6s]" viewBox="0 0 9 8" width="34" height="30" shape-rendering="crispEdges"><use href="#icon-mascot"></use></svg>
+    <svg class="invader absolute right-57.5 bottom-15 fill-primary-soft opacity-70 [--r:-5deg] [animation-delay:.3s]" viewBox="0 0 9 8" width="56" height="50" shape-rendering="crispEdges"><use href="#icon-mascot"></use></svg>
   </div>
 
   <div class="relative grid w-dvw h-dvh place-items-center overflow-scroll p-4">
-    <div class="relative w-full max-w-[440px] rounded-[30px] border border-base-300 bg-base-100 p-[42px_38px] shadow-[0_30px_70px_oklch(30%_0.05_292/0.12)] max-[480px]:p-[30px_22px]" x-data="{{if .Login}}login{{else}}complete{{end}}">
-      <div class="mb-[26px] flex items-center gap-3 text-primary">
-        <svg class="h-7 w-8 shrink-0" viewBox="0 0 9 8" fill="currentColor" shape-rendering="crispEdges" aria-hidden="true">{{template "invader-rects"}}</svg>
-        <span class="font-display text-[19px] leading-none font-extrabold tracking-[0.01em]">SPRITES</span>
+    <div class="relative w-full max-w-110 rounded-box border border-base-300 bg-base-100 px-9.5 py-10.5 shadow-float max-[480px]:px-5.5 max-[480px]:py-7.5" x-data="{{if .Login}}login{{else}}complete{{end}}">
+      <div class="mb-6.5 flex items-center gap-3 text-primary">
+        {{template "icon-mascot"}}
+        <span class="font-display text-xl leading-none font-extrabold">SPRITES</span>
       </div>
 
-      <h1 class="font-display mb-[26px] text-[24px] text-center font-extrabold">{{.Title}}</h1>
+      <h1 class="font-display mb-6.5 text-3xl text-center font-extrabold">{{.Title}}</h1>
       {{if .Login}}
       <div x-show="isMain">
         <div class="mb-6 flex flex-col gap-3">
-          <button type="button" class="btn btn-outline btn-block h-auto min-h-0 gap-2.5 rounded-2xl border-border-strong bg-base-100 py-[14px] text-[14.5px] font-bold hover:border-border-strong hover:bg-base-200 hover:text-base-content"
+          <button type="button" class="btn btn-quiet btn-block h-12.5 gap-2.5 text-base"
                   x-bind:disabled="busy" x-on:click="social('google')">
-            {{template "icon-google"}}
+            {{template "icon" "google"}}
             Continue with Google
           </button>
-          <button type="button" class="btn btn-outline btn-block h-auto min-h-0 gap-2.5 rounded-2xl border-border-strong bg-base-100 py-[14px] text-[14.5px] font-bold hover:border-border-strong hover:bg-base-200 hover:text-base-content"
+          <button type="button" class="btn btn-quiet btn-block h-12.5 gap-2.5 text-base"
                   x-bind:disabled="busy" x-on:click="social('github')">
-            {{template "icon-github"}}
+            {{template "icon" "github"}}
             Continue with GitHub
           </button>
         </div>
 
-        <div class="mb-6 flex items-center gap-3">
-          <span class="h-px flex-1 bg-base-300"></span>
-          <span class="text-xs font-bold text-muted">or</span>
-          <span class="h-px flex-1 bg-base-300"></span>
-        </div>
+        <div class="divider my-0 mb-6">or</div>
 
-        <div class="tabs tabs-box mb-6 gap-0 rounded-[15px] bg-base-200 p-1">
-          <button type="button" class="tab active h-auto flex-1 rounded-xl py-[11px] text-sm font-bold" x-bind:class="signinTabClass" x-on:click="selectTab('signin')">Sign in</button>
-          <button type="button" class="tab h-auto flex-1 rounded-xl py-[11px] text-sm font-bold" x-bind:class="signupTabClass" x-on:click="selectTab('signup')">Create account</button>
+        <div class="tabs tabs-box mb-6">
+          <button type="button" class="tab flex-1 font-bold" x-bind:class="signinTabClass" x-on:click="selectTab('signin')">Sign in</button>
+          <button type="button" class="tab flex-1 font-bold" x-bind:class="signupTabClass" x-on:click="selectTab('signup')">Create account</button>
         </div>
 
         <form class="flex flex-col gap-4" x-show="isSignin" x-on:submit.prevent="submitSignin">
           <div class="flex flex-col gap-4" x-show="!phoneMode">
-            <fieldset class="fieldset gap-[7px]">
-              <legend class="fieldset-legend text-[12.5px] font-bold text-muted">Email</legend>
-              <input class="input h-[46px] w-full border-border-strong text-[14.5px]" type="email" autocomplete="email" x-ref="email" x-model="email">
+            <fieldset class="fieldset">
+              <legend class="fieldset-legend">Email</legend>
+              <input class="input w-full" type="email" autocomplete="email" x-ref="email" x-model="email">
             </fieldset>
-            <fieldset class="fieldset gap-[7px]">
-              <legend class="fieldset-legend text-[12.5px] font-bold text-muted">Password</legend>
-              <input class="input h-[46px] w-full border-border-strong text-[14.5px]" type="password" autocomplete="current-password" minlength="8" x-model="password">
+            <fieldset class="fieldset">
+              <legend class="fieldset-legend">Password</legend>
+              <input class="input w-full" type="password" autocomplete="current-password" minlength="8" x-model="password">
             </fieldset>
           </div>
-          <fieldset class="fieldset gap-[7px]" x-show="phoneMode" x-cloak>
-            <legend class="fieldset-legend text-[12.5px] font-bold text-muted">Phone number</legend>
-            <input class="input h-[46px] w-full border-border-strong text-[14.5px]" type="tel" autocomplete="tel" placeholder="+15555550123" x-model="phone" x-bind:required="phoneMode">
+          <fieldset class="fieldset" x-show="phoneMode" x-cloak>
+            <legend class="fieldset-legend">Phone number</legend>
+            <input class="input w-full" type="tel" autocomplete="tel" placeholder="+15555550123" x-model="phone" x-bind:required="phoneMode">
           </fieldset>
           <button class="btn btn-primary btn-chunky btn-block" type="submit" x-bind:disabled="busy" x-text="signinLabel">Sign in</button>
         </form>
 
-        <div class="mt-[22px] flex flex-col items-center gap-[11px]">
-          <div x-show="showMagicLink"><button type="button" class="cursor-pointer text-[13px] font-bold text-primary hover:underline" x-bind:disabled="busy" x-on:click="magicLink">Email me a sign-in link instead</button></div>
-          <div x-show="isSignin"><button type="button" class="cursor-pointer text-[13px] font-bold text-primary hover:underline" x-on:click="togglePhoneMode" x-text="phoneModeLabel">Use a phone code instead</button></div>
-          <div><button type="button" class="cursor-pointer text-[13px] font-semibold text-muted hover:underline" x-bind:disabled="busy" x-on:click="forgotPassword">Forgot password?</button></div>
+        <div class="mt-5.5 flex flex-col items-center gap-2.75">
+          <div x-show="showMagicLink"><button type="button" class="link link-primary link-hover text-sm" x-bind:disabled="busy" x-on:click="magicLink">Email me a sign-in link instead</button></div>
+          <div x-show="isSignin"><button type="button" class="link link-primary link-hover text-sm" x-on:click="togglePhoneMode" x-text="phoneModeLabel">Use a phone code instead</button></div>
+          <div><button type="button" class="link link-hover text-muted text-sm" x-bind:disabled="busy" x-on:click="forgotPassword">Forgot password?</button></div>
         </div>
 
         <form class="flex flex-col gap-4" x-show="isSignup" x-cloak x-on:submit.prevent="submitSignup">
-          <fieldset class="fieldset gap-[7px]">
-            <legend class="fieldset-legend text-[12.5px] font-bold text-muted">Name</legend>
-            <input class="input h-[46px] w-full border-border-strong text-[14.5px]" type="text" autocomplete="name" required x-model="signupName">
+          <fieldset class="fieldset">
+            <legend class="fieldset-legend">Name</legend>
+            <input class="input w-full" type="text" autocomplete="name" required x-model="signupName">
           </fieldset>
-          <fieldset class="fieldset gap-[7px]">
-            <legend class="fieldset-legend text-[12.5px] font-bold text-muted">Email</legend>
-            <input class="input h-[46px] w-full border-border-strong text-[14.5px]" type="email" autocomplete="email" required x-model="signupEmail">
+          <fieldset class="fieldset">
+            <legend class="fieldset-legend">Email</legend>
+            <input class="input w-full" type="email" autocomplete="email" required x-model="signupEmail">
           </fieldset>
-          <fieldset class="fieldset gap-[7px]">
-            <legend class="fieldset-legend block text-[12.5px] font-bold text-muted">Phone <span class="font-medium text-faint">(optional, enables sign-in by text message code)</span></legend>
-            <input class="input h-[46px] w-full border-border-strong text-[14.5px]" type="tel" autocomplete="tel" placeholder="+15555550123" x-model="signupPhone">
+          <fieldset class="fieldset">
+            <legend class="fieldset-legend block">Phone <span class="font-medium text-faint">(optional, enables sign-in by text message code)</span></legend>
+            <input class="input w-full" type="tel" autocomplete="tel" placeholder="+15555550123" x-model="signupPhone">
           </fieldset>
-          <fieldset class="fieldset gap-[7px]">
-            <legend class="fieldset-legend block text-[12.5px] font-bold text-muted">Password <span class="font-medium text-faint">(optional - you can always sign in with an email link instead)</span></legend>
-            <input class="input h-[46px] w-full border-border-strong text-[14.5px]" type="password" autocomplete="new-password" minlength="8" x-model="signupPassword">
+          <fieldset class="fieldset">
+            <legend class="fieldset-legend block">Password <span class="font-medium text-faint">(optional - you can always sign in with an email link instead)</span></legend>
+            <input class="input w-full" type="password" autocomplete="new-password" minlength="8" x-model="signupPassword">
           </fieldset>
           <button class="btn btn-primary btn-chunky btn-block" type="submit" x-bind:disabled="busy">Create account</button>
         </form>
       </div>
 
       <form class="flex flex-col gap-4" x-show="isOtp" x-cloak x-on:submit.prevent="submitOtp">
-        <p class="text-[13.5px] leading-relaxed text-muted" x-text="otpPrompt">Enter the verification code sent to you.</p>
-        <fieldset class="fieldset gap-[7px]">
-          <legend class="fieldset-legend text-[12.5px] font-bold text-muted">Code</legend>
-          <input class="input h-[46px] w-full border-border-strong text-[14.5px]" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]*" required x-ref="otp" x-model="otp">
+        <p class="text-sm leading-relaxed text-muted" x-text="otpPrompt">Enter the verification code sent to you.</p>
+        <fieldset class="fieldset">
+          <legend class="fieldset-legend">Code</legend>
+          <input class="input w-full" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]*" required x-ref="otp" x-model="otp">
         </fieldset>
         <button class="btn btn-primary btn-chunky btn-block" type="submit" x-bind:disabled="busy" x-text="otpLabel">Verify</button>
-        <button type="button" class="cursor-pointer self-center text-[13px] font-bold text-primary hover:underline" x-bind:disabled="busy" x-on:click="resendOtp">Resend code</button>
+        <button type="button" class="link link-primary link-hover self-center text-sm" x-bind:disabled="busy" x-on:click="resendOtp">Resend code</button>
       </form>
 
       <form class="flex flex-col gap-4" x-show="isReset" x-cloak x-on:submit.prevent="submitReset">
-        <p class="text-[13.5px] leading-relaxed text-muted">Choose a new password for your account.</p>
-        <fieldset class="fieldset gap-[7px]">
-          <legend class="fieldset-legend text-[12.5px] font-bold text-muted">New password</legend>
-          <input class="input h-[46px] w-full border-border-strong text-[14.5px]" type="password" autocomplete="new-password" required minlength="8" x-model="newPassword">
+        <p class="text-sm leading-relaxed text-muted">Choose a new password for your account.</p>
+        <fieldset class="fieldset">
+          <legend class="fieldset-legend">New password</legend>
+          <input class="input w-full" type="password" autocomplete="new-password" required minlength="8" x-model="newPassword">
         </fieldset>
         <button class="btn btn-primary btn-chunky btn-block" type="submit" x-bind:disabled="busy">Reset password</button>
       </form>
 
-      <p class="form-status mt-5 text-center text-[13.5px] leading-relaxed text-muted" x-bind:class="statusClass" x-text="status"></p>
-      {{else}}<p class="form-status text-[13.5px] leading-relaxed text-muted" x-bind:class="statusClass" x-text="status">Completing sign-in...</p>{{end}}
+      <p class="mt-5 text-center text-sm leading-relaxed" x-bind:class="statusClass" x-text="status"></p>
+      {{else}}<p class="text-sm leading-relaxed" x-bind:class="statusClass" x-text="status">Completing sign-in...</p>{{end}}
 
     </div>
   </div>
@@ -181,9 +178,9 @@
     get isSignin() { return this.tab === "signin"; },
     get isSignup() { return this.tab === "signup"; },
     get showMagicLink() { return this.tab === "signin" && !this.phoneMode; },
-    get statusClass() { return this.statusError ? "error" : ""; },
-    get signinTabClass() { return this.tab === "signin" ? "active" : ""; },
-    get signupTabClass() { return this.tab === "signup" ? "active" : ""; },
+    get statusClass() { return this.statusError ? "text-error-text" : "text-muted"; },
+    get signinTabClass() { return this.tab === "signin" ? "tab-active" : ""; },
+    get signupTabClass() { return this.tab === "signup" ? "tab-active" : ""; },
     get signinLabel() { return this.phoneMode ? "Text me a sign-in code" : "Sign in"; },
     get phoneModeLabel() { return this.phoneMode ? "Use email and password instead" : "Use a phone code instead"; },
     get otpLabel() { return this.otpContext === "phone" ? "Sign in" : "Verify email"; },
@@ -351,7 +348,7 @@
     status: "Completing sign-in...",
     statusError: false,
 
-    get statusClass() { return this.statusError ? "error" : ""; },
+    get statusClass() { return this.statusError ? "text-error-text" : "text-muted"; },
 
     async init() {
       try {

@@ -2,44 +2,44 @@
 {{define "content"}}
 <div class="flex flex-col gap-2.5">
   {{template "breadcrumbs" .}}
-  <p class="max-w-[660px] mt-2 text-[14.5px] leading-relaxed text-muted">Send a key as the
-    <code class="rounded-[7px] bg-code-bg px-2 py-0.5 font-mono text-[12.5px]">X-API-Key</code> header to reach
+  <p class="max-w-165 mt-2 text-base leading-relaxed text-muted">Send a key as the
+    <code class="rounded-selector bg-code-bg px-2 py-0.5 font-mono text-xs">X-API-Key</code> header to reach
     <span class="font-bold">{{.Sprite.Name}}</span> without a browser sign-in. These keys work for this sprite only, and stop
     working if you lose access to it.</p>
 </div>
 {{if .Error}}
-<div role="alert" class="flex w-fit items-center gap-2.5 rounded-2xl bg-error-bg px-[18px] py-3 text-[13.5px] font-bold text-error-text">
-  {{template "icon-warn"}}<span>{{.Error}}</span></div>
+<div role="alert" class="alert alert-soft alert-error w-fit">
+  {{template "icon-sm" "warn"}}<span>{{.Error}}</span></div>
 {{end}}
 {{if .NewKey}}
-<div role="alert" class="flex flex-col gap-3.5 rounded-[22px] border border-warn-border bg-warn-bg p-6" x-data="copyKey">
-  <div class="flex items-center gap-2.5 text-[14.5px] font-extrabold text-warn-text">
-    {{template "icon-warn"}}Copy this key now — it will not be shown again.</div>
-  <div class="flex items-center gap-3 rounded-2xl border border-warn-border bg-base-100 px-[18px] py-3.5">
-    <span x-ref="key" class="flex-1 font-mono text-[13.5px] break-all">{{.NewKey}}</span>
-    <button class="btn btn-sm" type="button" x-on:click="copy">{{template "icon-copy"}}<span x-text="label">Copy</span></button>
+<div role="alert" class="alert alert-soft alert-warning alert-vertical" x-data="copyKey">
+  <div class="flex items-center gap-2.5 text-base font-extrabold">
+    {{template "icon-sm" "warn"}}Copy this key now — it will not be shown again.</div>
+  <div class="flex items-center gap-3 rounded-field border border-warn-border bg-base-100 px-4.5 py-3.5">
+    <span x-ref="key" class="flex-1 font-mono text-sm break-all">{{.NewKey}}</span>
+    <button class="btn btn-sm" type="button" x-on:click="copy">{{template "icon-xs" "copy"}}<span x-text="label">Copy</span></button>
   </div>
 </div>
 {{end}}
 <div id="keys">
 {{if .Keys}}
-<div class="stack-table overflow-hidden rounded-[26px] border border-base-300 bg-base-100 shadow-sm">
-  <table class="w-full border-collapse text-[13px]">
-    <thead><tr class="bg-base-200">
-      <th class="px-6 py-4 text-left text-[11.5px] font-extrabold tracking-[0.06em] text-muted uppercase">Label</th>
-      <th class="px-6 py-4 text-left text-[11.5px] font-extrabold tracking-[0.06em] text-muted uppercase">ID</th>
-      <th class="px-6 py-4 text-left text-[11.5px] font-extrabold tracking-[0.06em] text-muted uppercase">Created</th>
-      <th class="px-6 py-4 text-left text-[11.5px] font-extrabold tracking-[0.06em] text-muted uppercase">Expires</th>
-      <th class="px-6 py-4"></th>
+<div class="table-card table-stack">
+  <table class="table table-zebra">
+    <thead><tr>
+      <th class="text-left">Label</th>
+      <th class="text-left">ID</th>
+      <th class="text-left">Created</th>
+      <th class="text-left">Expires</th>
+      <th></th>
     </tr></thead>
     <tbody>
     {{range $key := .Keys}}
-    <tr class="border-t border-base-300 even:bg-surface-3">
-      <td class="px-6 py-[18px] font-bold" data-label="">{{if $key.Label}}{{$key.Label}}{{else}}<span class="font-normal text-faint">—</span>{{end}}</td>
-      <td class="px-6 py-[18px] font-mono text-[12.5px] text-muted" data-label="ID">{{$key.ID}}</td>
-      <td class="px-6 py-[18px] text-[13px] text-muted" data-label="Created">{{$key.CreatedAt.Format "Jan 2, 2006"}}</td>
-      <td class="px-6 py-[18px] text-[13px] text-muted" data-label="Expires">{{if $key.ExpiresAt}}{{$key.ExpiresAt.Format "Jan 2, 2006"}}{{else}}<span class="text-faint">never</span>{{end}}</td>
-      <td class="px-6 py-[18px] text-right whitespace-nowrap" data-label="">
+    <tr>
+      <td class="font-bold" data-label="">{{if $key.Label}}{{$key.Label}}{{else}}<span class="font-normal text-faint">—</span>{{end}}</td>
+      <td class="font-mono text-xs text-muted" data-label="ID">{{$key.ID}}</td>
+      <td class="text-muted" data-label="Created">{{$key.CreatedAt.Format "Jan 2, 2006"}}</td>
+      <td class="text-muted" data-label="Expires">{{if $key.ExpiresAt}}{{$key.ExpiresAt.Format "Jan 2, 2006"}}{{else}}<span class="text-faint">never</span>{{end}}</td>
+      <td class="text-right whitespace-nowrap" data-label="">
         <form class="flex justify-end" method="post" action="/keys/{{$.Sprite.Name}}/{{$key.ID}}/revoke"
               data-confirm="Revoke this key? Clients using it will stop working.">
           <input type="hidden" name="csrf" value="{{$.CSRF}}">
@@ -52,28 +52,33 @@
   </table>
 </div>
 {{else}}
-<div class="flex flex-col items-center gap-3 rounded-[18px] border-2 border-dashed border-border-strong p-9 text-center text-[13.5px] text-muted">
-  <span class="text-faint">{{template "icon-mascot"}}</span>No API keys for {{.Sprite.Name}} yet.</div>
+<div class="card card-dash">
+  <div class="card-body items-center gap-3 text-center text-sm text-muted">
+    <span class="text-faint">{{template "icon-mascot"}}</span>No API keys for {{.Sprite.Name}} yet.
+  </div>
+</div>
 {{end}}
 </div>
-<form class="flex max-w-[540px] flex-col gap-[18px] rounded-3xl border border-base-300 bg-base-100 p-[26px]" method="post" action="/keys/{{.Sprite.Name}}">
-  <h2 class="font-display text-base font-extrabold">Create a key</h2>
-  <input type="hidden" name="csrf" value="{{.CSRF}}">
-  <fieldset class="fieldset gap-[7px]">
-    <legend class="fieldset-legend text-[12.5px] font-bold text-muted">Label</legend>
-    <input class="input w-full border-border-strong" name="label" maxlength="100" placeholder="helps you tell keys apart">
-  </fieldset>
-  <fieldset class="fieldset gap-[7px]">
-    <legend class="fieldset-legend text-[12.5px] font-bold text-muted">Expires</legend>
-    <select class="select w-full border-border-strong" name="expires_in_days">
-      <option value="30">30 days</option>
-      <option value="90" selected>90 days</option>
-      <option value="365">365 days</option>
-      <option value="0">Never</option>
-    </select>
-  </fieldset>
-  <button class="btn btn-primary btn-chunky self-start" type="submit">Create key</button>
-</form>
+<div class="card card-border max-w-135 bg-base-100">
+  <form class="card-body" method="post" action="/keys/{{.Sprite.Name}}">
+    <h2 class="card-title">Create a key</h2>
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <fieldset class="fieldset">
+      <legend class="fieldset-legend">Label</legend>
+      <input class="input w-full" name="label" maxlength="100" placeholder="helps you tell keys apart">
+    </fieldset>
+    <fieldset class="fieldset">
+      <legend class="fieldset-legend">Expires</legend>
+      <select class="select w-full" name="expires_in_days">
+        <option value="30">30 days</option>
+        <option value="90" selected>90 days</option>
+        <option value="365">365 days</option>
+        <option value="0">Never</option>
+      </select>
+    </fieldset>
+    <button class="btn btn-primary btn-chunky self-start" type="submit">Create key</button>
+  </form>
+</div>
 {{end}}
 {{define "scripts"}}<script nonce="{{.Nonce}}">
 document.addEventListener("alpine:init", () => {

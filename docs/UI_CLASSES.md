@@ -19,13 +19,26 @@ only ships if it appears literally in a file under `internal/web/templates/` or
 
 ## Overriding daisyUI itself
 
-Tailwind v4 emits plugin components (daisyUI's `.btn`, `.tab`, `.input`, …) in
-the **utilities** layer, so a rule inside `@layer components` can never beat
-them, whatever its specificity (and neither can `@apply` there). The few fixed
-mockup decisions that must win — button radius, soft outline borders,
-`.btn-chunky`, the login `.tab.active` state — live in the *unlayered* block at
-the bottom of `input.css`. Add to that block sparingly: unlayered rules also
-block per-instance utilities on the same properties. Never reach for `!`.
+Tailwind v4 emits daisyUI's components (`.btn`, `.tab`, `.input`, …) into
+nested `daisyui.*` sub-layers **inside `@layer utilities`**. Consequences:
+
+- A rule in `@layer components` can never beat them, whatever its specificity.
+- A top-level utility can — including everything `@utility` emits. That is the
+  first choice for our own components.
+- So can a rule placed directly in a user `@layer utilities { … }` block. The
+  one at the bottom of `input.css` holds every house look for daisyUI's own
+  classes (`.btn` radius, `.checkbox` radius, `.btn-outline`, `--input-color`,
+  `.fieldset-legend`, `.table`, `.alert`, `.card-*`, `.divider`, `.link`).
+  Every selector there is wrapped in `:where()` so it has zero specificity:
+  a per-instance utility on the same element still wins. Nothing in
+  `input.css` is unlayered.
+- Prefer a component's own CSS variables (`--btn-shadow`, `--btn-color`,
+  `--btn-border`, `--input-color`, `--radius-*`, `--size-*`) over redeclaring
+  properties. Never reach for `!`.
+
+Tailwind sorts multi-property utilities before single-property ones, so a
+per-instance utility (`size-7.5`, `rounded-selector`, `overflow-visible`) still
+overrides an `@utility` component that sets the same property.
 
 ## Theme
 
@@ -34,7 +47,16 @@ Two daisyUI themes, `light` (default) and `dark` (`prefersdark`); `app.js` sets
 daisyUI slots: `bg-base-100` (surface/cards) · `bg-base-200` (subtle fill) ·
 `border-base-300` (hairlines) · `text-base-content` · `bg-primary` /
 `text-primary` / `text-primary-content` · `bg-error` / `text-error-content`.
-Radii: box 1.5rem, field .875rem, selector .625rem; `--depth: 0` (gloss off).
+
+**Radii** come from the three theme slots — use `rounded-box` (1.5rem, cards,
+tables, modals, the login panel), `rounded-field` (0.875rem, inner panels,
+menus, pills) and `rounded-selector` (0.625rem, chips, code, small controls),
+plus their directional forms (`rounded-t-box`, `rounded-bl-box`, …). `--depth`
+is 0 (gloss off).
+
+**Type scale** (`@theme` in input.css, px not rem): `text-2xs` 11.5 · `text-xs`
+12.5 · `text-sm` 13.5 · `text-base` 14.5 · `text-lg` 16 · `text-xl` 19 ·
+`text-2xl` 21 · `text-3xl` 24 · `text-4xl` 28. Never write `text-[Npx]`.
 
 Extra mockup tokens, usable as `bg-*`, `text-*` and `border-*`: `canvas` (page
 background, already on `<body>`) · `surface-2` `surface-3` (subtle fill, zebra
@@ -43,7 +65,9 @@ stripe) · `border-strong` (input / secondary-button border) · `muted` `faint`
 (soft chip, avatar) · `primary-hover` (under a chunky button) ·
 `success-bg` `success-text` · `warn-bg` `warn-border` `warn-text` (key banner) ·
 `error-bg` `error-text` `error-border` (destructive outline, error pill) ·
-`error-solid` `error-solid-hover` (filled destructive).
+`error-solid` `error-solid-hover` (filled destructive) · `terminal`
+`terminal-content` (the console panel, dark in both themes). `shadow-float` is
+the login card's lift.
 
 Fonts: `font-sans` = Manrope (default on `<body>`), `font-display` = Sora — put
 `font-display` on every `<h1>/<h2>`. `var(--emboss)` is the theme-aware
@@ -51,26 +75,36 @@ drop-shadow duo.
 
 ## Components defined in input.css
 
-- `.tile` — embossed icon container, 36px/r13. Sizes `.tile-xs` `.tile-sm`
-  `.tile-lg`. Hues `.hue-primary .hue-pink .hue-teal .hue-error`, plus
-  `.hue-1 … .hue-5` to cycle per row (the `tile-hue` partial picks one from an
-  int index). Light = filled hue with an embossed glyph, dark = hue outline.
-  Content: an icon template or `<span class="glyph">S</span>`.
-- `.icon` (1.25rem) `.icon-sm` `.icon-xs` `.mascot` — carried by the icon templates.
-- `.btn-chunky` — the pressable shadow on primary/filled-error buttons.
-- `.stack-table` — table rows become cards under `md`; add `data-label` per `<td>`.
-  Its `md` block is unlayered in `input.css`, since it has to undo the card
-  utilities the recipe below puts on the same elements.
-  Dense listings (the files page) skip it and hide the Size/Mode/Modified
-  columns under `md` instead, so rows stay one line on a phone.
-- `.invader` — bobbing login mascot (`--r` rotates it). `.form-status.error` and
-  `.tabs .tab.active` back the states the static JS toggles.
+All are `@utility`, so their CSS variables are the API.
 
-## Icon templates
+- `tile` — embossed icon container, 36px/r13. Sizes `tile-xs` `tile-sm`
+  `tile-lg` (each sets `--tile-size` `--tile-radius` `--tile-glyph-size`
+  `--tile-icon-size`). Hues `hue-primary hue-pink hue-teal hue-error` set
+  `--hue`; `hue-cycle` on a `<tbody>`/list cycles five hues over its children. Light/dark is entirely numeric theme tokens
+  (`--tile-lift` `--tile-nudge` `--tile-outline` `--tile-fill`
+  `--tile-glyph-mix`): light = filled hue with an embossed glyph, dark = hue
+  outline. Content: an icon template or `<span class="glyph">S</span>`.
+- `icon` (1.25rem) `icon-sm` `icon-xs` `mascot` — carried by the icon templates.
+  Inside a tile the tile's `--tile-icon-size` wins.
+- `btn-chunky` — the pressable lift on primary/filled-error buttons, via
+  daisyUI's `--btn-shadow`.
+- `btn-quiet` — a base-100 button with the input border (the login providers).
+- `table-card` — the card chrome around a listing (`rounded-box`, hairline,
+  surface, `shadow-sm`, `overflow-hidden`). Add `table-stack` to turn the rows
+  into cards under `md`; give each `<td>` a `data-label`. Add
+  `overflow-visible` where rows carry a `dropdown-content` menu (the files
+  page). Dense listings skip `table-stack` and hide columns under `md` instead,
+  so rows stay one line on a phone.
+- `invader` — bobbing login mascot (`--r` rotates it).
 
-`{{template "icon-X"}}` for X in `mascot sprites key user console edit external
-plus check warn chevron back copy lock phone mail x monitor sun moon
-github google folder file files upload download more`.
+## Icons
+
+`partials/icons.html` is one `<symbol>` sheet (`{{template "icon" "sheet"}}`,
+emitted once by the layout) so an icon name is plain data. Draw one with
+`{{template "icon" "key"}}`, or `icon-sm` / `icon-xs` for the smaller sizes;
+`{{template "icon-mascot"}}` is the wordmark invader. Names: `sprites key user
+console edit external plus check warn chevron back copy lock phone mail x
+monitor sun moon github google folder file files upload download more`.
 
 ## Recipes
 
@@ -78,29 +112,29 @@ github google folder file files upload download more`.
 <!-- page head -->
 <div class="flex flex-wrap items-start justify-between gap-4">
   <div>
-    <h1 class="font-display text-[21px] font-extrabold lg:text-[28px]">Sprites</h1>
-    <p class="mt-2 text-[14.5px] text-muted">Sprites the gateway knows about.</p>
+    <h1 class="font-display text-2xl font-extrabold lg:text-4xl">Sprites</h1>
+    <p class="mt-2 text-base text-muted">Sprites the gateway knows about.</p>
   </div>
-  <a class="btn btn-primary btn-chunky" href="/dashboard/sprites/new">{{template "icon-plus"}}Add sprite</a>
+  <a class="btn btn-primary btn-chunky" href="/dashboard/sprites/new">{{template "icon-sm" "plus"}}Add sprite</a>
 </div>
-<a class="flex w-fit items-center gap-1.5 text-[13px] font-bold text-muted" href="/dashboard">
-  {{template "icon-back"}}Sprites</a>
+<a class="flex w-fit items-center gap-1.5 text-sm font-bold text-muted" href="/dashboard">
+  {{template "icon-xs" "back"}}Sprites</a>
 
-<!-- table card (add `stack-table` to card into rows on mobile) -->
-<div class="stack-table overflow-hidden rounded-[26px] border border-base-300 bg-base-100 shadow-sm">
-  <table class="w-full border-collapse text-[13px]">
+<!-- table card (add `table-stack` to card into rows on mobile) -->
+<div class="table-card table-stack">
+  <table class="w-full border-collapse text-sm">
     <thead><tr class="bg-base-200">
-      <th class="px-6 py-4 text-left text-[11.5px] font-extrabold tracking-[0.06em] text-muted uppercase">Name</th>
+      <th class="px-6 py-4 text-left text-2xs font-extrabold tracking-wider text-muted uppercase">Name</th>
       <th class="px-6 py-4"></th>
     </tr></thead>
-    <tbody>
-      <tr class="border-t border-base-300 even:bg-surface-3">
-        <td class="px-6 py-[18px]" data-label="Name">
+    <tbody class="hue-cycle">
+      <tr>
+        <td class="px-6 py-4.5" data-label="Name">
           <span class="flex items-center gap-3 font-bold">
-            <span class="tile tile-sm hue-1"><span class="glyph">S</span></span>
-            <a class="text-primary hover:underline" href="…">sandbox</a>{{template "icon-external"}}
+            <span class="tile tile-sm"><span class="glyph">S</span></span>
+            <a class="text-primary hover:underline" href="…">sandbox</a>{{template "icon-xs" "external"}}
           </span></td>
-        <td class="px-6 py-[18px] text-right whitespace-nowrap" data-label="">
+        <td class="px-6 py-4.5 text-right whitespace-nowrap" data-label="">
           <span class="flex justify-end gap-2 max-md:justify-stretch [&>*]:max-md:flex-1">
             <a class="btn btn-sm" href="…">Edit</a>
             <button class="btn btn-sm btn-error">Delete</button></span></td>
@@ -110,55 +144,61 @@ github google folder file files upload download more`.
 </div>
 
 <!-- card form -->
-<form class="flex max-w-[540px] flex-col gap-[18px] rounded-3xl border border-base-300 bg-base-100 p-[26px]" method="post">
-  <h2 class="font-display flex items-center gap-3 text-base font-extrabold">
-    <span class="tile tile-lg hue-teal">{{template "icon-lock"}}</span>Update password</h2>
-  <fieldset class="fieldset gap-[7px]">
-    <legend class="fieldset-legend text-[12.5px] font-bold text-muted">Name</legend>
-    <input class="input w-full border-border-strong" name="name">
+<form class="flex max-w-135 flex-col gap-4.5 rounded-box border border-base-300 bg-base-100 p-6.5" method="post">
+  <h2 class="font-display flex items-center gap-3 text-lg font-extrabold">
+    <span class="tile tile-lg hue-teal">{{template "icon" "lock"}}</span>Update password</h2>
+  <fieldset class="fieldset">
+    <legend class="fieldset-legend">Name</legend>
+    <input class="input w-full" name="name">
     <span class="text-xs text-faint">Lowercase letters, digits, hyphens.</span>
   </fieldset>
-  <select class="select w-full border-border-strong"><option>sandbox</option></select>
+  <select class="select w-full"><option>sandbox</option></select>
   <button class="btn btn-primary btn-chunky self-start">Save</button>
 </form>
 ```
 
-`select` draws its own chevron (CSS gradients, no `data:` URI) — no wrapper.
-Read-only inputs: `read-only:bg-base-200 read-only:text-muted read-only:cursor-not-allowed`.
+`fieldset-legend`, `input`, `select` and `textarea` already carry the house
+look — do not repeat `text-xs font-bold text-muted`, `border-border-strong`,
+a height or a fieldset `gap`. `select` draws its own chevron (CSS gradients, no
+`data:` URI) — no wrapper. Read-only inputs:
+`read-only:bg-base-200 read-only:text-muted read-only:cursor-not-allowed`.
 
 ```html
 <!-- alert pill (success | error | warn) -->
-<div role="alert" class="flex w-fit items-center gap-2.5 rounded-2xl bg-success-bg px-[18px] py-3 text-[13.5px] font-bold text-success-text">
-  {{template "icon-check"}}<span>Sprite saved.</span></div>
+<div role="alert" class="flex w-fit items-center gap-2.5 rounded-field bg-success-bg px-4.5 py-3 text-sm font-bold text-success-text">
+  {{template "icon-sm" "check"}}<span>Sprite saved.</span></div>
 
 <!-- one-time key banner -->
-<div class="flex flex-col gap-3.5 rounded-[22px] border border-warn-border bg-warn-bg p-6">
-  <div class="flex items-center gap-2.5 text-[14.5px] font-extrabold text-warn-text">
-    {{template "icon-warn"}}Copy this key now — it will not be shown again.</div>
-  <div class="flex items-center gap-3 rounded-2xl border border-warn-border bg-base-100 px-[18px] py-3.5">
-    <span class="flex-1 font-mono text-[13.5px] break-all">…</span>
-    <button class="btn btn-sm">{{template "icon-copy"}}Copy</button></div></div>
+<div class="flex flex-col gap-3.5 rounded-box border border-warn-border bg-warn-bg p-6">
+  <div class="flex items-center gap-2.5 text-base font-extrabold text-warn-text">
+    {{template "icon-sm" "warn"}}Copy this key now — it will not be shown again.</div>
+  <div class="flex items-center gap-3 rounded-field border border-warn-border bg-base-100 px-4.5 py-3.5">
+    <span class="flex-1 font-mono text-sm break-all">…</span>
+    <button class="btn btn-sm">{{template "icon-xs" "copy"}}Copy</button></div></div>
 
 <!-- empty state -->
-<div class="flex flex-col items-center gap-3 rounded-[18px] border-2 border-dashed border-border-strong p-9 text-center text-[13.5px] text-muted">
+<div class="flex flex-col items-center gap-3 rounded-field border-2 border-dashed border-border-strong p-9 text-center text-sm text-muted">
   <span class="text-faint">{{template "icon-mascot"}}</span>No sprites registered yet.</div>
 
 <!-- chip row -->
-<div class="flex items-center gap-3 rounded-[14px] bg-surface-2 px-4 py-3 text-sm font-semibold">
+<div class="flex items-center gap-3 rounded-field bg-surface-2 px-4 py-3 text-sm font-semibold">
   <span class="min-w-0 flex-1 break-all">team@example.com</span>
-  <span class="badge badge-soft rounded-[8px] text-[11px] font-extrabold">You</span>
-  <button class="tile tile-xs hue-error" aria-label="Remove">{{template "icon-x"}}</button></div>
+  <span class="badge badge-soft rounded-selector text-2xs font-extrabold">You</span>
+  <button class="tile tile-xs hue-error" aria-label="Remove">{{template "icon-xs" "x"}}</button></div>
 
 <!-- inline code -->
-<code class="rounded-[7px] bg-code-bg px-2 py-0.5 font-mono text-[12.5px]">X-API-Key</code>
+<code class="rounded-selector bg-code-bg px-2 py-0.5 font-mono text-xs">X-API-Key</code>
+
+<!-- modal: daisyUI's modal-box already has the radius, padding, surface and shadow -->
+<dialog class="modal"><div class="modal-box flex w-85 max-w-[calc(100vw-2rem)] flex-col gap-4.5 border border-base-300">…</div></dialog>
 ```
 
 
 Themed daisyUI classes worth reaching for: `btn-primary btn-outline btn-error
-btn-soft btn-sm btn-block btn-square btn-ghost`, `badge badge-soft badge-error`,
+btn-soft btn-sm btn-lg btn-block btn-square btn-ghost`, `badge badge-soft badge-error`,
 `alert alert-soft`, `input select textarea checkbox fieldset fieldset-legend`, `table`,
 `menu dropdown dropdown-open dropdown-end`, `modal modal-box modal-action`, `swap swap-rotate`,
-`tabs tabs-box tab`, `join`, `divider`.
+`tabs tabs-box tab tab-active`, `join`, `divider`, `status`, `card card-body`.
 
 ## Shared partials
 
