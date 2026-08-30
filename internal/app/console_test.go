@@ -14,6 +14,7 @@ import (
 
 	"fly-auth/internal/apikey"
 	"fly-auth/internal/console"
+	"fly-auth/internal/files"
 	"fly-auth/internal/registry"
 	"github.com/coder/websocket"
 )
@@ -85,7 +86,7 @@ func consoleStore(t *testing.T) *registry.MemStore {
 func TestConsolePageEmbedsTheSessionList(t *testing.T) {
 	cfg := baseConfig(t)
 	cfg.SpriteOrgID = "blgdk"
-	server := New(cfg, approveAll, consoleStore(t), apikey.NewMemStore(), seededConsole())
+	server := New(cfg, approveAll, consoleStore(t), apikey.NewMemStore(), seededConsole(), files.NewFakeClient())
 
 	req := httptest.NewRequest("GET", "https://sprites.example.com/console/igor", nil)
 	req.AddCookie(sessionCookie(t, cfg, "allowed@example.com"))
@@ -111,7 +112,7 @@ func TestConsolePageEmbedsTheSessionList(t *testing.T) {
 // weaken every style on the page.
 func TestConsolePageKeepsTheStrictCSP(t *testing.T) {
 	cfg := baseConfig(t)
-	server := New(cfg, approveAll, consoleStore(t), apikey.NewMemStore(), seededConsole())
+	server := New(cfg, approveAll, consoleStore(t), apikey.NewMemStore(), seededConsole(), files.NewFakeClient())
 
 	req := httptest.NewRequest("GET", "https://sprites.example.com/console/igor", nil)
 	req.AddCookie(sessionCookie(t, cfg, "allowed@example.com"))
@@ -130,7 +131,7 @@ func TestConsolePageKeepsTheStrictCSP(t *testing.T) {
 // The page is reached by a person, so its rejections are pages and redirects.
 func TestConsolePageAccess(t *testing.T) {
 	cfg := baseConfig(t)
-	server := New(cfg, approveAll, consoleStore(t), apikey.NewMemStore(), seededConsole())
+	server := New(cfg, approveAll, consoleStore(t), apikey.NewMemStore(), seededConsole(), files.NewFakeClient())
 
 	cases := []struct {
 		name  string
@@ -166,7 +167,7 @@ func TestConsolePageSurvivesAListFailure(t *testing.T) {
 	cfg := baseConfig(t)
 	client := seededConsole()
 	client.listErr = errors.New("sprite is cold")
-	server := New(cfg, approveAll, consoleStore(t), apikey.NewMemStore(), client)
+	server := New(cfg, approveAll, consoleStore(t), apikey.NewMemStore(), client, files.NewFakeClient())
 
 	req := httptest.NewRequest("GET", "https://sprites.example.com/console/igor", nil)
 	req.AddCookie(sessionCookie(t, cfg, "allowed@example.com"))
@@ -187,7 +188,7 @@ func TestConsolePageSurvivesAListFailure(t *testing.T) {
 
 func TestConsoleWebsocketRejectionsHappenBeforeTheUpgrade(t *testing.T) {
 	cfg := baseConfig(t)
-	server := New(cfg, approveAll, consoleStore(t), apikey.NewMemStore(), seededConsole())
+	server := New(cfg, approveAll, consoleStore(t), apikey.NewMemStore(), seededConsole(), files.NewFakeClient())
 
 	cases := []struct {
 		name   string
@@ -227,7 +228,7 @@ func TestConsoleIgnoresAPIKeyAuthentication(t *testing.T) {
 	cfg := baseConfig(t)
 	keys := apikey.NewMemStore()
 	_, plaintext := issueKey(t, keys, "igor", "operator@example.com")
-	server := New(cfg, approveAll, consoleStore(t), keys, seededConsole())
+	server := New(cfg, approveAll, consoleStore(t), keys, seededConsole(), files.NewFakeClient())
 
 	req := httptest.NewRequest("GET", "https://sprites.example.com/console/igor", nil)
 	req.Header.Set(headerAPIKey, plaintext)
@@ -252,7 +253,7 @@ func TestConsoleIgnoresAPIKeyAuthentication(t *testing.T) {
 func TestConsoleKillRequiresCSRFAndPermission(t *testing.T) {
 	cfg := baseConfig(t)
 	client := seededConsole()
-	server := New(cfg, approveAll, consoleStore(t), apikey.NewMemStore(), client)
+	server := New(cfg, approveAll, consoleStore(t), apikey.NewMemStore(), client, files.NewFakeClient())
 
 	post := func(email string, csrf string) *httptest.ResponseRecorder {
 		form := url.Values{"csrf": {csrf}}
@@ -298,7 +299,7 @@ func TestConsoleKillRequiresCSRFAndPermission(t *testing.T) {
 func TestConsoleSessionsEndpoint(t *testing.T) {
 	cfg := baseConfig(t)
 	client := seededConsole()
-	server := New(cfg, approveAll, consoleStore(t), apikey.NewMemStore(), client)
+	server := New(cfg, approveAll, consoleStore(t), apikey.NewMemStore(), client, files.NewFakeClient())
 
 	get := func(email, path string) *httptest.ResponseRecorder {
 		req := httptest.NewRequest("GET", "https://sprites.example.com"+path, nil)
@@ -383,7 +384,7 @@ func TestConsoleWebsocketBridgesToTheSprite(t *testing.T) {
 		t.Fatalf("parse sprite URL: %v", err)
 	}
 	handler = New(cfg, approveAll, consoleStore(t), apikey.NewMemStore(),
-		console.NewHTTPClient(spriteBase, "test-token"))
+		console.NewHTTPClient(spriteBase, "test-token"), files.NewFakeClient())
 
 	cookie := sessionCookie(t, cfg, "operator@example.com")
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
@@ -495,7 +496,7 @@ func newFakeSpriteServer(t *testing.T) *fakeSpriteServer {
 
 func TestConsoleRoutesAreBaseHostOnly(t *testing.T) {
 	cfg := baseConfig(t)
-	server := New(cfg, approveAll, consoleStore(t), apikey.NewMemStore(), seededConsole())
+	server := New(cfg, approveAll, consoleStore(t), apikey.NewMemStore(), seededConsole(), files.NewFakeClient())
 
 	req := httptest.NewRequest("GET", "https://igor.sprites.example.com/console/igor", nil)
 	req.AddCookie(sessionCookie(t, cfg, "allowed@example.com"))

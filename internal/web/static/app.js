@@ -153,6 +153,15 @@ document.addEventListener("alpine:init", () => {
 });
 
 /**
+ * A same-origin path as a ws:// or wss:// URL, matching the page's own scheme.
+ * @param {string} path e.g. "/console/sandbox/ws" or "/files/sandbox/watch?path=%2F"
+ * @returns {string}
+ */
+const wsURL = (path) => `${location.protocol === "https:" ? "wss:" : "ws:"}//${location.host}${path}`;
+
+window.spritesWS = wsURL;
+
+/**
  * Open the shared <dialog id="confirm"> from layout.html.
  * @param {string} question
  * @param {() => void} onConfirm

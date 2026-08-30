@@ -13,6 +13,7 @@ import (
 	"fly-auth/internal/auth"
 	"fly-auth/internal/config"
 	"fly-auth/internal/console"
+	"fly-auth/internal/files"
 	"fly-auth/internal/registry"
 )
 
@@ -52,7 +53,7 @@ func baseConfig(t *testing.T) *config.Config {
 
 // newServer is the gateway as the tests use it: any token verifies.
 func newServer(cfg *config.Config, store registry.Store, keys apikey.Store) http.Handler {
-	return New(cfg, approveAll, store, keys, console.NewFakeClient())
+	return New(cfg, approveAll, store, keys, console.NewFakeClient(), files.NewFakeClient())
 }
 
 func issueKey(t *testing.T, store apikey.Store, spriteName, email string) (string, string) {

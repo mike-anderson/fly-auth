@@ -19,6 +19,7 @@ import (
 	"fly-auth/internal/auth"
 	"fly-auth/internal/config"
 	"fly-auth/internal/console"
+	"fly-auth/internal/files"
 	"fly-auth/internal/registry"
 	"fly-auth/internal/web"
 	"github.com/golang-jwt/jwt/v5"
@@ -30,6 +31,7 @@ type App struct {
 	registry registry.Store
 	keys     apikey.Store
 	console  console.Client
+	files    files.Client
 	views    *web.Views
 	logger   *slog.Logger
 	// protectedHeaders are stripped from every inbound request before it is
@@ -41,16 +43,20 @@ type App struct {
 // at the gateway and never forwarded upstream.
 const headerAPIKey = "X-API-Key"
 
+// headerCSRFToken carries the CSRF token on requests whose body is not a form.
+const headerCSRFToken = "X-CSRF-Token"
+
 // New returns the gateway handler. It splits on host once: the health check
 // answers everywhere, a sprite subdomain proxies, and the base host gets the
 // admin mux.
-func New(cfg *config.Config, verifier auth.Verifier, store registry.Store, keys apikey.Store, consoleClient console.Client) http.Handler {
+func New(cfg *config.Config, verifier auth.Verifier, store registry.Store, keys apikey.Store, consoleClient console.Client, filesClient files.Client) http.Handler {
 	app := &App{
 		cfg:      cfg,
 		verifier: verifier,
 		registry: store,
 		keys:     keys,
 		console:  consoleClient,
+		files:    filesClient,
 		views:    views,
 		logger:   slog.Default(),
 		protectedHeaders: []string{
@@ -84,6 +90,16 @@ func New(cfg *config.Config, verifier auth.Verifier, store registry.Store, keys 
 	mux.HandleFunc("GET /console/{sprite}/ws", app.handleConsoleWS)
 	mux.HandleFunc("GET /console/{sprite}/sessions", app.handleConsoleSessions)
 	mux.HandleFunc("POST /console/{sprite}/sessions/{id}/kill", app.handleConsoleKill)
+	mux.HandleFunc("GET /files/{sprite}", app.handleFiles)
+	mux.HandleFunc("GET /files/{sprite}/list", app.handleFilesList)
+	mux.HandleFunc("GET /files/{sprite}/read", app.handleFilesRead)
+	mux.HandleFunc("PUT /files/{sprite}/write", app.handleFilesWrite)
+	mux.HandleFunc("POST /files/{sprite}/mkdir", app.handleFilesMkdir)
+	mux.HandleFunc("POST /files/{sprite}/delete", app.handleFilesDelete)
+	mux.HandleFunc("POST /files/{sprite}/rename", app.handleFilesRename)
+	mux.HandleFunc("POST /files/{sprite}/copy", app.handleFilesCopy)
+	mux.HandleFunc("POST /files/{sprite}/chmod", app.handleFilesChmod)
+	mux.HandleFunc("GET /files/{sprite}/watch", app.handleFilesWatch)
 	mux.HandleFunc("GET /static/", app.handleStatic)
 	mux.HandleFunc("/", app.handleRoot)
 
@@ -504,13 +520,19 @@ func (a *App) csrfToken(sessionCookieValue string) string {
 	return base64.RawURLEncoding.EncodeToString(mac.Sum(nil))
 }
 
+// csrfValid accepts the token from either the header or the form field. A file
+// upload's body is the file itself and can carry no field, and trying the
+// header first is what keeps such a body unparsed.
 func (a *App) csrfValid(r *http.Request) bool {
 	cookie, err := r.Cookie(a.cfg.SessionCookieName)
 	if err != nil {
 		return false
 	}
-	expected := a.csrfToken(cookie.Value)
-	return hmac.Equal([]byte(expected), []byte(r.PostFormValue("csrf")))
+	expected := []byte(a.csrfToken(cookie.Value))
+	if hmac.Equal(expected, []byte(r.Header.Get(headerCSRFToken))) {
+		return true
+	}
+	return hmac.Equal(expected, []byte(r.PostFormValue("csrf")))
 }
 
 func writeJSON(w http.ResponseWriter, status int, payload any) {

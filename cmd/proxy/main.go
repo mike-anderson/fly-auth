@@ -15,6 +15,7 @@ import (
 	"fly-auth/internal/auth"
 	"fly-auth/internal/config"
 	"fly-auth/internal/console"
+	"fly-auth/internal/files"
 	"fly-auth/internal/registry"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -54,6 +55,7 @@ func main() {
 		// SpriteToken authenticates against the Sprites API as well as the
 		// upstreams, so the console needs no credential of its own.
 		console.NewHTTPClient(cfg.SpritesAPIURL, cfg.SpriteToken),
+		files.NewHTTPClient(cfg.SpritesAPIURL, cfg.SpriteToken),
 	)
 	server := &http.Server{
 		Addr:              cfg.Addr(),

@@ -1,0 +1,740 @@
+{{define "title"}}{{.Sprite.Name}} files{{end}}
+
+{{define "content"}}
+<div class="flex flex-wrap items-center justify-between gap-3">
+  {{template "breadcrumbs" .}}
+  {{if .IsAdmin}}<span class="badge badge-soft rounded-[8px] text-[11px] font-extrabold uppercase">Admin</span>{{end}}
+</div>
+
+{{if .Error}}
+<div role="alert" class="flex w-fit items-center gap-2.5 rounded-2xl border border-warn-border bg-warn-bg px-[18px] py-3 text-[13.5px] font-bold text-warn-text">
+  {{template "icon-warn"}}<span>{{.Error}}</span>
+</div>
+{{end}}
+
+<div class="w-full rounded-[26px] border border-base-300 bg-base-100 shadow-sm"
+     x-data="fileExplorer" x-bind:class="dropClass"
+     x-on:dragover.prevent="dragOver" x-on:dragleave.prevent="dragLeave" x-on:drop.prevent="drop"
+     data-listing="{{.ListingJSON}}" data-path="{{.Path}}" data-csrf="{{.CSRF}}">
+
+  <div class="flex flex-wrap items-center gap-2 rounded-t-[26px] bg-base-200 px-4 py-3">
+    <div class="flex min-w-0 flex-1 flex-wrap items-center gap-1 text-[13px] font-bold max-md:basis-full">
+      <template x-for="seg in segments" x-bind:key="seg.path">
+        <span class="flex items-center gap-1">
+          <button type="button" x-show="seg.clickable" x-on:click="goTo(seg)"
+                  class="rounded-[8px] px-1.5 py-0.5 text-muted hover:bg-base-300/60 hover:text-base-content" x-text="seg.label"></button>
+          <span x-show="seg.last" x-text="seg.label"></span>
+          <span x-show="seg.separator" class="text-faint">/</span>
+        </span>
+      </template>
+    </div>
+
+    <button type="button" title="Live updates" class="flex items-center gap-2 rounded-[10px] px-2 py-1 text-[12px] font-semibold text-muted hover:bg-base-300/60 hover:text-base-content" x-on:click="reconnectLive">
+      <span class="inline-block size-2.5 rounded-full" x-bind:class="liveDotClass"></span>
+      <span x-text="liveStatus"></span>
+    </button>
+
+    <label class="flex items-center gap-2 text-[12.5px] font-semibold text-muted">
+      <input type="checkbox" class="checkbox checkbox-sm" x-model="showHidden">
+      Show hidden
+    </label>
+
+    <button type="button" class="btn btn-sm btn-outline" title="Reload" aria-label="Reload" x-on:click="refresh" x-bind:disabled="loading">
+      <span x-show="notLoading">{{template "icon-refresh"}}</span>
+      <span x-show="loading" class="loading loading-spinner loading-xs"></span>
+    </button>
+
+    <button type="button" class="btn btn-sm btn-outline" x-on:click="newFolder">
+      {{template "icon-plus"}}New folder
+    </button>
+    <button type="button" class="btn btn-sm btn-primary btn-chunky" x-on:click="pick">
+      {{template "icon-upload"}}Upload
+    </button>
+    <input type="file" multiple hidden x-ref="picker" x-on:change="pickFiles">
+  </div>
+
+  <table class="w-full border-collapse text-[13px] [&_tbody_tr:last-child>td:first-child]:rounded-bl-[26px] [&_tbody_tr:last-child>td:last-child]:rounded-br-[26px]" x-bind:class="loadingClass">
+      <thead>
+        <tr class="bg-base-200">
+          <th class="px-6 py-4 text-left text-[11.5px] font-extrabold tracking-[0.06em] text-muted uppercase">Name</th>
+          <th class="px-6 py-4 text-left text-[11.5px] font-extrabold tracking-[0.06em] text-muted uppercase max-md:hidden">Size</th>
+          <th class="px-6 py-4 text-left text-[11.5px] font-extrabold tracking-[0.06em] text-muted uppercase max-md:hidden">Mode</th>
+          <th class="px-6 py-4 text-left text-[11.5px] font-extrabold tracking-[0.06em] text-muted uppercase max-md:hidden">Modified</th>
+          <th class="px-6 py-4"></th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr class="border-t border-base-300 even:bg-surface-3" x-show="canGoUp">
+          <td class="px-6 py-[14px]" colspan="5">
+            <button type="button" class="flex items-center gap-3 font-bold text-primary hover:underline" x-on:click="up">
+              <span class="tile tile-xs hue-primary">{{template "icon-folder"}}</span>..
+            </button>
+          </td>
+        </tr>
+        <template x-for="entry in visible" x-bind:key="entry.path">
+          <tr class="border-t border-base-300 even:bg-surface-3">
+            <td class="px-6 py-[14px]">
+              <span class="flex items-center gap-3">
+                <span class="tile tile-xs hue-primary" x-show="entry.isDir">{{template "icon-folder"}}</span>
+                <span class="tile tile-xs hue-teal" x-show="entry.isFile">{{template "icon-file"}}</span>
+                <button type="button" x-show="entry.isDir" class="font-bold text-primary hover:underline" x-on:click="open(entry)" x-text="entry.name"></button>
+                <a x-show="entry.isFile" class="inline-flex items-center gap-1.5 font-semibold hover:text-primary hover:underline"
+                   x-bind:href="downloadURL(entry)" download x-bind:download="entry.name">
+                  <span x-text="entry.name"></span>{{template "icon-download"}}
+                </a>
+              </span>
+            </td>
+            <td class="px-6 py-[14px] text-muted max-md:hidden" x-text="entry.sizeLabel"></td>
+            <td class="px-6 py-[14px] font-mono text-muted max-md:hidden" x-text="entry.mode"></td>
+            <td class="px-6 py-[14px] text-muted max-md:hidden" x-bind:title="entry.modTime" x-text="entry.modLabel"></td>
+            <td class="px-6 py-[14px] text-right">
+              <div class="dropdown dropdown-end">
+                <button type="button" tabindex="0" class="btn btn-ghost btn-xs btn-square" aria-label="Actions">{{template "icon-more"}}</button>
+                <ul tabindex="0" class="menu dropdown-content z-30 w-44 rounded-[14px] border border-base-300 bg-base-100 p-1.5 text-[13px] font-semibold shadow-lg">
+                  <li x-show="entry.isFile"><a x-bind:href="downloadURL(entry)" download x-bind:download="entry.name">Download</a></li>
+                  <li><button type="button" x-on:click="rename(entry)">Rename</button></li>
+                  <li><button type="button" x-on:click="copyTo(entry)">Copy to…</button></li>
+                  <li><button type="button" x-on:click="chmod(entry)">Permissions</button></li>
+                  <li><button type="button" class="text-error-text" x-on:click="remove(entry)">Delete</button></li>
+                </ul>
+              </div>
+            </td>
+          </tr>
+        </template>
+      </tbody>
+    </table>
+
+  <div class="flex flex-col items-center gap-3 p-9 text-center text-[13.5px] text-muted" x-show="empty">
+    <span class="text-faint">{{template "icon-mascot"}}</span>This folder is empty.
+  </div>
+
+  <div class="flex flex-col gap-2.5 rounded-b-[26px] border-t border-base-300 bg-base-200 p-4" x-show="uploads.length">
+    <template x-for="upload in uploads" x-bind:key="upload.id">
+      <div class="flex items-center gap-3 rounded-[14px] bg-base-100 px-4 py-3 text-[12.5px]">
+        <span class="min-w-0 flex-1 truncate font-semibold" x-text="upload.name"></span>
+        <progress class="progress progress-primary w-32" x-bind:value="upload.percent" max="100" x-show="upload.uploading"></progress>
+        <span class="font-semibold text-muted" x-show="upload.done">done</span>
+        <span class="font-semibold text-error-text" x-show="upload.failed" x-text="upload.error"></span>
+        <button type="button" class="tile tile-xs hue-error" aria-label="Dismiss" x-show="upload.settled" x-on:click="dismissUpload(upload)">
+          {{template "icon-x"}}
+        </button>
+      </div>
+    </template>
+  </div>
+
+  <div class="px-4 pb-4" x-show="notice">
+    <span class="text-[12.5px] font-semibold text-error-text" x-text="notice"></span>
+  </div>
+
+  <dialog class="modal" x-ref="prompt" x-on:close="promptClosed">
+    <div class="modal-box flex w-[340px] max-w-[calc(100vw-2rem)] flex-col gap-[18px] rounded-[22px] border border-base-300 bg-base-100 p-6 shadow-[0_16px_34px_oklch(30%_0.05_292/0.14)]">
+      <form method="dialog" class="flex flex-col gap-[18px]" x-on:submit.prevent="promptOK">
+        <div>
+          <h3 class="font-display text-[15px] font-extrabold" x-text="promptTitle"></h3>
+          <p class="mt-1 text-[12.5px] text-muted" x-show="promptHint" x-text="promptHint"></p>
+        </div>
+        <fieldset class="fieldset gap-[7px]">
+          <legend class="fieldset-legend text-[12.5px] font-bold text-muted" x-text="promptLabel"></legend>
+          <input class="input w-full border-border-strong font-mono" x-model="promptValue" x-ref="promptInput">
+        </fieldset>
+        <div class="modal-action mt-0 flex justify-end gap-2.5">
+          <button type="button" class="btn btn-sm btn-outline" x-on:click="promptCancel">Cancel</button>
+          <button type="submit" class="btn btn-sm btn-primary btn-chunky">OK</button>
+        </div>
+      </form>
+    </div>
+  </dialog>
+</div>
+{{end}}
+
+{{define "scripts"}}
+<script nonce="{{.Nonce}}">
+/** File explorer for a sprite's filesystem (x-data="fileExplorer"). */
+
+/**
+ * @typedef {Object} Entry
+ * @property {string} name
+ * @property {string} path
+ * @property {string} type
+ * @property {number} size
+ * @property {string} mode
+ * @property {string} modTime
+ * @property {boolean} isDir
+ */
+
+/**
+ * @typedef {Object} Segment
+ * @property {string} path
+ * @property {string} label
+ * @property {boolean} last
+ * @property {boolean} clickable whether this segment links elsewhere, i.e. !last
+ * @property {boolean} separator whether a slash follows; the root's label is one already
+ */
+
+/**
+ * @typedef {Object} Upload
+ * @property {string} id
+ * @property {string} name
+ * @property {number} percent
+ * @property {boolean} uploading
+ * @property {boolean} settled whether uploading has finished, i.e. !uploading
+ * @property {boolean} done
+ * @property {boolean} failed
+ * @property {string} error
+ */
+
+const DROP_HIGHLIGHT = "ring-2 ring-primary";
+const DOT_BASE = "inline-block size-2.5 rounded-full ";
+const LIVE_DOT = { live: "bg-success-text", connecting: "bg-warn-text animate-pulse", offline: "bg-muted", paused: "bg-muted" };
+const REFRESH_DEBOUNCE_MS = 400;
+const RECONNECT_BASE_MS = 1000;
+const RECONNECT_MAX_MS = 15000;
+const RECONNECT_MAX_TRIES = 6;
+
+/**
+ * POSIX join of a directory and a name; dir "/" does not double the slash.
+ * @param {string} dir
+ * @param {string} name
+ * @returns {string}
+ */
+const joinPath = (dir, name) => (dir === "/" ? `/${name}` : `${dir}/${name}`);
+
+/**
+ * @param {string} path
+ * @returns {string} the parent directory; "/" stays "/"
+ */
+const parentOf = (path) => {
+  if (path === "/" || !path) return "/";
+  const trimmed = path.replace(/\/+$/, "");
+  const at = trimmed.lastIndexOf("/");
+  return at <= 0 ? "/" : trimmed.slice(0, at);
+};
+
+/**
+ * Breadcrumb segments for an absolute path, root first.
+ * @param {string} path
+ * @returns {Segment[]}
+ */
+const segmentsOf = (path) => {
+  const parts = (path || "/").split("/").filter(Boolean);
+  const rootLast = parts.length === 0;
+  const segs = [{ path: "/", label: "/", last: rootLast, clickable: !rootLast, separator: false }];
+  let cur = "";
+  parts.forEach((part, i) => {
+    cur += `/${part}`;
+    const last = i === parts.length - 1;
+    segs.push({ path: cur, label: part, last, clickable: !last, separator: !last });
+  });
+  return segs;
+};
+
+/**
+ * @param {number} bytes
+ * @returns {string} e.g. "4.2 KB"
+ */
+const humanSize = (bytes) => {
+  if (!Number.isFinite(bytes)) return "—";
+  if (bytes < 1024) return `${bytes} B`;
+  const units = ["KB", "MB", "GB", "TB"];
+  let value = bytes / 1024;
+  let unit = 0;
+  while (value >= 1024 && unit < units.length - 1) {
+    value /= 1024;
+    unit += 1;
+  }
+  return `${value.toFixed(value < 10 ? 1 : 0)} ${units[unit]}`;
+};
+
+/**
+ * @param {string} iso
+ * @returns {string} coarse relative time, e.g. "3 days ago"
+ */
+const relativeTime = (iso) => {
+  const then = Date.parse(iso);
+  if (Number.isNaN(then)) return "—";
+  const seconds = Math.max(0, (Date.now() - then) / 1000);
+  const steps = [
+    [60, "second"],
+    [60, "minute"],
+    [24, "hour"],
+    [30, "day"],
+    [12, "month"],
+  ];
+  let value = seconds;
+  let unit = "second";
+  for (const [size, name] of steps) {
+    if (value < size) {
+      unit = name;
+      break;
+    }
+    value /= size;
+    unit = "year";
+  }
+  const rounded = Math.floor(value);
+  if (unit === "second" && rounded < 5) return "just now";
+  return `${rounded} ${unit}${rounded === 1 ? "" : "s"} ago`;
+};
+
+/** @param {Entry} entry @returns {Entry & {isFile: boolean, sizeLabel: string, modLabel: string}} */
+const decorate = (entry) => ({
+  ...entry,
+  isFile: !entry.isDir,
+  sizeLabel: entry.isDir ? "—" : humanSize(entry.size),
+  modLabel: relativeTime(entry.modTime),
+});
+
+/**
+ * Message for a failed response body, shared by the fetch and XHR paths — the
+ * auth middleware answers a bare-status 401/403 with no body at all, and any
+ * other failure may or may not be the routes' own `{"error":...}` JSON.
+ * @param {number} status
+ * @param {string} bodyText
+ * @returns {string}
+ */
+const errorOf = (status, bodyText) => {
+  if (status === 401 || status === 403) return "signed out — sign in again";
+  try {
+    return JSON.parse(bodyText).error || `HTTP ${status}`;
+  } catch (e) {
+    return `HTTP ${status}`;
+  }
+};
+
+/**
+ * @param {Response} resp a failed fetch response
+ * @returns {Promise<string>}
+ */
+const readError = async (resp) => errorOf(resp.status, await resp.text().catch(() => ""));
+
+/**
+ * POST JSON to one of the mutation routes and return the decoded body, or
+ * throw with the server's error message.
+ * @param {string} url
+ * @param {Object} body
+ * @param {string} csrf
+ * @returns {Promise<Object>}
+ */
+const request = async (url, body, csrf) => {
+  const resp = await fetch(url, {
+    method: "POST",
+    credentials: "same-origin",
+    headers: { Accept: "application/json", "Content-Type": "application/json", "X-CSRF-Token": csrf },
+    body: JSON.stringify(body),
+  });
+  if (!resp.ok) throw new Error(await readError(resp));
+  return resp.json();
+};
+
+/** Alpine component for the files page (x-data="fileExplorer"). */
+const fileExplorer = function () {
+  return {
+    path: "/",
+    entries: [],
+    loading: false,
+    showHidden: this.$persist(false).as("files:showHidden"),
+    uploads: [],
+    notice: "",
+    dragging: false,
+    promptTitle: "",
+    promptLabel: "",
+    promptHint: "",
+    promptValue: "",
+    liveStatus: "connecting",
+    ws: null,
+    retries: 0,
+
+    init() {
+      const root = this.$el;
+      this.base = location.pathname.replace(/\/+$/, "");
+      this.csrf = root.dataset.csrf || "";
+      this.path = root.dataset.path || "/";
+      // popstate's target: an entry to a page with no `?path=` (e.g. the
+      // first load) means "back to where the server opened us", not "/".
+      this.initialPath = this.path;
+      try {
+        const listing = JSON.parse(root.dataset.listing || "{}");
+        this.entries = (listing.entries || []).map(decorate);
+      } catch (e) {
+        this.entries = [];
+      }
+
+      window.addEventListener("popstate", () => {
+        this.load(new URLSearchParams(location.search).get("path") || this.initialPath, false);
+      });
+
+      document.addEventListener("visibilitychange", () => {
+        if (document.visibilityState === "visible") {
+          this.retries = 0;
+          this.refresh();
+          this.watch();
+        } else {
+          this.closeWatch();
+          this.liveStatus = "offline";
+        }
+      });
+
+      // The watch is path-scoped: a directory change reconnects it there.
+      this.$watch("path", () => {
+        this.retries = 0;
+        this.watch();
+      });
+      this.watch();
+    },
+
+    get segments() {
+      return segmentsOf(this.path);
+    },
+
+    get visible() {
+      return this.entries.filter((e) => this.showHidden || !e.name.startsWith("."));
+    },
+
+    get canGoUp() {
+      return this.path !== "/";
+    },
+
+    get empty() {
+      return !this.loading && !this.visible.length;
+    },
+
+    get dropClass() {
+      return this.dragging ? DROP_HIGHLIGHT : "";
+    },
+
+    get loadingClass() {
+      return this.loading ? "opacity-60" : "";
+    },
+
+    get notLoading() {
+      return !this.loading;
+    },
+
+    /**
+     * Load a directory's listing and push it into the URL.
+     * @param {string} dir
+     * @param {boolean} [pushURL]
+     */
+    async load(dir, pushURL = true) {
+      this.loading = true;
+      this.notice = "";
+      try {
+        const resp = await fetch(`${this.base}/list?path=${encodeURIComponent(dir)}`, {
+          credentials: "same-origin",
+          headers: { Accept: "application/json" },
+        });
+        if (!resp.ok) throw new Error(await readError(resp));
+        const data = await resp.json();
+        this.path = data.path || dir;
+        this.entries = (data.entries || []).map(decorate);
+        if (pushURL) history.pushState(null, "", `${this.base}?path=${encodeURIComponent(this.path)}`);
+      } catch (e) {
+        this.showNotice(e.message || "could not list that directory");
+      } finally {
+        this.loading = false;
+        // A directory change already resumes the watch via the `path`
+        // watcher below; this covers a same-directory refresh instead.
+        if (this.liveStatus === "paused") this.watch();
+      }
+    },
+
+    /** @param {string} text shown for six seconds under the table */
+    showNotice(text) {
+      this.notice = text;
+      clearTimeout(this.noticeTimer);
+      this.noticeTimer = setTimeout(() => {
+        this.notice = "";
+      }, 6000);
+    },
+
+    /** @param {Entry} entry */
+    open(entry) {
+      if (!entry.isDir) return;
+      this.load(entry.path);
+    },
+
+    /** @param {Segment} seg */
+    goTo(seg) {
+      this.load(seg.path);
+    },
+
+    up() {
+      this.load(parentOf(this.path));
+    },
+
+    refresh() {
+      this.load(this.path, false);
+    },
+
+    /** @param {Entry} entry */
+    downloadURL(entry) {
+      return `${this.base}/read?path=${encodeURIComponent(entry.path)}`;
+    },
+
+    pick() {
+      this.$refs.picker.click();
+    },
+
+    pickFiles() {
+      Array.from(this.$refs.picker.files || []).forEach((file) => this.upload(file));
+      this.$refs.picker.value = "";
+    },
+
+    dragOver() {
+      this.dragging = true;
+    },
+
+    dragLeave() {
+      this.dragging = false;
+    },
+
+    /** @param {DragEvent} event */
+    drop(event) {
+      this.dragging = false;
+      Array.from(event.dataTransfer?.files || []).forEach((file) => this.upload(file));
+    },
+
+    /**
+     * Upload one file into the current directory. XHR rather than fetch: it
+     * is the only way to observe upload progress.
+     * @param {File} file
+     */
+    upload(file) {
+      const id = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+      this.uploads = this.uploads.concat([{ id, name: file.name, percent: 0, uploading: true, settled: false, done: false, failed: false, error: "" }]);
+      // Mutate the reactive element Alpine tracked when it entered `uploads`,
+      // not the plain object above — a write to the latter is invisible to
+      // the proxy and would not repaint.
+      const entry = this.uploads[this.uploads.length - 1];
+      const finish = (error) => {
+        entry.uploading = false;
+        entry.settled = true;
+        entry.done = !error;
+        entry.failed = !!error;
+        entry.error = error ? `failed: ${error}` : "";
+      };
+
+      const dest = joinPath(this.path, file.name);
+      const xhr = new XMLHttpRequest();
+      xhr.open("PUT", `${this.base}/write?path=${encodeURIComponent(dest)}`);
+      xhr.setRequestHeader("X-CSRF-Token", this.csrf);
+      xhr.setRequestHeader("Content-Type", "application/octet-stream");
+
+      xhr.upload.addEventListener("progress", (event) => {
+        if (!event.lengthComputable) return;
+        entry.percent = Math.round((event.loaded / event.total) * 100);
+      });
+
+      xhr.addEventListener("load", () => {
+        if (xhr.status >= 200 && xhr.status < 300) {
+          entry.percent = 100;
+          finish("");
+          this.scheduleRefresh();
+        } else {
+          finish(errorOf(xhr.status, xhr.responseText));
+        }
+      });
+
+      xhr.addEventListener("error", () => finish("network error"));
+
+      xhr.send(file);
+    },
+
+    /** @param {Upload} upload */
+    dismissUpload(upload) {
+      this.uploads = this.uploads.filter((u) => u.id !== upload.id);
+    },
+
+    /**
+     * Open the shared prompt dialog and resolve with the entered value, or
+     * null if it was cancelled or dismissed with Escape.
+     * @param {object} opts
+     * @param {string} opts.title
+     * @param {string} opts.label
+     * @param {string} [opts.value]
+     * @param {string} [opts.hint]
+     * @returns {Promise<string|null>}
+     */
+    ask(opts) {
+      this.promptTitle = opts.title || "";
+      this.promptLabel = opts.label || "";
+      this.promptHint = opts.hint || "";
+      this.promptValue = opts.value || "";
+      this.$refs.prompt.showModal();
+      this.$nextTick(() => {
+        this.$refs.promptInput.focus();
+        this.$refs.promptInput.select();
+      });
+      return new Promise((resolve) => {
+        this.promptResolve = resolve;
+      });
+    },
+
+    promptOK() {
+      const value = this.promptValue;
+      const resolve = this.promptResolve;
+      this.promptResolve = null;
+      this.$refs.prompt.close();
+      if (resolve) resolve(value);
+    },
+
+    promptCancel() {
+      this.$refs.prompt.close();
+    },
+
+    /** Fires on Escape too, so any pending prompt still resolves. */
+    promptClosed() {
+      if (this.promptResolve) {
+        this.promptResolve(null);
+        this.promptResolve = null;
+      }
+    },
+
+    /** Closes an open row action menu (daisyUI dropdowns are focus-driven). */
+    closeMenu() {
+      document.activeElement?.blur();
+    },
+
+    /**
+     * Run a mutation, notice on failure. The listing refetches on the same
+     * debounce as the watch event the mutation itself will trigger, so the
+     * two don't double-fetch.
+     */
+    perform(fn) {
+      return fn()
+        .then(() => this.scheduleRefresh())
+        .catch((e) => this.showNotice(e.message || "that action failed"));
+    },
+
+    async newFolder() {
+      const name = await this.ask({ title: "New folder", label: "Name", hint: "Created inside the current directory." });
+      if (!name) return;
+      this.perform(() => request(`${this.base}/mkdir`, { path: joinPath(this.path, name) }, this.csrf));
+    },
+
+    /** @param {Entry} entry */
+    async rename(entry) {
+      this.closeMenu();
+      const dest = await this.ask({ title: "Rename", label: "New path", value: entry.path, hint: "Full path, including the new name." });
+      if (!dest || dest === entry.path) return;
+      this.perform(() => request(`${this.base}/rename`, { source: entry.path, dest }, this.csrf));
+    },
+
+    /** @param {Entry} entry */
+    async copyTo(entry) {
+      this.closeMenu();
+      const dest = await this.ask({ title: "Copy to", label: "Destination path", value: `${entry.path} copy` });
+      if (!dest) return;
+      this.perform(() => request(`${this.base}/copy`, { source: entry.path, dest }, this.csrf));
+    },
+
+    /** @param {Entry} entry */
+    async chmod(entry) {
+      this.closeMenu();
+      const mode = await this.ask({ title: "Permissions", label: "Mode", value: entry.mode, hint: "Octal, e.g. 644." });
+      if (!mode) return;
+      this.perform(() => request(`${this.base}/chmod`, { path: entry.path, mode, recursive: false }, this.csrf));
+    },
+
+    /** @param {Entry} entry */
+    remove(entry) {
+      this.closeMenu();
+      const question = `Delete ${entry.name}? ${entry.isDir ? "This deletes the folder and everything inside it." : "This cannot be undone."}`;
+      const run = () => this.perform(() => request(`${this.base}/delete`, { path: entry.path, recursive: entry.isDir }, this.csrf));
+      if (window.spritesConfirm?.(question, run)) return;
+      if (window.confirm(question)) run();
+    },
+
+    get liveDotClass() {
+      return DOT_BASE + (LIVE_DOT[this.liveStatus] || LIVE_DOT.connecting);
+    },
+
+    /**
+     * Open the fs-watch socket for the current directory. Events only mean
+     * "something changed under here" — react with a debounced refresh
+     * rather than trying to patch individual rows.
+     */
+    watch() {
+      this.closeWatch();
+      if (document.visibilityState !== "visible") {
+        this.liveStatus = "offline";
+        return;
+      }
+      this.liveStatus = "connecting";
+
+      const url = window.spritesWS(`${this.base}/watch?path=${encodeURIComponent(this.path)}`);
+      let socket;
+      try {
+        socket = new WebSocket(url);
+      } catch (e) {
+        this.scheduleReconnect();
+        return;
+      }
+      this.ws = socket;
+
+      socket.addEventListener("open", () => {
+        if (this.ws !== socket) return;
+        this.liveStatus = "live";
+        this.retries = 0;
+      });
+      socket.addEventListener("message", () => {
+        if (this.ws !== socket) return;
+        this.scheduleRefresh();
+      });
+      socket.addEventListener("close", (event) => {
+        if (this.ws !== socket) return;
+        this.ws = null;
+        if (event.reason === "idle") {
+          // The gateway ends an idle watch itself, so a forgotten tab stops
+          // pinging a sleeping sprite awake. Wait for user intent to resume:
+          // the status button, a load()/refresh, or the tab going visible.
+          this.retries = 0;
+          this.liveStatus = "paused";
+          return;
+        }
+        this.liveStatus = "offline";
+        this.scheduleReconnect();
+      });
+      socket.addEventListener("error", () => {
+        if (this.ws !== socket) return;
+        this.liveStatus = "offline";
+      });
+    },
+
+    closeWatch() {
+      clearTimeout(this.reconnectTimer);
+      if (!this.ws) return;
+      const old = this.ws;
+      this.ws = null;
+      try {
+        old.close();
+      } catch (e) {
+        /* ignore */
+      }
+    },
+
+    scheduleRefresh() {
+      clearTimeout(this.refreshTimer);
+      this.refreshTimer = setTimeout(() => this.refresh(), REFRESH_DEBOUNCE_MS);
+    },
+
+    scheduleReconnect() {
+      if (document.visibilityState !== "visible") return;
+      if (this.retries >= RECONNECT_MAX_TRIES) return;
+      const delay = Math.min(RECONNECT_MAX_MS, RECONNECT_BASE_MS * 2 ** this.retries);
+      this.retries += 1;
+      clearTimeout(this.reconnectTimer);
+      this.reconnectTimer = setTimeout(() => this.watch(), delay);
+    },
+
+    reconnectLive() {
+      this.retries = 0;
+      this.watch();
+    },
+  };
+};
+
+document.addEventListener("alpine:init", () => {
+  window.Alpine.data("fileExplorer", fileExplorer);
+});
+</script>
+{{end}}

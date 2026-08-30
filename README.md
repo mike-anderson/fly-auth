@@ -83,6 +83,14 @@ The terminal renders to a **canvas** ([`@xterm/addon-canvas`](https://www.npmjs.
 
 **Credential.** The console reuses `SPRITE_TOKEN`: a scoped Sprites organization token authenticates both the private `*.sprites.app` upstreams and the Sprites API. It is only ever sent server-side, to those two hosts, and never reaches a browser.
 
+## Files
+
+Users with the **files** permission on a sprite can browse, upload, download, and reorganise its filesystem from `/files/<sprite>` (linked from the Sprites table). Files access is a third per-sprite list, `files_emails`, a subset of `allowed_emails` like `console_emails`; the sprite form edits it as a *Files* checkbox alongside *Console* on each allowed-email row. Admins always have files access, and the permission gates only the files routes.
+
+The page renders the current directory listing server-side on first load, then drives itself from three same-origin JSON routes proxied through the gateway to the Sprites filesystem API (`docs/FILES_API.md`): `GET /files/<sprite>/list?path=` to browse, `GET /files/<sprite>/read?path=` for downloads (served as an attachment, never inline), and `PUT /files/<sprite>/write?path=` to upload — 64 MiB per file, parent directories created automatically. A per-row action menu adds `POST` routes for `mkdir`, `delete`, `rename`, `copy`, and `chmod`, each guarded by the CSRF header like every other mutating route.
+
+The listing stays live: the page opens a same-origin websocket to `GET /files/<sprite>/watch?path=` (cookie-authenticated, same shape as the console socket) that the gateway bridges to the Sprites filesystem watch API. Change events are treated only as "something under this directory changed" — the page debounces them into a plain refetch of the listing rather than trying to patch rows in place — and it reconnects with backoff while the tab is visible, showing a small live/connecting/offline/paused dot in the toolbar. The gateway ends an idle watch itself so a forgotten tab stops keeping the sprite awake; the page marks it "paused" rather than reconnecting, and resumes only on user intent — the status button, a listing refresh, or the tab becoming visible again.
+
 ## Resources
 
 | Resource | Value |
