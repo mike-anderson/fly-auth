@@ -28,12 +28,6 @@
         </td>
         {{if $.IsAdmin}}<td class="text-muted" data-label="Allowed emails">{{join $sprite.AllowedEmails ", "}}</td>{{end}}
         <td class="text-right whitespace-nowrap">
-          {{/* Under md the actions wrap two to a line: the basis is half the
-               row less half of gap-2. Without a basis they would sit on one
-               line and overflow, since flex-1 alone is a basis of zero. The
-               first action takes a line of its own, so an odd count leaves its
-               gap at the top rather than stranding Delete on a full-width row
-               of its own, where it would read as the card's main action. */}}
           <span class="flex justify-end gap-2 max-md:mt-1.5 max-md:flex-wrap max-md:justify-stretch [&>*]:max-md:flex-1 [&>*]:max-md:basis-[calc(50%-0.25rem)] [&>*:first-child]:max-md:basis-full">
             {{if $.IsAdmin}}<a class="btn btn-sm btn-outline" href="/dashboard/sprites/{{$sprite.Name}}/edit">Edit</a>{{end}}
             {{if $sprite.CanConsole}}<a class="btn btn-sm btn-outline" href="/console/{{$sprite.Name}}">{{template "icon" "console"}}Console</a>{{end}}
