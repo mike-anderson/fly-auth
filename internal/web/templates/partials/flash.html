@@ -1,4 +1,4 @@
-{{define "flash"}}{{if .Flash}}<div role="alert" class="flex w-fit items-center gap-2.5 rounded-2xl px-[18px] py-3 text-[13.5px] font-bold {{if eq .Flash.Kind "success"}}bg-success-bg text-success-text{{else if eq .Flash.Kind "error"}}bg-error-bg text-error-text{{else if eq .Flash.Kind "warning"}}bg-warn-bg text-warn-text{{else}}bg-primary-soft text-primary-soft-text{{end}}">
+{{define "flash"}}{{if .Flash}}<div role="alert" class="flex w-fit items-center gap-2.5 rounded-field px-4.5 py-3 text-sm font-bold {{if eq .Flash.Kind "success"}}bg-success-bg text-success-text{{else if eq .Flash.Kind "error"}}bg-error-bg text-error-text{{else if eq .Flash.Kind "warning"}}bg-warn-bg text-warn-text{{else}}bg-primary-soft text-primary-soft-text{{end}}">
   {{if eq .Flash.Kind "success"}}{{template "icon-check"}}{{else if eq .Flash.Kind "error"}}{{template "icon-warn"}}{{else if eq .Flash.Kind "warning"}}{{template "icon-warn"}}{{else}}{{template "icon-check"}}{{end}}
   <span>{{.Flash.Text}}</span>
 </div>{{end}}{{end}}

@@ -2,32 +2,32 @@
 {{define "content"}}
 <div class="flex flex-wrap items-center justify-between gap-4">
   <div>
-    <p class="text-[14.5px] pl-2 text-muted">{{if .IsAdmin}}Sprites the gateway knows about, and who can reach them.{{else}}Sprites you can reach through the gateway.{{end}}</p>
+    <p class="text-base pl-2 text-muted">{{if .IsAdmin}}Sprites the gateway knows about, and who can reach them.{{else}}Sprites you can reach through the gateway.{{end}}</p>
   </div>
   {{if .IsAdmin}}<a class="btn btn-primary btn-chunky" href="/dashboard/sprites/new">{{template "icon-plus"}}Add sprite</a>{{end}}
 </div>
 <div id="sprites">
 {{if .Sprites}}
-<div class="stack-table overflow-hidden rounded-[26px] border border-base-300 bg-base-100 shadow-sm">
-  <table class="w-full border-collapse text-[13px]">
+<div class="table-card table-stack">
+  <table class="w-full border-collapse text-sm">
     <thead>
       <tr class="bg-base-200">
-        <th class="px-6 py-4 text-left text-[11.5px] font-extrabold tracking-[0.06em] text-muted uppercase">Name</th>
-        {{if .IsAdmin}}<th class="px-6 py-4 text-left text-[11.5px] font-extrabold tracking-[0.06em] text-muted uppercase">Allowed emails</th>{{end}}
+        <th class="px-6 py-4 text-left text-2xs font-extrabold tracking-wider text-muted uppercase">Name</th>
+        {{if .IsAdmin}}<th class="px-6 py-4 text-left text-2xs font-extrabold tracking-wider text-muted uppercase">Allowed emails</th>{{end}}
         <th class="px-6 py-4"></th>
       </tr>
     </thead>
     <tbody>
     {{range $i, $sprite := .Sprites}}
       <tr class="border-t border-base-300 even:bg-surface-3">
-        <td class="px-6 py-[18px]" data-label="">
+        <td class="px-6 py-4.5" data-label="">
           <span class="flex items-center gap-3">
             <span class="tile tile-sm {{template "tile-hue" $i}}"><span class="glyph uppercase">{{if $sprite.Name}}{{slice $sprite.Name 0 1}}{{end}}</span></span>
-            <a class="inline-flex items-center gap-1.5 text-[14px] font-bold text-primary hover:underline" href="https://{{$sprite.Name}}.{{$.Domain}}">{{$sprite.Name}}<span class="text-muted">{{template "icon-external"}}</span></a>
+            <a class="inline-flex items-center gap-1.5 text-base font-bold text-primary hover:underline" href="https://{{$sprite.Name}}.{{$.Domain}}">{{$sprite.Name}}<span class="text-muted">{{template "icon-external"}}</span></a>
           </span>
         </td>
-        {{if $.IsAdmin}}<td class="px-6 py-[18px] text-[13px] text-muted" data-label="Allowed emails">{{join $sprite.AllowedEmails ", "}}</td>{{end}}
-        <td class="px-6 py-[18px] text-right whitespace-nowrap">
+        {{if $.IsAdmin}}<td class="px-6 py-4.5 text-sm text-muted" data-label="Allowed emails">{{join $sprite.AllowedEmails ", "}}</td>{{end}}
+        <td class="px-6 py-4.5 text-right whitespace-nowrap">
           <span class="flex justify-end gap-2 max-md:mt-1.5 max-md:justify-stretch [&>*]:max-md:flex-1">
             {{if $.IsAdmin}}<a class="btn btn-sm btn-outline" href="/dashboard/sprites/{{$sprite.Name}}/edit">Edit</a>{{end}}
             {{if $sprite.CanConsole}}<a class="btn btn-sm btn-outline" href="/console/{{$sprite.Name}}">{{template "icon-console"}}Console</a>{{end}}
@@ -48,7 +48,7 @@
   </table>
 </div>
 {{else}}
-<div class="flex flex-col items-center gap-3 rounded-[18px] border-2 border-dashed border-border-strong p-9 text-center text-[13.5px] text-muted">
+<div class="flex flex-col items-center gap-3 rounded-field border-2 border-dashed border-border-strong p-9 text-center text-sm text-muted">
   <span class="text-faint">{{template "icon-mascot"}}</span>{{if .IsAdmin}}No sprites registered yet.{{else}}You do not have access to any sprites yet.{{end}}
 </div>
 {{end}}

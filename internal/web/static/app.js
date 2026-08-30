@@ -22,8 +22,8 @@ const wsURL = (path) => `${location.protocol === "https:" ? "wss:" : "ws:"}//${l
 document.addEventListener("alpine:init", () => {
   // Option row classes live here in full: Tailwind scans static/ as source, and
   // a class assembled from parts would be tree-shaken away.
-  const OPTION = "flex w-full cursor-pointer justify-start rounded-[10px] px-3 py-2 text-left text-[13.5px] font-semibold break-all";
-  const OPTION_ACTIVE = "flex w-full cursor-pointer justify-start rounded-[10px] bg-primary-soft px-3 py-2 text-left text-[13.5px] font-semibold break-all text-primary-soft-text";
+  const OPTION = "flex w-full cursor-pointer justify-start rounded-selector px-3 py-2 text-left text-sm font-semibold break-all";
+  const OPTION_ACTIVE = "flex w-full cursor-pointer justify-start rounded-selector bg-primary-soft px-3 py-2 text-left text-sm font-semibold break-all text-primary-soft-text";
 
   /**
    * Suggestion combobox over any text input (x-data="combobox", drawn by the

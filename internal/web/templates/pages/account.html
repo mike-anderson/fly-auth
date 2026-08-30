@@ -1,58 +1,58 @@
 {{define "title"}}Account{{end}}
 {{define "content"}}
-<div class="mx-auto flex w-full max-w-[660px] flex-col gap-5 lg:gap-7" x-data="account">
+<div class="mx-auto flex w-full max-w-165 flex-col gap-5 lg:gap-7" x-data="account">
 
   <div class="flex flex-wrap items-center justify-between gap-4">
-    <h1 class="font-display text-[21px] font-extrabold lg:text-[28px]">Account</h1>
+    <h1 class="font-display text-2xl font-extrabold lg:text-4xl">Account</h1>
   </div>
 
-  <form class="flex flex-col gap-[18px] rounded-3xl border border-base-300 bg-base-100 p-[26px]" x-on:submit.prevent="saveProfile">
-    <h2 class="font-display flex items-center gap-3 text-base font-extrabold">
+  <form class="flex flex-col gap-4.5 rounded-box border border-base-300 bg-base-100 p-6.5" x-on:submit.prevent="saveProfile">
+    <h2 class="font-display flex items-center gap-3 text-lg font-extrabold">
       <span class="tile tile-lg hue-primary">{{template "icon-user"}}</span>Profile</h2>
-    <fieldset class="fieldset gap-[7px]">
-      <legend class="fieldset-legend text-[12.5px] font-bold text-muted">Name</legend>
-      <input class="input w-full border-border-strong" type="text" autocomplete="name" x-model="name">
+    <fieldset class="fieldset">
+      <legend class="fieldset-legend">Name</legend>
+      <input class="input w-full" type="text" autocomplete="name" x-model="name">
     </fieldset>
-    <fieldset class="fieldset gap-[7px]">
-      <legend class="fieldset-legend text-[12.5px] font-bold text-muted">Email</legend>
-      <input class="input w-full border-border-strong read-only:cursor-not-allowed read-only:bg-base-200 read-only:text-muted"
+    <fieldset class="fieldset">
+      <legend class="fieldset-legend">Email</legend>
+      <input class="input w-full read-only:cursor-not-allowed read-only:bg-base-200 read-only:text-muted"
              type="email" value="{{.Email}}" readonly>
       <span class="text-xs text-faint">Contact an admin to change your email.</span>
     </fieldset>
     <button class="btn btn-primary btn-chunky self-start" type="submit" x-bind:disabled="loading">Save</button>
   </form>
 
-  <form class="flex flex-col gap-[18px] rounded-3xl border border-base-300 bg-base-100 p-[26px]" x-on:submit.prevent="changePassword">
-    <h2 class="font-display flex items-center gap-3 text-base font-extrabold">
+  <form class="flex flex-col gap-4.5 rounded-box border border-base-300 bg-base-100 p-6.5" x-on:submit.prevent="changePassword">
+    <h2 class="font-display flex items-center gap-3 text-lg font-extrabold">
       <span class="tile tile-lg hue-primary">{{template "icon-lock"}}</span>Update password</h2>
-    <fieldset class="fieldset gap-[7px]">
-      <legend class="fieldset-legend text-[12.5px] font-bold text-muted">Current password</legend>
-      <input class="input w-full border-border-strong" type="password" autocomplete="current-password" required x-model="currentPassword">
+    <fieldset class="fieldset">
+      <legend class="fieldset-legend">Current password</legend>
+      <input class="input w-full" type="password" autocomplete="current-password" required x-model="currentPassword">
     </fieldset>
-    <div class="flex flex-col gap-[18px] sm:flex-row sm:gap-4">
-      <fieldset class="fieldset flex-1 gap-[7px]">
-        <legend class="fieldset-legend text-[12.5px] font-bold text-muted">New password</legend>
-        <input class="input w-full border-border-strong" type="password" autocomplete="new-password" required minlength="8" x-model="newPassword">
+    <div class="flex flex-col gap-4.5 sm:flex-row sm:gap-4">
+      <fieldset class="fieldset flex-1">
+        <legend class="fieldset-legend">New password</legend>
+        <input class="input w-full" type="password" autocomplete="new-password" required minlength="8" x-model="newPassword">
       </fieldset>
-      <fieldset class="fieldset flex-1 gap-[7px]">
-        <legend class="fieldset-legend text-[12.5px] font-bold text-muted">Confirm new password</legend>
-        <input class="input w-full border-border-strong" type="password" autocomplete="new-password" required minlength="8" x-model="confirmPassword">
+      <fieldset class="fieldset flex-1">
+        <legend class="fieldset-legend">Confirm new password</legend>
+        <input class="input w-full" type="password" autocomplete="new-password" required minlength="8" x-model="confirmPassword">
       </fieldset>
     </div>
     <button class="btn btn-primary btn-chunky self-start" type="submit" x-bind:disabled="loading">Update password</button>
   </form>
 
-  <form class="flex flex-col gap-[18px] rounded-3xl border border-base-300 bg-base-100 p-[26px]" x-on:submit.prevent="savePhone">
-    <h2 class="font-display flex items-center gap-3 text-base font-extrabold">
+  <form class="flex flex-col gap-4.5 rounded-box border border-base-300 bg-base-100 p-6.5" x-on:submit.prevent="savePhone">
+    <h2 class="font-display flex items-center gap-3 text-lg font-extrabold">
       <span class="tile tile-lg hue-teal">{{template "icon-phone"}}</span>Update phone number</h2>
-    <fieldset class="fieldset gap-[7px]">
-      <legend class="fieldset-legend text-[12.5px] font-bold text-muted">Phone number</legend>
-      <input class="input w-full border-border-strong" type="tel" autocomplete="tel" placeholder="+15555550123" x-model="phone">
+    <fieldset class="fieldset">
+      <legend class="fieldset-legend">Phone number</legend>
+      <input class="input w-full" type="tel" autocomplete="tel" placeholder="+15555550123" x-model="phone">
     </fieldset>
     <button class="btn btn-primary btn-chunky self-start" type="submit" x-bind:disabled="loading">Save phone number</button>
   </form>
 
-  <p class="form-status text-[13.5px] text-muted" x-text="status" x-bind:class="statusClass"></p>
+  <p class="text-sm" x-text="status" x-bind:class="statusClass"></p>
 </div>
 {{end}}
 {{define "scripts"}}<script nonce="{{.Nonce}}">
@@ -75,7 +75,7 @@ document.addEventListener("alpine:init", () => {
       return !this.auth;
     },
     get statusClass() {
-      return this.statusError ? "error" : "";
+      return this.statusError ? "text-error-text" : "text-muted";
     },
     say(message, isError) {
       this.status = message;

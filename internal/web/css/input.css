@@ -73,6 +73,14 @@
   --error-solid: oklch(56% 0.21 25);
   --error-solid-hover: oklch(46% 0.19 25);
   --emboss: drop-shadow(0 -0.5px 0 oklch(100% 0 0 / 0.95)) drop-shadow(0.5px 0.5px 0px oklch(0% 0 0 / 0.3));
+
+  /* Tile family: light is a filled hue lifted off the page, dark an outline. */
+  --tile-lift: 3px;
+  --tile-lift-lg: 4px;
+  --tile-nudge: 0.5px;
+  --tile-outline: 0px;
+  --tile-fill: 100%;
+  --tile-glyph-mix: 35%;
 }
 
 @plugin "./daisyui-theme.mjs" {
@@ -130,6 +138,13 @@
   --error-solid: oklch(62% 0.2 25);
   --error-solid-hover: oklch(52% 0.19 25);
   --emboss: none;
+
+  --tile-lift: 0px;
+  --tile-lift-lg: 0px;
+  --tile-nudge: 0px;
+  --tile-outline: 2.5px;
+  --tile-fill: 0%;
+  --tile-glyph-mix: 100%;
 }
 
 /* `inline` so utilities reference the theme token directly and follow the
@@ -161,6 +176,34 @@
 @theme {
   --font-sans: "Manrope", ui-sans-serif, system-ui, sans-serif;
   --font-display: "Sora", ui-sans-serif, system-ui, sans-serif;
+
+  /* The mockup's type scale, replacing Tailwind's rem defaults. */
+  --text-2xs: 11.5px;
+  --text-2xs--line-height: 1.35;
+  --text-xs: 12.5px;
+  --text-xs--line-height: 1.4;
+  --text-sm: 13.5px;
+  --text-sm--line-height: 1.5;
+  --text-base: 14.5px;
+  --text-base--line-height: 1.55;
+  --text-lg: 16px;
+  --text-lg--line-height: 1.25;
+  --text-xl: 19px;
+  --text-xl--line-height: 1.25;
+  --text-2xl: 21px;
+  --text-2xl--line-height: 1.25;
+  --text-3xl: 24px;
+  --text-3xl--line-height: 1.25;
+  --text-4xl: 28px;
+  --text-4xl--line-height: 1.25;
+
+  /* The console panel is duskfox in both themes, so these are not theme slots. */
+  --color-terminal: #232136;
+  --color-terminal-content: #e0def4;
+  --color-terminal-thumb: #47407d;
+  --color-terminal-thumb-hover: #6e6a86;
+
+  --shadow-float: 0 30px 70px oklch(30% 0.05 292 / 0.12);
 }
 
 @layer base {
@@ -183,99 +226,158 @@
   }
 }
 
-@layer components {
-  /* Height gives up the lift so the tile's footprint stays square. */
-  .tile {
-    --hue: var(--color-primary);
-    --tile-size: 36px;
-    --tile-lift: 3px;
-    --tile-nudge: 0.5px;
-    @apply inline-flex shrink-0 items-center justify-center rounded-[13px] border-0 p-0;
-    width: var(--tile-size);
-    height: calc(var(--tile-size) - var(--tile-lift));
-    padding-top: var(--tile-nudge);
-    background-color: var(--hue);
-    color: color-mix(in oklch, var(--hue) 35%, white);
-    box-shadow: 0 var(--tile-lift) 0 color-mix(in oklch, var(--hue) 78%, black);
-  }
-  /* Not a theme token: --hue is set per .tile, and a var() inside a :root
-     property would resolve at :root. */
-  [data-theme="dark"] .tile {
-    --tile-lift: 0px;
-    --tile-nudge: 0px;
-    background-color: transparent;
-    box-shadow: inset 0 0 0 2.5px var(--hue);
-    color: var(--hue);
-  }
-  @media (prefers-color-scheme: dark) {
-    :root:not([data-theme]) .tile {
-      --tile-lift: 0px;
-      --tile-nudge: 0px;
-      background-color: transparent;
-      box-shadow: inset 0 0 0 2.5px var(--hue);
-      color: var(--hue);
-    }
-  }
-  .tile > svg,
-  .tile > .glyph {
+/* Own components as Tailwind v4 utilities: their variables are the API, and
+ * Tailwind orders single-property utilities after multi-property ones, so a
+ * per-instance utility still overrides them. */
+
+/* Height gives up the lift so the tile's footprint stays square. */
+@utility tile {
+  --hue: var(--color-primary);
+  --tile-size: 36px;
+  --tile-radius: 13px;
+  --tile-glyph-size: 16px;
+  --tile-icon-size: 20px;
+  --tile-shade: color-mix(in oklch, var(--hue) 78%, black);
+  @apply inline-flex shrink-0 items-center justify-center border-0 p-0;
+  width: var(--tile-size);
+  height: calc(var(--tile-size) - var(--tile-lift));
+  padding-top: var(--tile-nudge);
+  border-radius: var(--tile-radius);
+  background-color: color-mix(in oklch, var(--hue) var(--tile-fill), transparent);
+  color: color-mix(in oklch, var(--hue) var(--tile-glyph-mix), white);
+  box-shadow:
+    0 var(--tile-lift) 0 color-mix(in oklch, var(--tile-shade) var(--tile-fill), transparent),
+    inset 0 0 0 var(--tile-outline) var(--hue);
+  & > :where(svg, .glyph) {
     filter: var(--emboss);
   }
-  .tile > .glyph {
-    @apply text-base leading-none font-extrabold;
+  & > :where(svg) {
+    width: var(--tile-icon-size);
+    height: var(--tile-icon-size);
   }
-  .tile-xs {
-    --tile-size: 28px;
-    @apply rounded-[10px];
+  & > :where(.glyph) {
+    @apply leading-none font-extrabold;
+    font-size: var(--tile-glyph-size);
   }
-  .tile-xs > .glyph {
-    @apply text-[13px];
-  }
-  .tile-xs .icon {
-    @apply size-3.5;
-  }
-  .tile-sm {
-    --tile-size: 33px;
-    @apply rounded-xl;
-  }
-  .tile-sm > .glyph {
-    @apply text-[15px];
-  }
-  .tile-sm .icon {
-    @apply size-[17px];
-  }
-  .tile-lg {
-    --tile-size: 40px;
-    --tile-lift: 4px;
-    @apply rounded-[14px];
-  }
-  .tile-lg > .glyph {
-    @apply text-lg;
-  }
-  .tile-lg .icon {
-    @apply size-[22px];
-  }
-  .hue-primary { --hue: var(--color-primary); }
-  .hue-pink    { --hue: oklch(60% 0.24 340); }
-  .hue-teal    { --hue: oklch(55% 0.19 170); }
-  .hue-error   { --hue: var(--error-solid); }
-  .hue-1 { --hue: var(--color-primary); }
-  .hue-2 { --hue: oklch(60% 0.24 340); }
-  .hue-3 { --hue: oklch(55% 0.19 170); }
-  .hue-4 { --hue: oklch(75% 0.16 80); }
-  .hue-5 { --hue: oklch(58% 0.19 250); }
+}
 
-  .icon { @apply size-5 shrink-0; }
-  .icon-sm { @apply size-4; }
-  .icon-xs { @apply size-3.5; }
-  .mascot { @apply h-[27px] w-[30px] shrink-0; }
+@utility tile-xs {
+  --tile-size: 28px;
+  --tile-radius: 10px;
+  --tile-glyph-size: 13px;
+  --tile-icon-size: 14px;
+}
 
+@utility tile-sm {
+  --tile-size: 33px;
+  --tile-radius: 12px;
+  --tile-glyph-size: 15px;
+  --tile-icon-size: 17px;
+}
+
+@utility tile-lg {
+  --tile-size: 40px;
+  --tile-lift: var(--tile-lift-lg);
+  --tile-radius: 14px;
+  --tile-glyph-size: 18px;
+  --tile-icon-size: 22px;
+}
+
+@utility hue-primary { --hue: var(--color-primary); }
+@utility hue-pink    { --hue: oklch(60% 0.24 340); }
+@utility hue-teal    { --hue: oklch(55% 0.19 170); }
+@utility hue-error   { --hue: var(--error-solid); }
+@utility hue-1 { --hue: var(--color-primary); }
+@utility hue-2 { --hue: oklch(60% 0.24 340); }
+@utility hue-3 { --hue: oklch(55% 0.19 170); }
+@utility hue-4 { --hue: oklch(75% 0.16 80); }
+@utility hue-5 { --hue: oklch(58% 0.19 250); }
+
+@utility icon { @apply size-5 shrink-0; }
+@utility icon-sm { @apply size-4; }
+@utility icon-xs { @apply size-3.5; }
+@utility mascot { @apply h-[27px] w-7.5 shrink-0; }
+
+@keyframes bob {
+  0%,
+  100% {
+    transform: translateY(0) rotate(var(--r, 0deg));
+  }
+  50% {
+    transform: translateY(-10px) rotate(var(--r, 0deg));
+  }
+}
+
+@utility invader {
+  animation: bob 4.5s ease-in-out infinite;
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
+}
+
+/* Rides on daisyUI's own --btn-shadow so hover and focus keep the lift. */
+@utility btn-chunky {
+  --btn-shadow: 0 4px 0 var(--primary-hover), 0 10px 20px oklch(30% 0.05 292 / 0.15);
+  @apply pt-0.5 font-extrabold;
+  &.btn-sm {
+    --btn-shadow: 0 3px 0 var(--primary-hover);
+  }
+  &.btn-error {
+    --btn-shadow: 0 3px 0 var(--error-solid-hover);
+  }
+  &:active {
+    --btn-shadow: 0 2px 0 var(--primary-hover);
+    @apply translate-y-0.5;
+  }
+}
+
+/* A plain surface button with the input border, for the login providers. */
+@utility btn-quiet {
+  --btn-color: var(--color-base-100);
+  --btn-border: var(--border-strong);
+  --btn-fg: var(--color-base-content);
+}
+
+/* Add table-stack to turn the rows into cards under md. The undo rules are
+ * nested here so .table-card.table-stack outweighs the base rule and the
+ * per-cell padding utilities without needing an unlayered block. */
+@utility table-card {
+  @apply w-full overflow-hidden rounded-box border border-base-300 bg-base-100 shadow-sm;
+
+  &.table-stack {
+    @media (width < 48rem) {
+      @apply overflow-visible rounded-none border-0 bg-transparent shadow-none;
+      & table,
+      & tbody,
+      & tr,
+      & td {
+        @apply block w-full;
+      }
+      & thead {
+        @apply hidden;
+      }
+      & tr {
+        @apply mb-3.5 rounded-box border border-base-300 bg-base-100 p-4.5;
+      }
+      & td {
+        @apply border-0 px-0 py-1.5;
+      }
+      & td[data-label]:not([data-label=""])::before {
+        content: attr(data-label);
+        @apply mb-1 block text-2xs font-extrabold tracking-wider text-faint uppercase;
+      }
+    }
+  }
+}
+
+@layer components {
   /* Outward fillets where the selected tab meets the terminal panel: a
      radial gradient per corner, transparent inside the arc, a hairline of
      border on it, panel fill beyond. */
   .console-tab-fused::before,
   .console-tab-fused::after {
     content: "";
-    @apply pointer-events-none absolute bottom-0 size-[10px];
+    @apply pointer-events-none absolute bottom-0 size-2.5;
   }
   .console-tab-fused::before {
     left: -10px;
@@ -283,7 +385,7 @@
       circle at 0 0,
       transparent 9.3px,
       var(--color-base-300) 9.8px 10.2px,
-      #232136 10.7px
+      var(--color-terminal) 10.7px
     );
   }
   .console-tab-fused::after {
@@ -292,7 +394,7 @@
       circle at 100% 0,
       transparent 9.3px,
       var(--color-base-300) 9.8px 10.2px,
-      #232136 10.7px
+      var(--color-terminal) 10.7px
     );
   }
 
@@ -301,49 +403,29 @@
   .xterm .xterm-viewport {
     overscroll-behavior: contain;
     scrollbar-width: thin;
-    scrollbar-color: #47407d #232136;
+    scrollbar-color: var(--color-terminal-thumb) var(--color-terminal);
   }
   .xterm .xterm-viewport::-webkit-scrollbar {
     width: 10px;
   }
   .xterm .xterm-viewport::-webkit-scrollbar-track {
-    background: #232136;
+    background: var(--color-terminal);
   }
   .xterm .xterm-viewport::-webkit-scrollbar-thumb {
-    background: #47407d;
-    border: 2px solid #232136;
+    background: var(--color-terminal-thumb);
+    border: 2px solid var(--color-terminal);
     border-radius: 6px;
   }
   .xterm .xterm-viewport::-webkit-scrollbar-thumb:hover {
-    background: #6e6a86;
-  }
-
-  .form-status.error {
-    @apply text-error-text;
-  }
-
-  @keyframes bob {
-    0%,
-    100% {
-      transform: translateY(0) rotate(var(--r, 0deg));
-    }
-    50% {
-      transform: translateY(-10px) rotate(var(--r, 0deg));
-    }
-  }
-  .invader {
-    animation: bob 4.5s ease-in-out infinite;
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .invader {
-      animation: none;
-    }
+    background: var(--color-terminal-thumb-hover);
   }
 }
 
-/* Unlayered on purpose: daisyUI components are emitted in the utilities
- * layer, so nothing in @layer components can override them. Per-instance
- * utilities cannot override these properties either, so keep it short. */
+/* Unlayered on purpose: daisyUI emits its components into nested daisyui.*
+ * sub-layers of @layer utilities, so @layer components can never beat them
+ * and only an unlayered rule (or a top-level utility) can. Unlayered rules
+ * also block per-instance utilities on the same properties, so keep this to
+ * house looks that every instance wants. */
 
 .btn { @apply rounded-[17px]; }
 .btn-sm { @apply rounded-[13px]; }
@@ -359,50 +441,71 @@
   --btn-rest-fg: var(--error-text);
 }
 
-.btn-chunky {
-  @apply pt-0.5 font-extrabold shadow-[0_4px_0_var(--primary-hover),0_10px_20px_oklch(30%_0.05_292/0.15)];
+/* daisyUI's resting field border is base-content at 20%; the mockup's is a
+ * token. Focus still gets daisyUI's stronger outline. */
+.input,
+.select,
+.textarea {
+  --input-color: var(--border-strong);
 }
-.btn-chunky.btn-sm {
-  @apply shadow-[0_3px_0_var(--primary-hover)];
-}
-.btn-chunky.btn-error {
-  @apply shadow-[0_3px_0_var(--error-solid-hover)];
-}
-.btn-chunky:active {
-  @apply translate-y-0.5 shadow-[0_2px_0_var(--primary-hover)];
-}
-
-/* Rows become cards under md. Unlayered like the block above: the card chrome
- * this undoes (the wrapper's border/background/radius, each cell's padding,
- * the zebra stripe) is spelled out as utilities on the same elements, and
- * @layer components loses to every one of them. */
-@media (width < 48rem) {
-  .stack-table {
-    @apply overflow-visible rounded-none border-0 bg-transparent shadow-none;
-  }
-  .stack-table table,
-  .stack-table tbody,
-  .stack-table tr,
-  .stack-table td {
-    @apply block w-full;
-  }
-  .stack-table thead {
-    @apply hidden;
-  }
-  .stack-table tr {
-    @apply mb-3.5 rounded-[22px] border border-base-300 bg-base-100 p-[18px];
-  }
-  .stack-table td {
-    @apply border-0 px-0 py-1.5;
-  }
-  .stack-table td[data-label]:not([data-label=""])::before {
-    content: attr(data-label);
-    @apply mb-1 block text-[10.5px] font-extrabold tracking-[0.06em] text-faint uppercase;
-  }
+.input:focus-within,
+.select:focus-within,
+.textarea:focus-within {
+  --input-color: var(--color-base-content);
 }
 
-/* The login page toggles "active", not daisyUI's tab-active. */
-.tabs .tab.active {
-  @apply bg-base-100 shadow-[0_1px_3px_oklch(30%_0.03_292/0.1)];
-  color: var(--color-base-content);
+.fieldset-legend {
+  @apply text-xs font-bold text-muted;
 }
+
+/* House looks for daisyUI components, set once so templates carry only the
+ * component class. Each overrides a value daisyUI sets on the same class. */
+
+.table {
+  @apply text-sm;
+}
+.table :where(th, td) {
+  @apply px-6;
+}
+.table :where(thead th) {
+  @apply bg-base-200 py-4 text-2xs font-extrabold tracking-wider text-muted uppercase;
+}
+.table :where(tbody td) {
+  @apply py-4.5;
+}
+.table :where(thead tr :is(td, th), tbody tr:not(:last-child) :is(td, th)) {
+  border-bottom-color: var(--color-base-300);
+}
+.table-zebra tbody tr:where(:nth-child(even)) {
+  background-color: var(--surface-3);
+}
+
+.alert {
+  @apply gap-2.5 rounded-field px-4.5 py-3 text-sm font-bold;
+}
+
+.card-border,
+.card-dash {
+  border-color: var(--color-base-300);
+}
+.card-dash {
+  border-width: 2px;
+  border-color: var(--border-strong);
+}
+.card-body {
+  --card-p: 1.625rem;
+  @apply gap-4.5;
+}
+.card-title {
+  @apply font-display text-lg font-extrabold;
+}
+
+.divider {
+  --divider-color: var(--color-base-300);
+  @apply text-xs font-bold text-muted;
+}
+
+.link {
+  @apply font-bold;
+}
+
