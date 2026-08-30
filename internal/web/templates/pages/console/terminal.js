@@ -42,8 +42,8 @@ const consoleTerminal = (() => {
     }
 
     /**
-     * Whether the renderer's pixel buffers are out of step with the size it
-     * has laid them out at. The canvas addon sizes them in device pixels when
+     * Whether the renderer's pixel buffers disagree with the size it has laid
+     * them out at. The canvas addon sizes them in device pixels when
      * the character size changes but in CSS pixels when the grid resizes, so
      * after a resize it rasterises glyphs at device scale into a buffer a
      * devicePixelRatio too small and draws them that many times too large —
@@ -57,7 +57,7 @@ const consoleTerminal = (() => {
     };
 
     /**
-     * Put the buffers back in step. A font size that changes and changes back
+     * Reconcile the buffers. A font size that changes and changes back
      * is the public trigger for the sizing the addon gets right, and it has to
      * run after the pending resize: alongside one, the two assignments
      * coalesce into no change at all and trigger nothing.
