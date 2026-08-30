@@ -19,6 +19,9 @@ const split = (value) => (value || "").split(",").map((s) => s.trim()).filter(Bo
  */
 const wsURL = (path) => `${location.protocol === "https:" ? "wss:" : "ws:"}//${location.host}${path}`;
 
+/** How long a self-clearing flash toast stays up. */
+const FLASH_MS = 5000;
+
 document.addEventListener("alpine:init", () => {
   // Option row classes live here in full: Tailwind scans static/ as source, and
   // a class assembled from parts would be tree-shaken away.
@@ -137,6 +140,29 @@ document.addEventListener("alpine:init", () => {
         this.$nextTick(() => {
           if (this.valid()) this.$dispatch("combobox-submit");
         });
+      },
+    };
+  });
+
+  /**
+   * Flash toast (x-data="flash", drawn by the "flash" partial). Errors and
+   * warnings carry data-sticky and wait to be dismissed, since they explain a
+   * failure the reader needs; anything else clears itself.
+   */
+  Alpine.data("flash", function () {
+    return {
+      open: true,
+      init() {
+        // A flash is one-shot, but ?ok= would resurrect it on every reload.
+        const url = new URL(location.href);
+        if (url.searchParams.has("ok")) {
+          url.searchParams.delete("ok");
+          history.replaceState(history.state, "", url);
+        }
+        if (!this.$el.dataset.sticky) setTimeout(() => this.close(), FLASH_MS);
+      },
+      close() {
+        this.open = false;
       },
     };
   });

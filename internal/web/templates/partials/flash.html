@@ -1,4 +1,12 @@
-{{define "flash"}}{{if .Flash}}<div role="alert" class="alert alert-soft w-fit {{if eq .Flash.Kind "success"}}alert-success{{else if eq .Flash.Kind "error"}}alert-error{{else if eq .Flash.Kind "warning"}}alert-warning{{else}}alert-info{{end}}">
-  {{if eq .Flash.Kind "success"}}{{template "icon-sm" "check"}}{{else if eq .Flash.Kind "error"}}{{template "icon-sm" "warn"}}{{else if eq .Flash.Kind "warning"}}{{template "icon-sm" "warn"}}{{else}}{{template "icon-sm" "check"}}{{end}}
-  <span>{{.Flash.Text}}</span>
+{{define "flash"}}{{if .Flash}}
+{{- $alert := "alert-info"}}{{$icon := "check"}}{{$sticky := ""}}
+{{- if eq .Flash.Kind "success"}}{{$alert = "alert-success"}}{{$icon = "check"}}
+{{- else if eq .Flash.Kind "error"}}{{$alert = "alert-error"}}{{$icon = "warn"}}{{$sticky = "sticky"}}
+{{- else if eq .Flash.Kind "warning"}}{{$alert = "alert-warning"}}{{$icon = "warn"}}{{$sticky = "sticky"}}{{end}}
+<div class="toast toast-end z-50" x-data="flash" x-show="open" x-transition data-sticky="{{$sticky}}">
+  <div role="alert" class="alert alert-soft shadow-lg {{$alert}}">
+    {{template "icon-sm" $icon}}
+    <span>{{.Flash.Text}}</span>
+    <button type="button" class="btn btn-circle btn-ghost btn-xs" aria-label="Dismiss" x-on:click="close">{{template "icon-xs" "x"}}</button>
+  </div>
 </div>{{end}}{{end}}
