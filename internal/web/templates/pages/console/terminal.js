@@ -7,6 +7,17 @@ const consoleTerminal = (() => {
   };
 
   /**
+   * Type size for a viewport width. A phone buys columns with legibility:
+   * at 13px a 390px screen fits 47 of them, which wraps most command output.
+   * @param {number} width
+   * @returns {number}
+   */
+  const fontSizeFor = (width) => {
+    if (width < 480) return 10;
+    return width < 768 ? 12 : 13;
+  };
+
+  /**
    * Build an xterm.js terminal wired to the fit addon, opened on `el`.
    * @param {HTMLElement} el
    * @returns {{term: Object, fit: Object, fitNow: () => void}}
@@ -15,7 +26,7 @@ const consoleTerminal = (() => {
     const term = new window.Terminal({
       cursorBlink: true,
       fontFamily: "ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace",
-      fontSize: 13,
+      fontSize: fontSizeFor(window.innerWidth),
       theme: THEME,
     });
     const fit = new window.FitAddon.FitAddon();
@@ -31,6 +42,8 @@ const consoleTerminal = (() => {
     }
 
     const fitNow = () => {
+      const size = fontSizeFor(window.innerWidth);
+      if (term.options.fontSize !== size) term.options.fontSize = size;
       try {
         fit.fit();
       } catch (e) {
