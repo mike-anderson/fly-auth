@@ -28,7 +28,11 @@
         </td>
         {{if $.IsAdmin}}<td class="text-muted" data-label="Allowed emails">{{join $sprite.AllowedEmails ", "}}</td>{{end}}
         <td class="text-right whitespace-nowrap">
-          <span class="flex justify-end gap-2 max-md:mt-1.5 max-md:justify-stretch [&>*]:max-md:flex-1">
+          {{/* Under md the actions wrap two to a line: the basis is half the
+               row less half of gap-2, and flex-1 lets a lone last button take
+               the whole line. Without a basis they would sit on one line and
+               overflow, since flex-1 alone is a basis of zero. */}}
+          <span class="flex justify-end gap-2 max-md:mt-1.5 max-md:flex-wrap max-md:justify-stretch [&>*]:max-md:flex-1 [&>*]:max-md:basis-[calc(50%-0.25rem)]">
             {{if $.IsAdmin}}<a class="btn btn-sm btn-outline" href="/dashboard/sprites/{{$sprite.Name}}/edit">Edit</a>{{end}}
             {{if $sprite.CanConsole}}<a class="btn btn-sm btn-outline" href="/console/{{$sprite.Name}}">{{template "icon" "console"}}Console</a>{{end}}
             {{if $sprite.CanFiles}}<a class="btn btn-sm btn-outline" href="/files/{{$sprite.Name}}">{{template "icon" "files"}}Files</a>{{end}}
