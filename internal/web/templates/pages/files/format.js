@@ -112,7 +112,7 @@ const filesFormat = (() => {
   const decorate = (entry) => {
     const kind = entry.isDir ? "" : kindOf(entry.name);
     const canEdit = !entry.isDir && kind !== "image" && kind !== "pdf";
-    const canPreview = kind === "image" || kind === "svg" || kind === "pdf" || kind === "html";
+    const canPreview = kind === "image" || kind === "svg" || kind === "pdf";
     return {
       ...entry,
       sizeLabel: entry.isDir ? "—" : humanSize(entry.size),
