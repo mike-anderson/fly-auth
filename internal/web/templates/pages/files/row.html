@@ -1,0 +1,22 @@
+{{define "files-row"}}
+<tr>
+  <td>
+    <span class="flex items-center gap-3">
+      <span class="tile tile-xs hue-primary" x-show="entry.isDir">{{template "icon" "folder"}}</span>
+      <span class="tile tile-xs hue-teal" x-show="!entry.isDir">{{template "icon" "file"}}</span>
+      <button type="button" x-show="entry.isDir" class="link link-primary link-hover" x-on:click="openPath(entry)" x-text="entry.name"></button>
+      <a x-show="!entry.isDir" class="link link-hover font-semibold hover:text-primary" x-bind:href="openURL(entry)" x-bind:download="openDownload(entry)" x-text="entry.name"></a>
+    </span>
+  </td>
+  <td class="text-muted max-md:hidden" x-text="entry.sizeLabel"></td>
+  <td class="font-mono text-muted max-md:hidden" x-text="entry.mode"></td>
+  <td class="text-muted max-md:hidden" x-bind:title="entry.modTime" x-text="entry.modLabel"></td>
+  <td>
+    <span class="flex items-center justify-end gap-1">
+      <a class="btn btn-ghost btn-xs btn-square" title="Download" x-show="!entry.isDir"
+         x-bind:href="downloadURL(entry)" x-bind:download="entry.name" x-bind:aria-label="'Download ' + entry.name">{{template "icon-sm" "download"}}</a>
+      {{template "files-actions" .}}
+    </span>
+  </td>
+</tr>
+{{end}}

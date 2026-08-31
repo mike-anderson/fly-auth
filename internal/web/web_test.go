@@ -174,7 +174,7 @@ func TestRenderSetsHeadersBeforeStatus(t *testing.T) {
 	for _, want := range []string{
 		"default-src 'self'",
 		"script-src 'self' https://cdn.jsdelivr.net https://esm.sh",
-		"style-src 'self' https://fonts.googleapis.com",
+		"style-src 'self' https://fonts.googleapis.com 'nonce-",
 		"font-src 'self' https://fonts.gstatic.com",
 		"connect-src 'self' https://auth.example.com",
 		"frame-ancestors 'none'",

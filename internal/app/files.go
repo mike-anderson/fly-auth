@@ -163,10 +163,68 @@ func sortEntries(entries []files.Entry) {
 	})
 }
 
-// handleFilesRead streams a file to the browser. It is always an attachment:
-// the bytes come from a sprite other people can write to, and rendering them
-// inline on the gateway's own origin would be stored XSS against every session
-// cookie this host holds.
+const (
+	pdfType  = "application/pdf"
+	htmlType = "text/html; charset=utf-8"
+	// sandboxCSP gives even a document a browser is talked into rendering an
+	// opaque origin, so it can never touch this host's cookies or storage.
+	sandboxCSP = "sandbox"
+	// htmlCSP is what makes inline HTML survivable. sandbox without
+	// allow-scripts and without allow-same-origin kills script and gives the
+	// document an opaque origin; the header form is what matters, since it binds
+	// even when someone opens the URL in a top-level tab, where an iframe's
+	// sandbox attribute cannot reach. default-src 'none' then removes every
+	// network fetch the document could make, so a stored file cannot beacon that
+	// it was viewed or exfiltrate anything through a subresource URL. Only two
+	// things are handed back, both inert and both needed for a stored page to
+	// look like itself: inline <style> (external sheets stay blocked, and CSS
+	// url() egress lands on img-src/font-src, which are data: only) and data:
+	// images. base-uri, form-action and frame-ancestors are belt to sandbox's
+	// braces — sandbox already forbids forms and top-level navigation, and
+	// frame-ancestors keeps another origin from embedding this response.
+	htmlCSP = sandboxCSP + "; default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'self'"
+)
+
+// inlineTypes is the entire allowlist for ?inline=1, keyed by extension so the
+// declared type is ours rather than whatever a sprite's filename talks the mime
+// table into. Nothing else may ever render on this origin: .svg and .xhtml are
+// scripting-capable document formats and stay attachments, SVG being previewed
+// safely as an <img> instead.
+var inlineTypes = map[string]string{
+	".pdf":  pdfType,
+	".html": htmlType,
+	".htm":  htmlType,
+}
+
+// readPolicy decides how one file is served: attachment unless the caller asked
+// for inline mode and the extension is on the allowlist. PDF is safe inline
+// because nosniff plus a declared application/pdf type can only ever reach the
+// browser's PDF viewer, which cannot script against this origin. HTML is the
+// document type the attachment rule exists to stop, so it is inline only under
+// htmlCSP and only for a same-origin frame load — a top-level navigation to
+// attacker-authored markup sitting at a gateway URL is a phishing surface even
+// with script dead, so it downloads instead. A request without fetch metadata
+// falls to the attachment branch.
+func readPolicy(r *http.Request, name string) (disposition, typ, csp string) {
+	typ = contentType(name)
+	if r.URL.Query().Get("inline") != "1" {
+		return "attachment", typ, sandboxCSP
+	}
+	switch inline := inlineTypes[strings.ToLower(path.Ext(name))]; inline {
+	case pdfType:
+		return "inline", inline, sandboxCSP
+	case htmlType:
+		if r.Header.Get("Sec-Fetch-Dest") == "iframe" && r.Header.Get("Sec-Fetch-Site") == "same-origin" {
+			return "inline", inline, htmlCSP
+		}
+	}
+	return "attachment", typ, sandboxCSP
+}
+
+// handleFilesRead streams a file to the browser. It is an attachment unless
+// readPolicy says otherwise: the bytes come from a sprite other people can
+// write to, and rendering them inline on the gateway's own origin would be
+// stored XSS against every session cookie this host holds.
 func (a *App) handleFilesRead(w http.ResponseWriter, r *http.Request) {
 	_, entry, ok := a.filesAccess(w, r, false)
 	if !ok {
@@ -184,17 +242,19 @@ func (a *App) handleFilesRead(w http.ResponseWriter, r *http.Request) {
 	defer body.Close()
 
 	name := path.Base(target)
+	disposition, typ, csp := readPolicy(r, name)
 	header := w.Header()
-	header.Set("Content-Disposition", contentDisposition(name))
-	header.Set("Content-Type", contentType(name))
+	header.Set("Content-Disposition", contentDisposition(disposition, name))
+	header.Set("Content-Type", typ)
 	if size >= 0 {
 		header.Set("Content-Length", strconv.FormatInt(size, 10))
 	}
+	// nosniff is what pins the browser to the type above, so bytes can never be
+	// re-read as a scripting-capable document the allowlist did not sanction.
 	header.Set("X-Content-Type-Options", "nosniff")
 	header.Set("Cache-Control", "no-store")
-	// A sandboxed document has an opaque origin even if a browser is talked
-	// into rendering it.
-	header.Set("Content-Security-Policy", "sandbox")
+	header.Set("Referrer-Policy", "no-referrer")
+	header.Set("Content-Security-Policy", csp)
 	if _, err := io.Copy(w, body); err != nil {
 		a.logger.Warn("files read stream failed", "sprite", entry.Name, "err", err)
 	}
@@ -202,7 +262,7 @@ func (a *App) handleFilesRead(w http.ResponseWriter, r *http.Request) {
 
 // contentDisposition names the download twice: a quoted ASCII fallback for old
 // clients and the RFC 5987 form every current browser prefers.
-func contentDisposition(name string) string {
+func contentDisposition(disposition, name string) string {
 	ascii := strings.Map(func(r rune) rune {
 		if r < 0x20 || r > 0x7e || r == '"' || r == '\\' {
 			return '_'
@@ -212,7 +272,7 @@ func contentDisposition(name string) string {
 	if ascii == "" {
 		ascii = "download"
 	}
-	return fmt.Sprintf("attachment; filename=%q; filename*=UTF-8''%s", ascii, url.PathEscape(name))
+	return fmt.Sprintf("%s; filename=%q; filename*=UTF-8''%s", disposition, ascii, url.PathEscape(name))
 }
 
 func contentType(name string) string {

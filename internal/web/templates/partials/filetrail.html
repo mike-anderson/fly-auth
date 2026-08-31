@@ -1,0 +1,12 @@
+{{/* The path a per-file page sits on, drawn as crumbs that lead back into the
+     explorer. The component supplies `segments` (filesFormat.segmentsOf of the
+     open file's path) and `folderURL(seg)`, which is false on the last segment
+     so the file itself renders as plain text rather than a link. */}}
+
+{{define "file-trail"}}
+<div class="flex min-w-0 flex-1 flex-wrap items-center gap-1 text-sm font-bold max-md:basis-full">
+  <template x-for="seg in segments" x-bind:key="seg.path">
+    <a class="rounded-selector px-1.5 py-0.5" x-bind:href="folderURL(seg)" x-bind:class="seg.class" x-text="seg.crumb"></a>
+  </template>
+</div>
+{{end}}

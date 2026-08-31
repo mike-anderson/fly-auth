@@ -1,0 +1,164 @@
+{{define "content"}}
+<div class="flex flex-wrap items-center justify-between gap-3">
+  {{template "trail" .}}
+  {{if .IsAdmin}}<span class="badge badge-soft rounded-selector text-2xs font-extrabold uppercase">Admin</span>{{end}}
+</div>
+
+<div class="table-card flex flex-col" x-data="filePreview" data-path="{{.Path}}">
+  <div class="flex flex-wrap items-center gap-2 rounded-t-box bg-base-200 px-4 py-3">
+    {{template "file-trail" .}}
+
+    <div class="join" x-show="isImage">
+      <button type="button" class="btn btn-sm btn-outline join-item" title="Zoom out" x-on:click="zoomOut">−</button>
+      <span class="btn btn-sm btn-outline join-item pointer-events-none w-16" x-text="zoomLabel"></span>
+      <button type="button" class="btn btn-sm btn-outline join-item" title="Zoom in" x-on:click="zoomIn">+</button>
+      <button type="button" class="btn btn-sm btn-outline join-item" title="Fit the whole image in view" x-on:click="fitNow">Fit</button>
+      <button type="button" class="btn btn-sm btn-outline join-item" title="Actual size" x-on:click="actualSize">100%</button>
+    </div>
+
+    <a class="btn btn-sm btn-primary btn-chunky" x-bind:href="readURL" download>{{template "icon" "download"}}Download</a>
+  </div>
+
+  <div x-show="isImage" x-ref="viewport" x-resize="fitFirst"
+       class="relative h-[calc(100dvh-274px)] max-h-[70vh] min-h-90 w-full touch-none overflow-hidden bg-base-200 select-none"
+       x-bind:class="cursorClass"
+       x-on:wheel.prevent="wheel"
+       x-on:pointerdown="dragStart" x-on:pointermove="dragMove"
+       x-on:pointerup="dragEnd" x-on:pointercancel="dragEnd">
+    <img x-ref="img" class="absolute top-0 left-0 max-w-none origin-top-left" draggable="false"
+         x-bind:src="imageURL" x-bind:alt="name" x-on:load="fitNow">
+  </div>
+
+  <!-- The Alpine CSP build prohibits any directive on an iframe, so visibility lives on
+       these wrappers and each src is assigned imperatively in init(). -->
+  <div x-show="isPdf" class="h-[calc(100dvh-274px)] max-h-[70vh] min-h-90 w-full">
+    <iframe data-frame="pdf" title="PDF preview" class="h-full w-full rounded-b-box"></iframe>
+  </div>
+
+  <!-- sandbox="" is the empty allowlist: no scripts, and no allow-same-origin, so the
+       stored page can never reach this origin. The response carries the same sandbox as
+       a header, which is what also binds a direct top-level hit on the read URL. -->
+  <div x-show="isHtml" class="h-[calc(100dvh-274px)] max-h-[70vh] min-h-90 w-full">
+    <iframe data-frame="html" title="HTML preview" sandbox="" referrerpolicy="no-referrer"
+            class="h-full w-full rounded-b-box bg-white"></iframe>
+  </div>
+
+  <div class="card-body items-center gap-3 text-center text-sm text-muted" x-show="isOther">
+    <span class="text-faint">{{template "icon-mascot"}}</span>
+    This file type has no preview — download it instead.
+    <a class="btn btn-sm btn-outline" x-bind:href="readURL" download>{{template "icon-sm" "download"}}Download</a>
+  </div>
+</div>
+{{end}}
+
+{{define "scripts"}}
+<script src="/static/pages/files/format.js"></script>
+<script src="/static/pages/preview/zoom.js"></script>
+<script nonce="{{.Nonce}}">
+const ZOOM_STEP = 1.25;
+const WHEEL_SENSITIVITY = 0.002;
+
+/**
+ * Viewer for one sprite file (x-data="filePreview"). Images and SVG render in
+ * an <img> over the explorer's read route with zoom and pan; PDFs and HTML
+ * hand the read route's inline mode to a frame — the native PDF viewer, or a
+ * fully sandboxed one for stored markup — and everything else gets a download
+ * card. All transform math is previewZoom's;
+ * the transform lands on the element through the CSSOM, never a style
+ * attribute, which the CSP would drop.
+ */
+const filePreview = function () {
+  return {
+    mode: "other",
+    view: { scale: 1, tx: 0, ty: 0 },
+    zoomLabel: "100%",
+    dragging: false,
+    fitted: false,
+
+    init() {
+      this.base = location.pathname.replace(/\/preview$/, "");
+      this.path = this.$el.dataset.path;
+      const kind = filesFormat.kindOf(this.name);
+      this.mode = kind === "image" || kind === "svg" ? "image" : kind;
+      // Set imperatively: the CSP build forbids x-bind on the iframe itself, and
+      // this runs before Alpine's DOM walk ever reaches it.
+      const frame = this.$el.querySelector(`iframe[data-frame="${this.mode}"]`);
+      if (frame) frame.src = `${this.readURL}&inline=1`;
+    },
+
+    get name() { return this.path.split("/").pop(); },
+    get segments() { return filesFormat.segmentsOf(this.path); },
+    /**
+     * @param {Object} seg a `segments` entry
+     * @returns {string|boolean} the explorer URL for that folder, or false for
+     *   the open file's own segment so Alpine drops the href entirely
+     */
+    folderURL(seg) { return seg.last ? false : `${this.base}?path=${encodeURIComponent(seg.path)}`; },
+    get readURL() { return `${this.base}/read?path=${encodeURIComponent(this.path)}`; },
+    get isImage() { return this.mode === "image"; },
+    get isPdf() { return this.mode === "pdf"; },
+    get isHtml() { return this.mode === "html"; },
+    get isOther() { return !this.isImage && !this.isPdf && !this.isHtml; },
+    get imageURL() { return this.isImage ? this.readURL : false; },
+    get cursorClass() { return this.dragging ? "cursor-grabbing" : "cursor-grab"; },
+
+    /** @param {Object} state the next {scale, tx, ty} */
+    apply(state) {
+      this.view = state;
+      this.zoomLabel = `${Math.round(state.scale * 100)}%`;
+      this.$refs.img.style.transform = previewZoom.transformOf(state);
+    },
+    /** @param {number} scale */
+    centerAt(scale) {
+      const img = this.$refs.img;
+      const box = this.$refs.viewport.getBoundingClientRect();
+      this.apply(previewZoom.centered(scale, img.naturalWidth, img.naturalHeight, box.width, box.height));
+    },
+
+    fitNow() {
+      const img = this.$refs.img;
+      const box = this.$refs.viewport.getBoundingClientRect();
+      this.fitted = true;
+      this.centerAt(previewZoom.fitScale(img.naturalWidth, img.naturalHeight, box.width, box.height));
+    },
+    /** Refit when the viewport gets its real size, without undoing later zooming. */
+    fitFirst() {
+      if (this.isImage && !this.fitted && this.$refs.img.complete) this.fitNow();
+    },
+    actualSize() {
+      this.centerAt(1);
+    },
+    zoomIn() { this.zoomButton(ZOOM_STEP); },
+    zoomOut() { this.zoomButton(1 / ZOOM_STEP); },
+    /** @param {number} factor zoom anchored at the viewport's center */
+    zoomButton(factor) {
+      const box = this.$refs.viewport.getBoundingClientRect();
+      this.apply(previewZoom.zoomAt(this.view, factor, box.width / 2, box.height / 2));
+    },
+
+    /** @param {WheelEvent} event */
+    wheel(event) {
+      const box = this.$refs.viewport.getBoundingClientRect();
+      const factor = Math.exp(-event.deltaY * WHEEL_SENSITIVITY);
+      this.apply(previewZoom.zoomAt(this.view, factor, event.clientX - box.left, event.clientY - box.top));
+    },
+    /** @param {PointerEvent} event */
+    dragStart(event) {
+      this.dragging = true;
+      this.$refs.viewport.setPointerCapture(event.pointerId);
+    },
+    /** @param {PointerEvent} event */
+    dragMove(event) {
+      if (this.dragging) this.apply(previewZoom.panBy(this.view, event.movementX, event.movementY));
+    },
+    dragEnd() {
+      this.dragging = false;
+    },
+  };
+};
+
+document.addEventListener("alpine:init", () => {
+  window.Alpine.data("filePreview", filePreview);
+});
+</script>
+{{end}}

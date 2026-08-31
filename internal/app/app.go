@@ -92,6 +92,8 @@ func New(cfg *config.Config, verifier auth.Verifier, store registry.Store, keys 
 	mux.HandleFunc("GET /files/{sprite}", app.handleFiles)
 	mux.HandleFunc("GET /files/{sprite}/list", app.handleFilesList)
 	mux.HandleFunc("GET /files/{sprite}/read", app.handleFilesRead)
+	mux.HandleFunc("GET /files/{sprite}/editor", app.handleFilesEditor)
+	mux.HandleFunc("GET /files/{sprite}/preview", app.handleFilesPreview)
 	mux.HandleFunc("PUT /files/{sprite}/write", app.handleFilesWrite)
 	mux.HandleFunc("POST /files/{sprite}/mkdir", app.handleFilesMkdir)
 	mux.HandleFunc("POST /files/{sprite}/delete", app.handleFilesDelete)
@@ -140,6 +142,7 @@ func (a *App) writeAuthPage(w http.ResponseWriter, page, title string) {
 	header := w.Header()
 	header.Set("Content-Security-Policy", web.CSP(
 		[]string{"'self'", "https://cdn.jsdelivr.net", "https://esm.sh", web.NonceSource(nonce)},
+		[]string{"'self'", "https://fonts.googleapis.com"},
 		[]string{"'self'", a.cfg.AuthBaseURL.Scheme + "://" + a.cfg.AuthBaseURL.Host},
 	))
 	header.Set("Referrer-Policy", "no-referrer")

@@ -120,7 +120,7 @@ func TestConsolePageKeepsTheStrictCSP(t *testing.T) {
 	server.ServeHTTP(rec, req)
 
 	csp := rec.Header().Get("Content-Security-Policy")
-	if !strings.Contains(csp, "style-src 'self' https://fonts.googleapis.com;") {
+	if !strings.Contains(csp, "style-src 'self' https://fonts.googleapis.com 'nonce-") {
 		t.Fatalf("console CSP must keep the strict style-src: %q", csp)
 	}
 	if strings.Contains(csp, "unsafe-inline") || strings.Contains(csp, "unsafe-eval") {
