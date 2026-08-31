@@ -98,13 +98,13 @@ func (p *Page) Initial() string {
 	return "?"
 }
 
-// CSP builds a Content-Security-Policy from complete script and connect
+// CSP builds a Content-Security-Policy from complete script, style and connect
 // origin lists ("'self'" included).
-func CSP(scriptSrc, connectSrc []string) string {
+func CSP(scriptSrc, styleSrc, connectSrc []string) string {
 	return strings.Join([]string{
 		"default-src 'self'",
 		"script-src " + strings.Join(scriptSrc, " "),
-		"style-src 'self' https://fonts.googleapis.com",
+		"style-src " + strings.Join(styleSrc, " "),
 		"img-src 'self' data:",
 		"font-src 'self' https://fonts.gstatic.com",
 		"connect-src " + strings.Join(connectSrc, " "),
@@ -117,6 +117,10 @@ func CSP(scriptSrc, connectSrc []string) string {
 func (p *Page) csp() string {
 	return CSP(
 		append(append([]string{"'self'", "https://cdn.jsdelivr.net"}, p.ScriptSrc...), NonceSource(p.Nonce)),
+		// The style nonce is for libraries that inject their styles as <style>
+		// elements at runtime (CodeMirror's cspNonce facet); 'self' still covers
+		// app.css.
+		[]string{"'self'", "https://fonts.googleapis.com", NonceSource(p.Nonce)},
 		append([]string{"'self'"}, p.ConnectSrc...),
 	)
 }

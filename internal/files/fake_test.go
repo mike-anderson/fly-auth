@@ -29,7 +29,7 @@ func list(t *testing.T, f *FakeClient, path string) *Listing {
 func TestFakeSeed(t *testing.T) {
 	f := NewFakeClient()
 	home := list(t, f, "/home/sprite")
-	if got := strings.Join(names(home), ","); got != ".bashrc,README.md,app" {
+	if got := strings.Join(names(home), ","); got != ".bashrc,README.md,app,guide.pdf,logo.svg,report.html" {
 		t.Fatalf("/home/sprite = %q", got)
 	}
 	if home.Count != len(home.Entries) {

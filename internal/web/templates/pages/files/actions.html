@@ -1,0 +1,14 @@
+{{define "files-actions"}}
+<div class="dropdown dropdown-end">
+  <button type="button" tabindex="0" class="btn btn-ghost btn-xs btn-square" x-bind:aria-label="'Actions for ' + entry.name">{{template "icon-sm" "more"}}</button>
+  <ul tabindex="0" class="menu dropdown-content bg-base-100 rounded-box z-30 w-44 p-1.5 shadow-lg border border-base-300">
+    <li x-show="entry.canEdit"><a x-bind:href="editorURL(entry)">Edit</a></li>
+    <li x-show="entry.canPreview"><a x-bind:href="previewURL(entry)">Preview</a></li>
+    <li x-show="!entry.isDir"><a x-bind:href="downloadURL(entry)" x-bind:download="entry.name">Download</a></li>
+    <li><button type="button" x-on:click="rename(entry)">Rename</button></li>
+    <li><button type="button" x-on:click="copyTo(entry)">Copy to…</button></li>
+    <li><button type="button" x-on:click="chmod(entry)">Permissions</button></li>
+    <li><button type="button" class="text-error-text" x-on:click="remove(entry)">Delete</button></li>
+  </ul>
+</div>
+{{end}}

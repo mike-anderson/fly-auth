@@ -15,31 +15,7 @@
      x-on:uploads-ready="adopt" x-on:prompt-ready="adopt" x-on:uploaded="scheduleRefresh"
      data-listing="{{.ListingJSON}}" data-path="{{.Path}}" data-csrf="{{.CSRF}}">
 
-  <div class="flex flex-wrap items-center gap-2 rounded-t-box bg-base-200 px-4 py-3">
-    <div class="flex min-w-0 flex-1 flex-wrap items-center gap-1 text-sm font-bold max-md:basis-full">
-      <template x-for="seg in segments" x-bind:key="seg.path">
-        <button type="button" class="rounded-selector px-1.5 py-0.5" x-bind:disabled="seg.last" x-bind:class="seg.class" x-on:click="openPath(seg)" x-text="seg.crumb"></button>
-      </template>
-    </div>
-
-    <button type="button" title="Refresh the listing and reconnect live updates" class="flex items-center gap-2 rounded-selector px-2 py-1 text-xs font-semibold text-muted hover:bg-base-300/60 hover:text-base-content" x-on:click="reconnectLive">
-      <span class="status status-md" x-bind:class="liveDotClass"></span>
-      <span x-text="liveLabel"></span>
-    </button>
-
-    <label class="flex items-center gap-2 text-xs font-semibold text-muted">
-      <input type="checkbox" class="checkbox checkbox-sm" x-model="showHidden">
-      Show hidden
-    </label>
-
-    <button type="button" class="btn btn-sm btn-outline" x-on:click="newFolder">
-      {{template "icon-sm" "plus"}}New folder
-    </button>
-    <button type="button" class="btn btn-sm btn-primary btn-chunky" x-on:click="$refs.picker.click()">
-      {{template "icon" "upload"}}Upload
-    </button>
-    <input type="file" multiple hidden x-ref="picker" x-on:change="pickFiles">
-  </div>
+  {{template "files-toolbar" .}}
 
   <table class="table table-zebra table-pin-rows" x-bind:class="tableClass">
       <thead>
@@ -60,33 +36,7 @@
           </td>
         </tr>
         <template x-for="entry in visible" x-bind:key="entry.path">
-          <tr>
-            <td>
-              <span class="flex items-center gap-3">
-                <span class="tile tile-xs hue-primary" x-show="entry.isDir">{{template "icon" "folder"}}</span>
-                <span class="tile tile-xs hue-teal" x-show="!entry.isDir">{{template "icon" "file"}}</span>
-                <button type="button" x-show="entry.isDir" class="link link-primary link-hover" x-on:click="openPath(entry)" x-text="entry.name"></button>
-                <a x-show="!entry.isDir" class="link link-hover inline-flex items-center gap-1.5 font-semibold hover:text-primary" x-bind:href="downloadURL(entry)" x-bind:download="entry.name">
-                  <span x-text="entry.name"></span>{{template "icon-sm" "download"}}
-                </a>
-              </span>
-            </td>
-            <td class="text-muted max-md:hidden" x-text="entry.sizeLabel"></td>
-            <td class="font-mono text-muted max-md:hidden" x-text="entry.mode"></td>
-            <td class="text-muted max-md:hidden" x-bind:title="entry.modTime" x-text="entry.modLabel"></td>
-            <td class="text-right">
-              <div class="dropdown dropdown-end">
-                <button type="button" tabindex="0" class="btn btn-ghost btn-xs btn-square" x-bind:aria-label="'Actions for ' + entry.name">{{template "icon-sm" "more"}}</button>
-                <ul tabindex="0" class="menu dropdown-content bg-base-100 rounded-box z-30 w-44 p-1.5 shadow-lg border border-base-300">
-                  <li x-show="!entry.isDir"><a x-bind:href="downloadURL(entry)" x-bind:download="entry.name">Download</a></li>
-                  <li><button type="button" x-on:click="rename(entry)">Rename</button></li>
-                  <li><button type="button" x-on:click="copyTo(entry)">Copy to…</button></li>
-                  <li><button type="button" x-on:click="chmod(entry)">Permissions</button></li>
-                  <li><button type="button" class="text-error-text" x-on:click="remove(entry)">Delete</button></li>
-                </ul>
-              </div>
-            </td>
-          </tr>
+          {{template "files-row" .}}
         </template>
       </tbody>
     </table>
@@ -249,6 +199,32 @@ const fileExplorer = function () {
     /** @param {Entry} entry */
     downloadURL(entry) {
       return `${this.base}/read?path=${encodeURIComponent(entry.path)}`;
+    },
+    /** @param {Entry} entry */
+    editorURL(entry) {
+      return `${this.base}/editor?path=${encodeURIComponent(entry.path)}`;
+    },
+    /** @param {Entry} entry */
+    previewURL(entry) {
+      return `${this.base}/preview?path=${encodeURIComponent(entry.path)}`;
+    },
+    /**
+     * Where a click on a file's name goes, per its `openWith`.
+     * @param {Entry} entry
+     * @returns {string}
+     */
+    openURL(entry) {
+      if (entry.openWith === "edit") return this.editorURL(entry);
+      if (entry.openWith === "preview") return this.previewURL(entry);
+      return this.downloadURL(entry);
+    },
+    /**
+     * @param {Entry} entry
+     * @returns {string|false} the `download` filename for the name link, set
+     *   only when the file has no viewer and the name saves it instead.
+     */
+    openDownload(entry) {
+      return entry.openWith === "download" ? entry.name : false;
     },
 
     pickFiles() {

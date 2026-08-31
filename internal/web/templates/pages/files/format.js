@@ -81,12 +81,47 @@ const filesFormat = (() => {
     return RELATIVE.format(-Math.round(value), "year");
   };
 
-  /** @param {Entry} entry @returns {Entry & {sizeLabel: string, modLabel: string}} */
-  const decorate = (entry) => ({
-    ...entry,
-    sizeLabel: entry.isDir ? "—" : humanSize(entry.size),
-    modLabel: relativeTime(entry.modTime),
-  });
+  const IMAGE_EXTS = new Set(["png", "jpg", "jpeg", "gif", "webp", "avif", "bmp", "ico"]);
 
-  return Object.freeze({ joinPath, segmentsOf, humanSize, relativeTime, decorate });
+  /**
+   * What a browser can do with a file, by extension.
+   * @param {string} name
+   * @returns {"image"|"svg"|"pdf"|"html"|"other"} "other" still opens in the
+   *   editor, which does its own binary check; only the kinds a browser renders
+   *   natively get a preview.
+   */
+  const kindOf = (name) => {
+    const dot = name.lastIndexOf(".");
+    // A dotfile like .gitignore has no extension, not an empty one.
+    if (dot <= 0) return "other";
+    const ext = name.slice(dot + 1).toLowerCase();
+    if (IMAGE_EXTS.has(ext)) return "image";
+    if (ext === "svg") return "svg";
+    if (ext === "pdf") return "pdf";
+    if (ext === "html" || ext === "htm") return "html";
+    return "other";
+  };
+
+  /**
+   * @param {Entry} entry
+   * @returns {Entry & {sizeLabel: string, modLabel: string, canEdit: boolean, canPreview: boolean, openWith: "dir"|"edit"|"preview"|"download"}}
+   *   `openWith` is where a click on the row's name goes. Viewing wins over
+   *   editing for anything with a viewer — an SVG opens rendered, not as
+   *   markup — and editing stays one click away in the row's own menu.
+   */
+  const decorate = (entry) => {
+    const kind = entry.isDir ? "" : kindOf(entry.name);
+    const canEdit = !entry.isDir && kind !== "image" && kind !== "pdf";
+    const canPreview = kind === "image" || kind === "svg" || kind === "pdf" || kind === "html";
+    return {
+      ...entry,
+      sizeLabel: entry.isDir ? "—" : humanSize(entry.size),
+      modLabel: relativeTime(entry.modTime),
+      canEdit,
+      canPreview,
+      openWith: entry.isDir ? "dir" : canPreview ? "preview" : canEdit ? "edit" : "download",
+    };
+  };
+
+  return Object.freeze({ joinPath, segmentsOf, humanSize, relativeTime, kindOf, decorate });
 })();

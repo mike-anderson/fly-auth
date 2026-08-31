@@ -70,6 +70,20 @@ type filesView struct {
 	ListingJSON string
 }
 
+// fileEditorView drives the text editor page for one file.
+type fileEditorView struct {
+	web.Page
+	Sprite *registry.Sprite
+	Path   string
+}
+
+// filePreviewView drives the file viewer page for one file.
+type filePreviewView struct {
+	web.Page
+	Sprite *registry.Sprite
+	Path   string
+}
+
 type errorView struct {
 	web.Page
 	Status  int

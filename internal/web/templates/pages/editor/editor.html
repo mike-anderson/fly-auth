@@ -1,0 +1,226 @@
+{{define "content"}}
+<div class="flex flex-wrap items-center justify-between gap-3">
+  {{template "trail" .}}
+  {{if .IsAdmin}}<span class="badge badge-soft rounded-selector text-2xs font-extrabold uppercase">Admin</span>{{end}}
+</div>
+
+<div class="table-card flex flex-col" x-data="fileEditor" data-path="{{.Path}}" data-csrf="{{.CSRF}}">
+  <div class="flex flex-wrap items-center gap-2 rounded-t-box bg-base-200 px-4 py-3">
+    <div class="flex min-w-0 flex-1 items-center gap-2 max-md:basis-full">
+      <span class="status status-warning" x-show="dirty" title="Unsaved changes"></span>
+      {{template "file-trail" .}}
+    </div>
+
+    <div class="join">
+      <button type="button" class="btn btn-sm btn-outline join-item" title="Undo (⌘Z)" aria-label="Undo" x-on:click="undo" x-bind:disabled="notReady">{{template "icon-sm" "undo"}}</button>
+      <button type="button" class="btn btn-sm btn-outline join-item" title="Redo (⇧⌘Z)" aria-label="Redo" x-on:click="redo" x-bind:disabled="notReady">{{template "icon-sm" "redo"}}</button>
+    </div>
+
+    <a class="btn btn-sm btn-ghost" x-bind:href="cancelURL">Cancel</a>
+
+    <button type="button" class="btn btn-sm btn-primary btn-chunky" title="Save (⌘S)" x-on:click="save" x-bind:disabled="saveDisabled">
+      <span class="loading loading-spinner loading-xs" x-show="saving"></span>Save
+    </button>
+  </div>
+
+  <div class="h-[calc(100dvh-274px)] max-h-[70vh] min-h-90 w-full" x-ref="host" x-show="isReady"></div>
+
+  <div class="card-body items-center text-center text-sm text-muted" x-show="isLoading">
+    <span class="loading loading-dots loading-md"></span>Loading file…
+  </div>
+
+  <div class="card-body items-center gap-3 text-center text-sm text-muted" x-show="isRefused">
+    <span class="text-faint">{{template "icon-mascot"}}</span>
+    <span x-text="message"></span>
+    <a class="btn btn-sm btn-outline" x-bind:href="readURL" download>{{template "icon-sm" "download"}}Download instead</a>
+  </div>
+
+  <div class="card-body items-center text-center text-sm text-error-text" x-show="isError">
+    <span class="text-faint">{{template "icon-mascot"}}</span><span x-text="message"></span>
+  </div>
+
+  <div class="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-base-300 px-4 py-2 text-xs font-semibold text-muted">
+    <span x-text="language"></span>
+    <span x-text="sizeLabel"></span>
+    <span class="ml-auto" role="status" aria-live="polite" x-text="notice"></span>
+    <div class="join">
+      <button type="button" class="btn btn-xs btn-ghost join-item" title="Find and replace (⌘F)" aria-label="Find and replace" x-on:click="find" x-bind:disabled="notReady">{{template "icon-xs" "find"}}</button>
+      <button type="button" class="btn btn-xs btn-ghost join-item" title="Soft-wrap long lines" aria-label="Soft-wrap long lines" x-bind:class="wrapClass" x-on:click="toggleWrap" x-bind:disabled="notReady">{{template "icon-xs" "wrap"}}</button>
+    </div>
+  </div>
+</div>
+{{end}}
+
+{{define "scripts"}}
+<script type="importmap" nonce="{{.Nonce}}">
+{
+  "imports": {
+    "@codemirror/autocomplete": "https://esm.sh/*@codemirror/autocomplete@6.20.3",
+    "@codemirror/commands": "https://esm.sh/*@codemirror/commands@6.11.0",
+    "@codemirror/lang-css": "https://esm.sh/*@codemirror/lang-css@6.3.1",
+    "@codemirror/lang-go": "https://esm.sh/*@codemirror/lang-go@6.0.1",
+    "@codemirror/lang-html": "https://esm.sh/*@codemirror/lang-html@6.4.12",
+    "@codemirror/lang-javascript": "https://esm.sh/*@codemirror/lang-javascript@6.2.5",
+    "@codemirror/lang-json": "https://esm.sh/*@codemirror/lang-json@6.0.2",
+    "@codemirror/lang-markdown": "https://esm.sh/*@codemirror/lang-markdown@6.5.2",
+    "@codemirror/lang-python": "https://esm.sh/*@codemirror/lang-python@6.2.1",
+    "@codemirror/lang-rust": "https://esm.sh/*@codemirror/lang-rust@6.0.2",
+    "@codemirror/lang-sql": "https://esm.sh/*@codemirror/lang-sql@6.10.0",
+    "@codemirror/lang-xml": "https://esm.sh/*@codemirror/lang-xml@6.1.0",
+    "@codemirror/lang-yaml": "https://esm.sh/*@codemirror/lang-yaml@6.1.3",
+    "@codemirror/language": "https://esm.sh/*@codemirror/language@6.12.4",
+    "@codemirror/search": "https://esm.sh/*@codemirror/search@6.7.1",
+    "@codemirror/state": "https://esm.sh/*@codemirror/state@6.7.1",
+    "@codemirror/view": "https://esm.sh/*@codemirror/view@6.43.9",
+    "@lezer/common": "https://esm.sh/*@lezer/common@1.5.2",
+    "@lezer/css": "https://esm.sh/*@lezer/css@1.3.6",
+    "@lezer/go": "https://esm.sh/*@lezer/go@1.0.1",
+    "@lezer/highlight": "https://esm.sh/*@lezer/highlight@1.2.3",
+    "@lezer/html": "https://esm.sh/*@lezer/html@1.3.13",
+    "@lezer/javascript": "https://esm.sh/*@lezer/javascript@1.5.4",
+    "@lezer/json": "https://esm.sh/*@lezer/json@1.0.3",
+    "@lezer/lr": "https://esm.sh/*@lezer/lr@1.4.10",
+    "@lezer/markdown": "https://esm.sh/*@lezer/markdown@1.7.2",
+    "@lezer/python": "https://esm.sh/*@lezer/python@1.1.19",
+    "@lezer/rust": "https://esm.sh/*@lezer/rust@1.0.2",
+    "@lezer/xml": "https://esm.sh/*@lezer/xml@1.0.6",
+    "@lezer/yaml": "https://esm.sh/*@lezer/yaml@1.0.4",
+    "@marijn/find-cluster-break": "https://esm.sh/*@marijn/find-cluster-break@1.0.4",
+    "crelt": "https://esm.sh/*crelt@1.0.7",
+    "style-mod": "https://esm.sh/*style-mod@4.1.3",
+    "w3c-keyname": "https://esm.sh/*w3c-keyname@2.2.8"
+  }
+}
+</script>
+<script src="/static/pages/files/api.js"></script>
+<script src="/static/pages/files/format.js"></script>
+<script src="/static/pages/editor/theme.js"></script>
+<script src="/static/pages/editor/cm.js"></script>
+<script nonce="{{.Nonce}}">
+// Captured before Alpine calls init(), when currentScript is long gone. The
+// value feeds CodeMirror's cspNonce facet so its injected styles pass the CSP.
+const CSP_NONCE = document.currentScript.nonce;
+const MAX_EDIT_BYTES = 2 * 1024 * 1024;
+const BINARY_SNIFF_BYTES = 8192;
+
+/**
+ * Text editor for one sprite file (x-data="fileEditor"): fetches the bytes
+ * from the explorer's read route, hosts CodeMirror via editorCM, and saves
+ * through the same write route uploads use.
+ */
+const fileEditor = function () {
+  return {
+    state: "loading", // loading | ready | refused | error
+    message: "",
+    dirty: false,
+    saving: false,
+    wrapOn: false,
+    language: "",
+    sizeLabel: "",
+    notice: "",
+    editor: null,
+
+    init() {
+      this.base = location.pathname.replace(/\/editor$/, "");
+      this.path = this.$el.dataset.path;
+      this.csrf = this.$el.dataset.csrf;
+      window.addEventListener("beforeunload", (event) => {
+        if (this.dirty) event.preventDefault();
+      });
+      this.load();
+    },
+
+    get readURL() { return `${this.base}/read?path=${encodeURIComponent(this.path)}`; },
+    get segments() { return filesFormat.segmentsOf(this.path); },
+    get cancelURL() { return this.explorerURL(this.path.replace(/\/[^/]*$/, "") || "/"); },
+    get isLoading() { return this.state === "loading"; },
+    get isReady() { return this.state === "ready"; },
+    get isRefused() { return this.state === "refused"; },
+    get isError() { return this.state === "error"; },
+    get notReady() { return this.state !== "ready"; },
+    get saveDisabled() { return this.notReady || !this.dirty || this.saving; },
+    get wrapClass() { return this.wrapOn ? "btn-active" : ""; },
+
+    async load() {
+      try {
+        const resp = await fetch(this.readURL, { credentials: "same-origin" });
+        if (!resp.ok) throw new Error(filesApi.errorOf(resp.status, await resp.text().catch(() => "")));
+        const buf = await resp.arrayBuffer();
+        this.sizeLabel = filesFormat.humanSize(buf.byteLength);
+        if (buf.byteLength > MAX_EDIT_BYTES) {
+          return this.refuse(`This file is ${this.sizeLabel} — too large to edit here.`);
+        }
+        if (new Uint8Array(buf, 0, Math.min(buf.byteLength, BINARY_SNIFF_BYTES)).includes(0)) {
+          return this.refuse("This looks like a binary file.");
+        }
+        this.editor = await editorCM.create({
+          parent: this.$refs.host,
+          doc: new TextDecoder().decode(buf),
+          nonce: CSP_NONCE,
+          path: this.path,
+          onDirty: () => { this.dirty = true; },
+          onSave: () => this.save(),
+        });
+        this.language = this.editor.language;
+        this.state = "ready";
+        this.editor.focus();
+      } catch (e) {
+        this.state = "error";
+        this.message = e.message || "could not load this file";
+      }
+    },
+
+    /** @param {string} message shown with a download link instead of an editor */
+    refuse(message) {
+      this.state = "refused";
+      this.message = message;
+    },
+
+    async save() {
+      if (this.saveDisabled) return;
+      this.saving = true;
+      try {
+        const body = new Blob([this.editor.text()]);
+        await filesApi.uploadFile(`${this.base}/write?path=${encodeURIComponent(this.path)}`, this.csrf, body, () => {});
+        this.dirty = false;
+        this.sizeLabel = filesFormat.humanSize(body.size);
+        this.showNotice("Saved");
+      } catch (e) {
+        this.showNotice(e.message || "save failed");
+      } finally {
+        this.saving = false;
+      }
+    },
+
+    /** @param {string} text shown in the status line for six seconds */
+    showNotice(text) {
+      this.notice = text;
+      clearTimeout(this.noticeTimer);
+      this.noticeTimer = setTimeout(() => { this.notice = ""; }, 6000);
+    },
+
+    /** @param {string} folder absolute directory path @returns {string} */
+    explorerURL(folder) { return `${this.base}?path=${encodeURIComponent(folder)}`; },
+
+    /**
+     * @param {Object} seg one filesFormat segment of the open path
+     * @returns {string|false} false on the last segment, so the file itself
+     * renders as plain text rather than a link
+     */
+    folderURL(seg) { return seg.last ? false : this.explorerURL(seg.path); },
+
+    undo() { this.editor?.undo(); },
+    redo() { this.editor?.redo(); },
+    find() { this.editor?.openSearch(); },
+    toggleWrap() {
+      this.wrapOn = !this.wrapOn;
+      this.editor?.setWrap(this.wrapOn);
+    },
+  };
+};
+
+document.addEventListener("alpine:init", () => {
+  window.Alpine.data("fileEditor", fileEditor);
+});
+</script>
+{{end}}

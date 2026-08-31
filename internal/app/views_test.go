@@ -27,6 +27,8 @@ var pageViews = map[string]func() web.View{
 	"api_keys":    func() web.View { return &apiKeysView{Sprite: &registry.Sprite{}} },
 	"console":     func() web.View { return &consoleView{Sprite: &registry.Sprite{}, SessionsJSON: "[]"} },
 	"files":       func() web.View { return &filesView{Sprite: &registry.Sprite{}, ListingJSON: "[]"} },
+	"editor":      func() web.View { return &fileEditorView{Sprite: &registry.Sprite{}} },
+	"preview":     func() web.View { return &filePreviewView{Sprite: &registry.Sprite{}} },
 	"error":       func() web.View { return &errorView{} },
 	"denied":      func() web.View { return &deniedView{} },
 }

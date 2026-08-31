@@ -1,0 +1,27 @@
+{{define "files-toolbar"}}
+<div class="flex flex-wrap items-center gap-2 rounded-t-box bg-base-200 px-4 py-3">
+  <div class="flex min-w-0 flex-1 flex-wrap items-center gap-1 text-sm font-bold max-md:basis-full">
+    <template x-for="seg in segments" x-bind:key="seg.path">
+      <button type="button" class="rounded-selector px-1.5 py-0.5" x-bind:disabled="seg.last" x-bind:class="seg.class" x-on:click="openPath(seg)" x-text="seg.crumb"></button>
+    </template>
+  </div>
+
+  <button type="button" title="Refresh the listing and reconnect live updates" class="flex items-center gap-2 rounded-selector px-2 py-1 text-xs font-semibold text-muted hover:bg-base-300/60 hover:text-base-content" x-on:click="reconnectLive">
+    <span class="status status-md" x-bind:class="liveDotClass"></span>
+    <span x-text="liveLabel"></span>
+  </button>
+
+  <label class="flex items-center gap-2 text-xs font-semibold text-muted">
+    <input type="checkbox" class="checkbox checkbox-sm" x-model="showHidden">
+    Show hidden
+  </label>
+
+  <button type="button" class="btn btn-sm btn-outline" x-on:click="newFolder">
+    {{template "icon-sm" "plus"}}New folder
+  </button>
+  <button type="button" class="btn btn-sm btn-primary btn-chunky" x-on:click="$refs.picker.click()">
+    {{template "icon" "upload"}}Upload
+  </button>
+  <input type="file" multiple hidden x-ref="picker" x-on:change="pickFiles">
+</div>
+{{end}}
