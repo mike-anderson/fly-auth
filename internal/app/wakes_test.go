@@ -133,6 +133,20 @@ func TestWakesAPIByCookie(t *testing.T) {
 	}
 }
 
+func TestCommandWakesNeedConsole(t *testing.T) {
+	h, do := newWakesHarness(t)
+	body := `{"cron": "0 3 * * *", "command": "./nightly.sh"}`
+	if rec := do("POST", hostA, "/.gateway/wakes", body, withKey(h.keyA)); rec.Code != http.StatusForbidden {
+		t.Fatalf("command wake without console = %d, want 403", rec.Code)
+	}
+	entry, _ := h.sprites.Get(context.Background(), "a")
+	entry.ConsoleEmails = []string{"owner-a@example.com"}
+	_ = h.sprites.Upsert(context.Background(), entry)
+	if rec := do("POST", hostA, "/.gateway/wakes", body, withKey(h.keyA)); rec.Code != http.StatusCreated || !strings.Contains(rec.Body.String(), `"command":"./nightly.sh"`) {
+		t.Fatalf("command wake with console = %d %s", rec.Code, rec.Body)
+	}
+}
+
 func TestWakesAPIRejects(t *testing.T) {
 	h, do := newWakesHarness(t)
 	for body, want := range map[string]int{
@@ -166,7 +180,11 @@ func TestWakesDashboardBookAndDelete(t *testing.T) {
 	cfg := baseConfig(t)
 	cookie := sessionCookie(t, cfg, "owner-a@example.com")
 
-	rec := postForm(t, h.server, cfg, cookie, "/wakes/a", url.Values{"kind": {"cron"}, "cron": {"30 4 * * *"}, "label": {"nightly"}})
+	rec := postForm(t, h.server, cfg, cookie, "/wakes/a", url.Values{"kind": {"cron"}, "cron": {"30 4 * * *"}, "label": {"nightly"}, "action": {"command"}, "command": {"./nightly.sh"}})
+	if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "need console access") {
+		t.Fatalf("command wake without console = %d, want the form back with the reason", rec.Code)
+	}
+	rec = postForm(t, h.server, cfg, cookie, "/wakes/a", url.Values{"kind": {"cron"}, "cron": {"30 4 * * *"}, "label": {"nightly"}})
 	if rec.Code != http.StatusSeeOther {
 		t.Fatalf("book = %d %s", rec.Code, rec.Body)
 	}

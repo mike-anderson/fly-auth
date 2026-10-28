@@ -2,6 +2,7 @@ package wakes
 
 import (
 	"context"
+	"errors"
 	"io"
 	"log/slog"
 	"net/http"
@@ -11,7 +12,10 @@ import (
 	"time"
 
 	"fly-auth/internal/config"
+	"fly-auth/internal/console"
 	"fly-auth/internal/registry"
+
+	"github.com/coder/websocket"
 )
 
 // Clock is the scheduler's view of time, swapped for a fake in tests.
@@ -28,9 +32,26 @@ func (realClock) After(d time.Duration) <-chan time.Time { return time.After(d) 
 // RealClock is the wall clock.
 var RealClock Clock = realClock{}
 
-// FireFunc makes one attempt to wake a sprite. Any HTTP response is a success
-// and returns its status; an error means no response arrived.
-type FireFunc func(ctx context.Context, w Wake) (int, error)
+// FireFunc makes one attempt to fire a wake. It returns the HTTP status or exit
+// code, or nil for a command still running when the gateway let go. An error
+// is retried unless it is a Refusal.
+type FireFunc func(ctx context.Context, w Wake) (*int, error)
+
+// Refusal is a fire that retrying cannot fix, such as a creator who has lost
+// the access the wake needs.
+type Refusal struct{ Reason string }
+
+func (r *Refusal) Error() string { return r.Reason }
+
+// Dispatch fires command wakes with command and the rest with request.
+func Dispatch(request, command FireFunc) FireFunc {
+	return func(ctx context.Context, w Wake) (*int, error) {
+		if w.Command != "" {
+			return command(ctx, w)
+		}
+		return request(ctx, w)
+	}
+}
 
 // Scheduler fires due wakes. It keeps only the earliest next_fire_at in memory
 // and compares it with the clock every Recheck, rather than trusting one long
@@ -144,24 +165,35 @@ func (s *Scheduler) deliver(ctx context.Context, w Wake) {
 		status, err := s.fire(ctx, w)
 		if err == nil {
 			s.logger.Info("wake fired", "wake", w.ID, "sprite", w.Sprite, "status", status)
-			s.record(ctx, w.ID, &status, "")
+			s.record(ctx, w.ID, status, "")
 			return
 		}
 		if ctx.Err() != nil {
+			s.interrupted(w)
 			return
 		}
-		if s.clock.Now().Sub(start)+backoff > s.RetryFor {
+		var refusal *Refusal
+		if errors.As(err, &refusal) || s.clock.Now().Sub(start)+backoff > s.RetryFor {
 			s.logger.Warn("wake failed", "wake", w.ID, "sprite", w.Sprite, "err", err)
 			s.record(ctx, w.ID, nil, err.Error())
 			return
 		}
 		select {
 		case <-ctx.Done():
+			s.interrupted(w)
 			return
 		case <-s.clock.After(backoff):
 		}
 		backoff = min(2*backoff, 2*time.Minute)
 	}
+}
+
+// interrupted records a fire cut short by shutdown, which is already claimed
+// and so will not be retried, so it shows rather than vanishing.
+func (s *Scheduler) interrupted(w Wake) {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	s.record(ctx, w.ID, nil, "interrupted by gateway shutdown")
 }
 
 func (s *Scheduler) record(ctx context.Context, id string, status *int, errMsg string) {
@@ -180,41 +212,87 @@ func HTTPFire(token string, registry registry.Store) FireFunc {
 		// carry the request somewhere else.
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}
-	return func(ctx context.Context, w Wake) (int, error) {
+	return func(ctx context.Context, w Wake) (*int, error) {
 		target, err := upstream(ctx, registry, w.Sprite)
 		if err != nil {
-			return 0, err
+			return nil, err
 		}
 		ref, err := url.Parse(w.Path)
 		if err != nil {
-			return 0, err
+			return nil, err
 		}
 		target.Path = strings.TrimRight(target.Path, "/") + ref.Path
 		target.RawQuery = ref.RawQuery
 		req, err := http.NewRequestWithContext(ctx, http.MethodGet, target.String(), nil)
 		if err != nil {
-			return 0, err
+			return nil, err
 		}
 		req.Header.Set("Authorization", "Bearer "+token)
 		req.Header.Set("User-Agent", "fly-auth-wakes")
 		req.Header.Set("X-Gateway-Wake", w.ID)
 		resp, err := client.Do(req)
 		if err != nil {
-			return 0, err
+			return nil, err
 		}
 		defer resp.Body.Close()
 		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 1<<16))
-		return resp.StatusCode, nil
+		return &resp.StatusCode, nil
+	}
+}
+
+// commandWait is how long a command wake waits for its command to exit before
+// leaving it running in its session.
+const commandWait = 30 * time.Second
+
+// CommandFire runs a command wake as `shell -lc <command>` in a new TTY session
+// through the Sprites API, which outlives the gateway's connection. The
+// creator must still hold console access, so revoking it stops their command
+// wakes too; admins is the admin allowlist, which always does.
+func CommandFire(client console.Client, sprites registry.Store, orgID, shell string, admins map[string]struct{}) FireFunc {
+	return func(ctx context.Context, w Wake) (*int, error) {
+		entry, err := sprites.Get(ctx, w.Sprite)
+		if err != nil {
+			return nil, err
+		}
+		if _, admin := admins[strings.ToLower(w.CreatedBy)]; !admin && !(entry.Allows(w.CreatedBy) && entry.AllowsConsole(w.CreatedBy)) {
+			return nil, &Refusal{Reason: w.CreatedBy + " no longer has console access"}
+		}
+		name := entry.Name
+		if apiName, ok := console.SpriteName(entry.UpstreamURL, orgID); ok {
+			name = apiName
+		}
+		conn, err := client.Dial(ctx, name, console.DialOptions{
+			Cmd:  []string{shell, "-lc", w.Command},
+			Rows: 24,
+			Cols: 80,
+			Env:  []string{"GATEWAY_WAKE=" + w.ID},
+		})
+		if err != nil {
+			return nil, err
+		}
+		defer conn.Close(websocket.StatusNormalClosure, "wake started")
+		waitCtx, cancel := context.WithTimeout(ctx, commandWait)
+		defer cancel()
+		code, err := conn.WaitExit(waitCtx)
+		if err != nil {
+			// Still running, or the connection dropped: either way the
+			// session is the sprite's now.
+			return nil, nil
+		}
+		return &code, nil
 	}
 }
 
 func upstream(ctx context.Context, store registry.Store, sprite string) (*url.URL, error) {
 	entry, err := store.Get(ctx, sprite)
+	if errors.Is(err, registry.ErrNotFound) {
+		return nil, &Refusal{Reason: "sprite is no longer registered"}
+	}
 	if err != nil {
 		return nil, err
 	}
 	if err := registry.ValidateUpstream(entry.UpstreamURL, config.IsSpriteUpstream); err != nil {
-		return nil, err
+		return nil, &Refusal{Reason: err.Error()}
 	}
 	return url.Parse(entry.UpstreamURL)
 }

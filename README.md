@@ -105,7 +105,9 @@ The listing stays live: the page opens a same-origin websocket to `GET /files/<s
 
 ## Scheduled wakes
 
-A sprite pauses about 30 seconds after its last activity, and nothing inside it can wake it again. The gateway is always on (`min_machines_running = 1` in `fly.toml`), so it books **wakes** for it: a one-shot (`at`) or recurring (`cron`) `GET <upstream_url><path>`, sent with the Sprites token exactly as the proxy would. Any HTTP response counts as woken; a network error is retried with backoff for about 10 minutes, then recorded.
+A sprite pauses about 30 seconds after its last activity, and nothing inside it can wake it again. The gateway is always on (`min_machines_running = 1` in `fly.toml`), so it books **wakes** for it: a one-shot (`at`) or recurring (`cron`) action, which is either a `GET <upstream_url><path>`, sent with the Sprites token exactly as the proxy would, or a **command** run on the sprite. Any HTTP response counts as woken; a network error is retried with backoff for about 10 minutes, then recorded.
+
+A command wake (`"command"` instead of `"path"`) runs `$CONSOLE_SHELL -lc <command>` in a new TTY session through the Sprites exec API, the same one the console uses, with `GATEWAY_WAKE=<id>` in its environment. The gateway waits 30 seconds: an exit within that window is recorded as the exit code, and anything longer keeps running in its session, shown as running. Booking one needs **console** access, since it is a terminal by another name; the creator's console access is checked again at every fire, so revoking it stops their command wakes.
 
 The sprite books its own on its subdomain, under the reserved prefix `/.gateway/`, which is never proxied:
 

@@ -6,11 +6,13 @@ import (
 	"io"
 	"log/slog"
 	"os"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
 
+	"fly-auth/internal/console"
 	"fly-auth/internal/registry"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -56,7 +58,7 @@ func mustNew(t *testing.T, req Request, now time.Time) *Wake {
 }
 
 func counter(n *atomic.Int32) FireFunc {
-	return func(context.Context, Wake) (int, error) { n.Add(1); return 200, nil }
+	return func(context.Context, Wake) (*int, error) { n.Add(1); return new(200), nil }
 }
 
 func eventually(t *testing.T, cond func() bool) {
@@ -89,10 +91,13 @@ func TestNewValidation(t *testing.T) {
 		{Cron: "* * * * *"},
 		{Cron: "0,1 3 * * *"},
 		{Cron: "@every 1m"},
+		{Cron: "0 0 30 2 *"},
 		{At: &soon, Path: "relative"},
 		{At: &soon, Path: "//evil.example/x"},
 		{At: &soon, Path: "https://evil.example/x"},
 		{At: &soon, Path: "/a\\b"},
+		{At: &soon, Path: "/x", Command: "true"},
+		{At: &soon, Command: strings.Repeat("x", 4097)},
 	} {
 		var verr *ValidationError
 		if _, err := New("igor", "", req, t0); !errors.As(err, &verr) {
@@ -103,6 +108,7 @@ func TestNewValidation(t *testing.T) {
 		{At: &soon, Path: "/resume?job=1"},
 		{Cron: "*/5 * * * *"},
 		{Cron: "CRON_TZ=America/Toronto 0 3 * * *"},
+		{At: &soon, Command: "cd ~/app && ./resume.sh"},
 	} {
 		mustNew(t, req, t0)
 	}
@@ -190,7 +196,10 @@ func TestNetworkErrorRetriesThenRecords(t *testing.T) {
 	w := mustNew(t, Request{At: new(t0.Add(time.Minute))}, t0)
 	_ = store.Create(context.Background(), w)
 	var attempts atomic.Int32
-	fail := func(context.Context, Wake) (int, error) { attempts.Add(1); return 0, errors.New("dial tcp: refused") }
+	fail := func(context.Context, Wake) (*int, error) {
+		attempts.Add(1)
+		return nil, errors.New("dial tcp: refused")
+	}
 	s := NewScheduler(store, fail, &fakeClock{now: t0, advance: true}, quiet)
 	s.wg.Add(1)
 	s.deliver(context.Background(), *w)
@@ -198,6 +207,59 @@ func TestNetworkErrorRetriesThenRecords(t *testing.T) {
 	got := only(t, store)
 	if attempts.Load() < 3 || got.LastStatus != nil || got.LastError != "dial tcp: refused" {
 		t.Fatalf("attempts=%d status=%v err=%q", attempts.Load(), got.LastStatus, got.LastError)
+	}
+}
+
+func TestRefusalIsNotRetried(t *testing.T) {
+	store := NewMemStore()
+	w := mustNew(t, Request{At: new(t0.Add(time.Minute)), Command: "true"}, t0)
+	_ = store.Create(context.Background(), w)
+	var attempts atomic.Int32
+	refuse := func(context.Context, Wake) (*int, error) { attempts.Add(1); return nil, &Refusal{Reason: "no console"} }
+	s := NewScheduler(store, refuse, &fakeClock{now: t0, advance: true}, quiet)
+	s.wg.Add(1)
+	s.deliver(context.Background(), *w)
+
+	if got := only(t, store); attempts.Load() != 1 || got.LastError != "no console" || !got.Failed() {
+		t.Fatalf("attempts=%d err=%q", attempts.Load(), got.LastError)
+	}
+}
+
+// dialRecorder is a console client that records the session it was asked to
+// open and refuses it.
+type dialRecorder struct {
+	console.Client
+	sprite string
+	opts   console.DialOptions
+}
+
+func (d *dialRecorder) Dial(_ context.Context, sprite string, opts console.DialOptions) (*console.Conn, error) {
+	d.sprite, d.opts = sprite, opts
+	return nil, errors.New("no sprite here")
+}
+
+func TestCommandFire(t *testing.T) {
+	sprites := registry.NewMemStore()
+	_ = sprites.Upsert(context.Background(), &registry.Sprite{
+		Name:          "igor",
+		UpstreamURL:   "https://igor-org.sprites.app",
+		AllowedEmails: []string{"op@example.com", "viewer@example.com"},
+		ConsoleEmails: []string{"op@example.com"},
+	})
+	client := &dialRecorder{}
+	fire := CommandFire(client, sprites, "org", "bash", map[string]struct{}{"admin@example.com": {}})
+
+	var refusal *Refusal
+	if _, err := fire(context.Background(), Wake{Sprite: "igor", Command: "true", CreatedBy: "viewer@example.com"}); !errors.As(err, &refusal) || client.sprite != "" {
+		t.Fatalf("creator without console = %v, dialed %q", err, client.sprite)
+	}
+	for _, creator := range []string{"op@example.com", "admin@example.com"} {
+		if _, err := fire(context.Background(), Wake{ID: "w1", Sprite: "igor", Command: "./resume.sh", CreatedBy: creator}); err == nil || errors.As(err, &refusal) {
+			t.Fatalf("%s: want the dial error, got %v", creator, err)
+		}
+		if client.sprite != "igor" || strings.Join(client.opts.Cmd, " ") != "bash -lc ./resume.sh" {
+			t.Fatalf("%s: dialed %q with %v", creator, client.sprite, client.opts.Cmd)
+		}
 	}
 }
 

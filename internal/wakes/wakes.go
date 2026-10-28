@@ -1,7 +1,7 @@
-// Package wakes schedules HTTPS requests that wake a registered sprite at a
-// set time. A wake is a one-shot ("at T") or recurring ("cron expr") GET to
-// the sprite's upstream URL; the gateway is always on, so it is the clock a
-// paused sprite cannot be.
+// Package wakes wakes a registered sprite at a set time, one-shot ("at T") or
+// recurring ("cron expr"), by sending a GET to its upstream URL or by running
+// a command on it. The gateway is always on, so it is the clock a paused
+// sprite cannot be.
 package wakes
 
 import (
@@ -34,16 +34,20 @@ type Wake struct {
 	At     *time.Time `json:"at,omitempty"`
 	Cron   string     `json:"cron,omitempty"`
 	// Path is requested on the sprite's upstream URL; it always starts with a
-	// single "/" and may carry a query.
-	Path      string `json:"path"`
+	// single "/" and may carry a query. It is empty for a command wake.
+	Path string `json:"path,omitempty"`
+	// Command, when set, is run on the sprite through a login shell instead
+	// of sending a request.
+	Command   string `json:"command,omitempty"`
 	Label     string `json:"label"`
 	CreatedBy string `json:"created_by"`
 	// NextFireAt is nil once a one-shot has fired: the row stays, marked done,
 	// so its result can be shown until DoneRetention passes.
 	NextFireAt  *time.Time `json:"next_fire_at"`
 	LastFiredAt *time.Time `json:"last_fired_at,omitempty"`
-	// LastStatus is the HTTP status of the last fire; nil with LastError set
-	// means no response arrived at all.
+	// LastStatus is the HTTP status or command exit code of the last fire. It
+	// is nil with LastError set when the fire failed, and nil without it when
+	// the command was still running as the gateway let go.
 	LastStatus *int      `json:"last_status,omitempty"`
 	LastError  string    `json:"last_error,omitempty"`
 	CreatedAt  time.Time `json:"created_at"`
@@ -52,13 +56,35 @@ type Wake struct {
 // Done reports whether the wake is a one-shot that has already fired.
 func (w *Wake) Done() bool { return w.NextFireAt == nil }
 
+// Failed reports whether the last fire went wrong: no response, or a command
+// that exited non-zero.
+func (w *Wake) Failed() bool {
+	return w.LastError != "" || (w.Command != "" && w.LastStatus != nil && *w.LastStatus != 0)
+}
+
+// Outcome describes the last fire for display, or "" before the first.
+func (w *Wake) Outcome() string {
+	switch {
+	case w.LastError != "":
+		return "failed"
+	case w.LastStatus != nil && w.Command != "":
+		return fmt.Sprintf("exit %d", *w.LastStatus)
+	case w.LastStatus != nil:
+		return fmt.Sprint(*w.LastStatus)
+	case w.LastFiredAt != nil && w.Command != "":
+		return "running"
+	}
+	return ""
+}
+
 // Request is what a caller books: {"at": RFC3339} or {"cron": "m h dom mon dow"},
-// plus an optional path and label.
+// plus an optional path or command, and a label.
 type Request struct {
-	At    *time.Time `json:"at,omitempty"`
-	Cron  string     `json:"cron,omitempty"`
-	Path  string     `json:"path,omitempty"`
-	Label string     `json:"label,omitempty"`
+	At      *time.Time `json:"at,omitempty"`
+	Cron    string     `json:"cron,omitempty"`
+	Path    string     `json:"path,omitempty"`
+	Command string     `json:"command,omitempty"`
+	Label   string     `json:"label,omitempty"`
 }
 
 // ValidationError is a rejected Request. Its message is safe to show the
@@ -108,15 +134,25 @@ func New(sprite, createdBy string, req Request, now time.Time) (*Wake, error) {
 		Sprite:    sprite,
 		Cron:      strings.TrimSpace(req.Cron),
 		Path:      req.Path,
+		Command:   strings.TrimSpace(req.Command),
 		Label:     strings.TrimSpace(req.Label),
 		CreatedBy: createdBy,
 		CreatedAt: now,
 	}
-	if w.Path == "" {
+	if w.Command == "" && w.Path == "" {
 		w.Path = "/"
 	}
-	if err := validatePath(w.Path); err != nil {
-		return nil, err
+	switch {
+	case w.Command != "" && w.Path != "":
+		return nil, invalid("set either path or command, not both")
+	case w.Command != "":
+		if len(w.Command) > 4096 || strings.ContainsRune(w.Command, 0) {
+			return nil, invalid("command must be at most 4096 characters")
+		}
+	default:
+		if err := validatePath(w.Path); err != nil {
+			return nil, err
+		}
 	}
 	if len(w.Label) > 100 {
 		return nil, invalid("label must be at most 100 characters")
@@ -138,10 +174,13 @@ func New(sprite, createdBy string, req Request, now time.Time) (*Wake, error) {
 		if err != nil {
 			return nil, invalid("cron must be a 5-field expression: " + err.Error())
 		}
+		next := schedule.Next(now)
+		if next.IsZero() {
+			return nil, invalid("cron never fires")
+		}
 		if tooFrequent(schedule, now) {
 			return nil, invalid("cron must not fire more than once every 5 minutes")
 		}
-		next := schedule.Next(now)
 		w.NextFireAt = &next
 	default:
 		return nil, invalid("set at (RFC3339) or cron")
@@ -161,8 +200,11 @@ func NextFire(w *Wake, now time.Time) (*time.Time, error) {
 	if err != nil {
 		return nil, err
 	}
-	next := schedule.Next(now)
-	return &next, nil
+	// A schedule with no next time is done, rather than due forever.
+	if next := schedule.Next(now); !next.IsZero() {
+		return &next, nil
+	}
+	return nil, nil
 }
 
 // tooFrequent looks for a gap under MinInterval among the upcoming fires. A

@@ -274,7 +274,7 @@ func seedWakes() *wakes.MemStore {
 	soon := now.Add(3 * time.Hour)
 	for _, req := range []wakes.Request{
 		{At: &soon, Path: "/resume", Label: "after usage reset"},
-		{Cron: "CRON_TZ=America/Toronto 0 3 * * *", Path: "/nightly", Label: "nightly transcription"},
+		{Cron: "CRON_TZ=America/Toronto 0 3 * * *", Command: "cd ~/supernote && ./transcribe.sh", Label: "nightly transcription"},
 		{At: &soon},
 	} {
 		w, err := wakes.New("sandbox", previewEmail, req, now)

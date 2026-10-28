@@ -37,6 +37,20 @@ curl -sS -H @{{.Dir}}/api-key.header -H 'Content-Type: application/json' \
 `path` defaults to `/`, must start with a single `/`, and may carry a query.
 The answer is the wake as JSON, including its `id` and `next_fire_at`.
 
+Instead of a path, a wake can run a command on the sprite, if the key's owner
+has console access to it:
+
+```bash
+curl -sS -H @{{.Dir}}/api-key.header -H 'Content-Type: application/json' \
+  -d '{"at": "2026-11-02T14:05:00Z", "command": "cd ~/app && ./resume.sh", "label": "resume job"}' \
+  {{.URL}}
+```
+
+It runs in a login shell, in a new session with `GATEWAY_WAKE=<id>` set. Its
+exit code becomes `last_status` if it finishes within 30 seconds; otherwise it
+keeps running and is shown as running. A long job should hold a task or run as
+a service, so the sprite does not pause under it.
+
 ## List and cancel
 
 ```bash
@@ -45,8 +59,8 @@ curl -sS -X DELETE -H @{{.Dir}}/api-key.header {{.URL}}/<id>
 ```
 
 A fired one-shot stays listed for 7 days with `next_fire_at: null` and its
-`last_status` (HTTP status) or `last_error` (no response after ~10 minutes of
-retries). A sprite holds at most 50 pending wakes.
+`last_status` (HTTP status or exit code) or `last_error` (no response after
+~10 minutes of retries). A sprite holds at most 50 pending wakes.
 
 ## Pausing until a known time
 

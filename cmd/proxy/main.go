@@ -56,7 +56,14 @@ func main() {
 		log.Fatalf("wakes store error: %v", err)
 	}
 	sprites := registry.NewCachedStore(store, 30*time.Second)
-	scheduler := wakes.NewScheduler(wakeStore, wakes.HTTPFire(cfg.SpriteToken, sprites), wakes.RealClock, slog.Default())
+	// SpriteToken authenticates against the Sprites API as well as the
+	// upstreams, so the console needs no credential of its own.
+	consoleClient := console.NewHTTPClient(cfg.SpritesAPIURL, cfg.SpriteToken)
+	fire := wakes.Dispatch(
+		wakes.HTTPFire(cfg.SpriteToken, sprites),
+		wakes.CommandFire(consoleClient, sprites, cfg.SpriteOrgID, cfg.ConsoleShell, cfg.AdminEmails),
+	)
+	scheduler := wakes.NewScheduler(wakeStore, fire, wakes.RealClock, slog.Default())
 	runCtx, stopScheduler := context.WithCancel(ctx)
 	schedulerDone := make(chan struct{})
 	go func() { scheduler.Run(runCtx); close(schedulerDone) }()
@@ -64,9 +71,7 @@ func main() {
 	handler := app.New(cfg, verifier,
 		sprites,
 		apikey.NewCachedStore(keyStore, 5*time.Minute),
-		// SpriteToken authenticates against the Sprites API as well as the
-		// upstreams, so the console needs no credential of its own.
-		console.NewHTTPClient(cfg.SpritesAPIURL, cfg.SpriteToken),
+		consoleClient,
 		files.NewHTTPClient(cfg.SpritesAPIURL, cfg.SpriteToken),
 		wakeStore, scheduler.Nudge,
 	)

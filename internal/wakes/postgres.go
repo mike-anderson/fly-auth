@@ -27,9 +27,10 @@ CREATE TABLE IF NOT EXISTS wakes (
   created_at    timestamptz NOT NULL DEFAULT now(),
   CHECK ((at IS NULL) <> (cron IS NULL))
 );
-CREATE INDEX IF NOT EXISTS wakes_next_fire_at_idx ON wakes (next_fire_at)`
+CREATE INDEX IF NOT EXISTS wakes_next_fire_at_idx ON wakes (next_fire_at);
+ALTER TABLE wakes ADD COLUMN IF NOT EXISTS command text NOT NULL DEFAULT ''`
 
-const columns = `id, sprite, at, coalesce(cron, ''), path, label, created_by, next_fire_at, last_fired_at, last_status, last_error, created_at`
+const columns = `id, sprite, at, coalesce(cron, ''), path, command, label, created_by, next_fire_at, last_fired_at, last_status, last_error, created_at`
 
 // PGStore is a Postgres-backed wake Store. It needs the registry's apps table.
 type PGStore struct {
@@ -52,7 +53,7 @@ func (s *PGStore) query(ctx context.Context, sql string, args ...any) ([]Wake, e
 	}
 	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (Wake, error) {
 		var w Wake
-		err := row.Scan(&w.ID, &w.Sprite, &w.At, &w.Cron, &w.Path, &w.Label, &w.CreatedBy,
+		err := row.Scan(&w.ID, &w.Sprite, &w.At, &w.Cron, &w.Path, &w.Command, &w.Label, &w.CreatedBy,
 			&w.NextFireAt, &w.LastFiredAt, &w.LastStatus, &w.LastError, &w.CreatedAt)
 		return w, err
 	})
@@ -71,11 +72,11 @@ func (s *PGStore) Create(ctx context.Context, w *Wake) error {
 WITH pruned AS (
   DELETE FROM wakes WHERE sprite = $2 AND next_fire_at IS NULL AND last_fired_at < $10
 )
-INSERT INTO wakes (id, sprite, at, cron, path, label, created_by, next_fire_at, created_at)
-SELECT $1, $2, $3, $4, $5, $6, $7, $8, $9
+INSERT INTO wakes (id, sprite, at, cron, path, label, created_by, next_fire_at, created_at, command)
+SELECT $1, $2, $3, $4, $5, $6, $7, $8, $9, $12
 WHERE (SELECT count(*) FROM wakes WHERE sprite = $2 AND next_fire_at IS NOT NULL) < $11`,
 		w.ID, w.Sprite, w.At, cron, w.Path, w.Label, w.CreatedBy, w.NextFireAt, w.CreatedAt,
-		w.CreatedAt.Add(-DoneRetention), MaxPerSprite)
+		w.CreatedAt.Add(-DoneRetention), MaxPerSprite, w.Command)
 	if err != nil {
 		return fmt.Errorf("create wake: %w", err)
 	}

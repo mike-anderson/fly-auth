@@ -41,9 +41,16 @@ func (a *App) wakesAPIURL(sprite string) string {
 	return "https://" + sprite + "." + a.cfg.SpriteDomain + "/.gateway/wakes"
 }
 
+// errCommandWake refuses a command wake to a caller without console access:
+// a command run on the sprite is a terminal by another name.
+var errCommandWake = errors.New("command wakes need console access to this sprite")
+
 // bookWake validates and stores a wake, then tells the scheduler.
-func (a *App) bookWake(ctx context.Context, sprite, email string, req wakes.Request) (*wakes.Wake, error) {
-	wake, err := wakes.New(sprite, email, req, time.Now())
+func (a *App) bookWake(ctx context.Context, entry *registry.Sprite, email string, req wakes.Request) (*wakes.Wake, error) {
+	if strings.TrimSpace(req.Command) != "" && !a.canConsole(entry, email) {
+		return nil, errCommandWake
+	}
+	wake, err := wakes.New(entry.Name, email, req, time.Now())
 	if err != nil {
 		return nil, err
 	}
@@ -61,6 +68,8 @@ func wakeErrorStatus(err error) (int, string) {
 	switch {
 	case errors.As(err, &invalid):
 		return http.StatusBadRequest, invalid.Message
+	case errors.Is(err, errCommandWake):
+		return http.StatusForbidden, err.Error()
 	case errors.Is(err, wakes.ErrLimit):
 		return http.StatusConflict, "this sprite already holds 50 pending wakes"
 	case errors.Is(err, wakes.ErrNotFound):
@@ -121,7 +130,7 @@ func (a *App) apiWakeCreate(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid_request", "body must be {\"at\": RFC3339} or {\"cron\": \"m h dom mon dow\"}")
 		return
 	}
-	wake, err := a.bookWake(r.Context(), entry.Name, session.Email, req)
+	wake, err := a.bookWake(r.Context(), entry, session.Email, req)
 	if err != nil {
 		status, message := wakeErrorStatus(err)
 		if status == http.StatusBadGateway {
@@ -175,6 +184,7 @@ func (a *App) renderWakes(w http.ResponseWriter, r *http.Request, session *auth.
 		Wakes:      list,
 		APIURL:     a.wakesAPIURL(entry.Name),
 		CanInstall: a.canFiles(entry, session.Email),
+		CanCommand: a.canConsole(entry, session.Email),
 	})
 }
 
@@ -183,14 +193,22 @@ func (a *App) handleWakeCreate(w http.ResponseWriter, r *http.Request) {
 	if !ok || !a.checkCSRF(w, r) {
 		return
 	}
-	req := wakes.Request{Path: r.PostFormValue("path"), Label: r.PostFormValue("label")}
+	req := wakes.Request{Label: r.PostFormValue("label")}
+	if r.PostFormValue("action") == "command" {
+		req.Command = r.PostFormValue("command")
+	} else {
+		req.Path = r.PostFormValue("path")
+	}
 	if r.PostFormValue("kind") == "cron" {
 		req.Cron = r.PostFormValue("cron")
 	} else if at, err := time.Parse(time.RFC3339, r.PostFormValue("at")); err == nil {
 		req.At = &at
 	}
-	if _, err := a.bookWake(r.Context(), entry.Name, session.Email, req); err != nil {
-		_, message := wakeErrorStatus(err)
+	if _, err := a.bookWake(r.Context(), entry, session.Email, req); err != nil {
+		status, message := wakeErrorStatus(err)
+		if status == http.StatusBadGateway {
+			a.logger.Error("create wake", "sprite", entry.Name, "err", err)
+		}
 		a.renderWakes(w, r, session, entry, message)
 		return
 	}
@@ -255,9 +273,16 @@ func (a *App) writeSkill(ctx context.Context, sprite string, skill []byte, heade
 			return err
 		}
 	}
+	// The API picks a new file's mode itself, so the key is restricted under a
+	// temporary name and only then moved into place.
 	keyPath := skillDir + "/api-key.header"
-	if _, err := a.files.Write(ctx, sprite, keyPath, strings.NewReader(header), int64(len(header))); err != nil {
+	tmpPath := keyPath + ".tmp"
+	if _, err := a.files.Write(ctx, sprite, tmpPath, strings.NewReader(header), int64(len(header))); err != nil {
 		return err
 	}
-	return a.files.Chmod(ctx, sprite, keyPath, "600", false)
+	if err := a.files.Chmod(ctx, sprite, tmpPath, "600", false); err != nil {
+		_ = a.files.Delete(ctx, sprite, tmpPath, false)
+		return err
+	}
+	return a.files.Rename(ctx, sprite, tmpPath, keyPath)
 }

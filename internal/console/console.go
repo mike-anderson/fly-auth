@@ -178,3 +178,22 @@ func (c *Conn) waitSessionInfo(ctx context.Context) error {
 		}
 	}
 }
+
+// WaitExit reads the session until the command exits, discarding its output,
+// and returns the exit code. It fails with ctx's error if the command is
+// still running when ctx ends.
+func (c *Conn) WaitExit(ctx context.Context) (int, error) {
+	for {
+		frame, err := c.Read(ctx)
+		if err != nil {
+			return 0, err
+		}
+		if frame.Binary {
+			continue
+		}
+		var msg serverMessage
+		if json.Unmarshal(frame.Data, &msg) == nil && msg.Type == msgExit {
+			return msg.ExitCode, nil
+		}
+	}
+}

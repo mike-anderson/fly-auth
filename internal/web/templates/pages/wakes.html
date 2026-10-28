@@ -4,7 +4,7 @@
   {{template "trail" .}}
   <p class="max-w-165 mt-2 text-base leading-relaxed text-muted">At each booked time the gateway sends a
     <code class="rounded-selector bg-code-bg px-2 py-0.5 font-mono text-xs">GET</code> to
-    <span class="font-bold">{{.Sprite.Name}}</span>, which wakes it. The sprite books its own with an API key at
+    <span class="font-bold">{{.Sprite.Name}}</span>, or runs a command on it, which wakes it. The sprite books its own with an API key at
     <code class="rounded-selector bg-code-bg px-2 py-0.5 font-mono text-xs break-all">{{.APIURL}}</code>. Times are UTC.</p>
 </div>
 <div id="wakes">
@@ -24,12 +24,12 @@
       <td class="font-bold" data-label="">{{if $w.Label}}{{$w.Label}}{{else}}<span class="font-normal text-faint">—</span>{{end}}</td>
       <td class="text-muted" data-label="Schedule">
         {{if $w.Cron}}<code class="font-mono text-xs">{{$w.Cron}}</code>{{else}}once{{end}}
-        <span class="ml-1.5 font-mono text-xs text-faint">{{$w.Path}}</span>
+        {{if $w.Command}}<span class="ml-1.5 inline-block max-w-64 truncate align-bottom font-mono text-xs text-faint" title="{{$w.Command}}">$ {{$w.Command}}</span>
+        {{else}}<span class="ml-1.5 font-mono text-xs text-faint">{{$w.Path}}</span>{{end}}
       </td>
       <td class="text-muted" data-label="Next">{{if $w.NextFireAt}}{{$w.NextFireAt.UTC.Format "Jan 2 15:04"}}{{else}}<span class="text-faint">done</span>{{end}}</td>
       <td data-label="Last">
-        {{if $w.LastStatus}}<span class="badge badge-soft badge-success" title="woke; HTTP status">{{with $w.LastStatus}}{{.}}{{end}}</span>
-        {{else if $w.LastError}}<span class="badge badge-soft badge-error" title="{{$w.LastError}}">no response</span>
+        {{with $w.Outcome}}<span class="badge badge-soft {{if $w.Failed}}badge-error{{else}}badge-success{{end}}" title="{{$w.LastError}}">{{.}}</span>
         {{else}}<span class="text-faint">—</span>{{end}}
         {{if $w.LastFiredAt}}<span class="text-xs text-faint">{{$w.LastFiredAt.UTC.Format "Jan 2 15:04"}}</span>{{end}}
       </td>
@@ -76,7 +76,21 @@
       <input class="input w-full font-mono" name="cron" placeholder="0 3 * * *">
       <span class="text-xs text-faint">Minute hour day month weekday, in UTC; prefix <code>CRON_TZ=America/Toronto</code> for a zone. At most every 5 minutes.</span>
     </fieldset>
+    {{if .CanCommand}}
     <fieldset class="fieldset">
+      <legend class="fieldset-legend">Does</legend>
+      <select class="select w-full" name="action" x-model="action">
+        <option value="request" selected>Requests a path on the sprite</option>
+        <option value="command">Runs a command on the sprite</option>
+      </select>
+    </fieldset>
+    <fieldset class="fieldset" x-show="isCommand" x-cloak>
+      <legend class="fieldset-legend">Command</legend>
+      <input class="input w-full font-mono" name="command" maxlength="4096" placeholder="cd ~/app && ./resume.sh">
+      <span class="text-xs text-faint">Runs in a login shell. Its exit code is recorded if it finishes within 30 seconds; otherwise it keeps running.</span>
+    </fieldset>
+    {{end}}
+    <fieldset class="fieldset" x-show="isRequest">
       <legend class="fieldset-legend">Path</legend>
       <input class="input w-full font-mono" name="path" placeholder="/">
     </fieldset>
@@ -104,12 +118,18 @@
 {{end}}
 {{define "scripts"}}<script nonce="{{.Nonce}}">
 document.addEventListener("alpine:init", () => {
-  /** Book-a-wake form: sends the picked local time as RFC 3339 UTC (x-data="wakeForm"). */
+  /**
+   * Book-a-wake form (x-data="wakeForm"): shows the fields for the picked
+   * schedule and action, and sends the picked local time as RFC 3339 UTC.
+   */
   Alpine.data("wakeForm", () => ({
     kind: "at",
+    action: "request",
     local: "",
     get isAt() { return this.kind === "at"; },
     get isCron() { return this.kind === "cron"; },
+    get isRequest() { return this.action === "request"; },
+    get isCommand() { return this.action === "command"; },
     get atISO() {
       const at = new Date(this.local);
       return isNaN(at) ? "" : at.toISOString();

@@ -59,6 +59,8 @@ type wakesView struct {
 	// CanInstall is files access, which installing the skill needs because it
 	// writes to the sprite's disk.
 	CanInstall bool
+	// CanCommand is console access, which a command wake needs.
+	CanCommand bool
 }
 
 // consoleView drives the terminal page.
