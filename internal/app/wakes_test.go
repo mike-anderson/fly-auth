@@ -217,11 +217,14 @@ func TestWakesInstallWritesSkillAndRotatesKey(t *testing.T) {
 			t.Fatalf("install = %d %s", rec.Code, rec.Body)
 		}
 	}
+	// The files go to the Sprites API name, from the upstream URL, not to the
+	// registry name.
+	const apiName = "a-org"
 	keys := skillKeys()
 	if len(keys) != 1 || keys[0].Label != skillKeyLabel || keys[0].SpriteName != "a" {
 		t.Fatalf("keys after two installs = %+v", keys)
 	}
-	body, _, err := h.files.Read(context.Background(), "a", skillDir+"/api-key.header")
+	body, _, err := h.files.Read(context.Background(), apiName, skillDir+"/api-key.header")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -229,12 +232,12 @@ func TestWakesInstallWritesSkillAndRotatesKey(t *testing.T) {
 	if !strings.HasPrefix(string(header), "X-API-Key: sk_"+keys[0].ID+"_") {
 		t.Fatalf("header file = %q", header)
 	}
-	listing, _ := h.files.List(context.Background(), "a", skillDir+"/api-key.header")
+	listing, _ := h.files.List(context.Background(), apiName, skillDir+"/api-key.header")
 	if listing.Entries[0].Mode != "600" {
 		t.Fatalf("key file mode = %s, want 600", listing.Entries[0].Mode)
 	}
 	for _, dir := range []string{skillDir, claudeSkillDir} {
-		skill, _, err := h.files.Read(context.Background(), "a", dir+"/SKILL.md")
+		skill, _, err := h.files.Read(context.Background(), apiName, dir+"/SKILL.md")
 		if err != nil {
 			t.Fatal(err)
 		}

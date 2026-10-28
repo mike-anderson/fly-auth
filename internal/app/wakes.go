@@ -250,7 +250,7 @@ func (a *App) handleWakesInstall(w http.ResponseWriter, r *http.Request) {
 	var skill bytes.Buffer
 	_ = skillTemplate.Execute(&skill, map[string]string{"Sprite": entry.Name, "URL": a.wakesAPIURL(entry.Name), "Dir": skillDir})
 	header := "X-API-Key: " + plaintext + "\n"
-	if err := a.writeSkill(ctx, entry.Name, skill.Bytes(), header); err != nil {
+	if err := a.writeSkill(ctx, a.spriteName(entry), skill.Bytes(), header); err != nil {
 		a.logger.Error("wakes skill install", "sprite", entry.Name, "err", err)
 		_ = a.keys.Delete(ctx, key.ID)
 		a.writeHTMLError(w, r, http.StatusBadGateway, "Unable to write the skill to the sprite.")
