@@ -80,6 +80,38 @@ func (c *HTTPClient) ListSessions(ctx context.Context, sprite string) ([]Session
 	return list.Sessions, nil
 }
 
+// Statuses lists the org's sprites without waking any. It reads only the
+// first page of 50; a sprite past it shows no status.
+func (c *HTTPClient) Statuses(ctx context.Context) (map[string]string, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.URL("/v1/sprites", nil).String(), nil)
+	if err != nil {
+		return nil, err
+	}
+	c.Authorize(req.Header)
+	resp, err := c.http.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("list sprites: %w", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return nil, fmt.Errorf("list sprites: unexpected status %d", resp.StatusCode)
+	}
+	var list struct {
+		Sprites []struct {
+			Name   string `json:"name"`
+			Status string `json:"status"`
+		} `json:"sprites"`
+	}
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&list); err != nil {
+		return nil, fmt.Errorf("list sprites: decode: %w", err)
+	}
+	out := make(map[string]string, len(list.Sprites))
+	for _, s := range list.Sprites {
+		out[s.Name] = s.Status
+	}
+	return out, nil
+}
+
 // Kill signals a session. 2xx means the signal was delivered; 410 means the
 // session had already exited, which is the same outcome for a caller.
 func (c *HTTPClient) Kill(ctx context.Context, sprite, id string) error {

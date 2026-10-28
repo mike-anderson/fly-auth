@@ -44,6 +44,10 @@ func (f *fakeConsole) ListSessions(context.Context, string) ([]console.Session, 
 	return append([]console.Session(nil), f.sessions...), nil
 }
 
+func (f *fakeConsole) Statuses(context.Context) (map[string]string, error) {
+	return map[string]string{"igor": "running"}, nil
+}
+
 func (f *fakeConsole) Dial(context.Context, string, console.DialOptions) (*console.Conn, error) {
 	return nil, errors.New("dial is not supported by fakeConsole")
 }
@@ -104,6 +108,29 @@ func TestConsolePageEmbedsTheSessionList(t *testing.T) {
 	}
 	if !strings.Contains(body, "180") {
 		t.Fatalf("expected the embedded session list in the page: %s", body)
+	}
+}
+
+func TestDashboardShowsSpriteStatus(t *testing.T) {
+	cfg := baseConfig(t)
+	cfg.SpriteOrgID = "blgdk"
+	server := New(cfg, approveAll, consoleStore(t), apikey.NewMemStore(), seededConsole(), files.NewFakeClient(), nil, nil)
+
+	req := httptest.NewRequest("GET", "https://sprites.example.com/dashboard", nil)
+	req.AddCookie(sessionCookie(t, cfg, "allowed@example.com"))
+	rec := httptest.NewRecorder()
+	server.ServeHTTP(rec, req)
+
+	if !strings.Contains(rec.Body.String(), `data-sprite="igor" data-status="running"`) {
+		t.Fatalf("expected a running dot for igor: %s", rec.Body.String())
+	}
+
+	req = httptest.NewRequest("GET", "https://sprites.example.com/dashboard/statuses", nil)
+	req.AddCookie(sessionCookie(t, cfg, "friend@example.com"))
+	rec = httptest.NewRecorder()
+	server.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK || strings.TrimSpace(rec.Body.String()) != `{"igor":"running"}` {
+		t.Fatalf("statuses = %d %s", rec.Code, rec.Body.String())
 	}
 }
 

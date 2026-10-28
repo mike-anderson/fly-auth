@@ -59,6 +59,10 @@ func newFakeSprite(t *testing.T) *fakeSprite {
 	t.Helper()
 	f := &fakeSprite{killStatus: http.StatusOK, listBody: `{"sessions":[]}`}
 	mux := http.NewServeMux()
+	mux.HandleFunc("GET /v1/sprites", func(w http.ResponseWriter, r *http.Request) {
+		f.record(r)
+		_, _ = io.WriteString(w, `{"sprites":[{"name":"igor","status":"warm"},{"name":"kasm","status":"cold"}],"has_more":false}`)
+	})
 	mux.HandleFunc("GET /v1/sprites/{sprite}/exec", func(w http.ResponseWriter, r *http.Request) {
 		if !isUpgrade(r) {
 			f.record(r)
@@ -372,6 +376,20 @@ func TestListSessionsParsesTheEnvelope(t *testing.T) {
 	}
 	if first.Created.IsZero() || first.LastActivity.IsZero() {
 		t.Fatalf("timestamps not parsed: %+v", first)
+	}
+	if f.lastRequest().Auth != "Bearer test-token" {
+		t.Fatal("list request was not authorized")
+	}
+}
+
+func TestStatusesMapsNameToStatus(t *testing.T) {
+	f := newFakeSprite(t)
+	statuses, err := testClient(t, f).Statuses(context.Background())
+	if err != nil {
+		t.Fatalf("Statuses() error = %v", err)
+	}
+	if statuses["igor"] != "warm" || statuses["kasm"] != "cold" || len(statuses) != 2 {
+		t.Fatalf("statuses = %v", statuses)
 	}
 	if f.lastRequest().Auth != "Bearer test-token" {
 		t.Fatal("list request was not authorized")

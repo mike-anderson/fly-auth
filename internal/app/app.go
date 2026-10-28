@@ -85,6 +85,7 @@ func New(cfg *config.Config, verifier auth.Verifier, store registry.Store, keys 
 	mux.HandleFunc("POST /auth/callback", app.handleCallback)
 	mux.HandleFunc("GET /auth/logout", app.handleLogout)
 	mux.HandleFunc("GET /dashboard", app.handleDashboard)
+	mux.HandleFunc("GET /dashboard/statuses", app.handleStatuses)
 	mux.HandleFunc("GET /dashboard/sprites/new", app.handleSpriteNew)
 	mux.HandleFunc("POST /dashboard/sprites/new", app.handleSpriteCreate)
 	mux.HandleFunc("GET /dashboard/sprites/{name}/edit", app.handleSpriteEdit)

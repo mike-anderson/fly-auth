@@ -6,7 +6,7 @@
   </div>
   {{if .IsAdmin}}<a class="btn btn-primary btn-chunky" href="/dashboard/sprites/new">{{template "icon-sm" "plus"}}Add sprite</a>{{end}}
 </div>
-<div id="sprites">
+<div id="sprites" x-data="statusPoll">
 {{if .Sprites}}
 <div class="table-card table-stack">
   <table class="table table-zebra">
@@ -23,6 +23,7 @@
         <td data-label="">
           <span class="flex items-center gap-3">
             <span class="tile tile-sm"><span class="glyph uppercase">{{if $sprite.Name}}{{slice $sprite.Name 0 1}}{{end}}</span></span>
+            <span class="status" x-data="statusDot" data-sprite="{{$sprite.Name}}" data-status="{{$sprite.Status}}" x-show="status" x-bind:class="dotClass" x-bind:title="status" x-bind:aria-label="status"></span>
             <a class="inline-flex items-center gap-1.5 text-base font-bold link link-primary link-hover" href="https://{{$sprite.Name}}.{{$.Domain}}">{{$sprite.Name}}<span class="text-muted">{{template "icon-xs" "external"}}</span></a>
           </span>
         </td>
@@ -57,3 +58,34 @@
 {{end}}
 </div>
 {{end}}
+{{define "scripts"}}<script nonce="{{.Nonce}}">
+  const STATUS_POLL_MS = 15000;
+  const DOT_CLASS = { running: "status-success", warm: "status-warning", cold: "status-error" };
+
+  document.addEventListener("alpine:init", () => {
+    Alpine.store("statuses", {});
+
+    /** Refreshes the sprites' statuses while the tab is visible. */
+    Alpine.data("statusPoll", () => ({
+      init() {
+        setInterval(() => this.refresh(), STATUS_POLL_MS);
+        document.addEventListener("visibilitychange", () => this.refresh());
+      },
+      async refresh() {
+        if (document.visibilityState !== "visible") return;
+        try {
+          const res = await fetch("/dashboard/statuses", { headers: { Accept: "application/json" } });
+          if (res.ok) Alpine.store("statuses", await res.json());
+        } catch (e) {
+          // Keep the last known dots; the next tick tries again.
+        }
+      },
+    }));
+
+    /** One sprite's traffic light: the latest poll, else the server's render. */
+    Alpine.data("statusDot", () => ({
+      get status() { return Alpine.store("statuses")[this.$el.dataset.sprite] ?? this.$el.dataset.status; },
+      get dotClass() { return DOT_CLASS[this.status] || ""; },
+    }));
+  });
+</script>{{end}}

@@ -20,6 +20,9 @@ type spriteRow struct {
 	registry.Sprite
 	CanConsole bool
 	CanFiles   bool
+	// Status is cold, warm or running, or empty when the Sprites API did not
+	// answer.
+	Status string
 }
 
 type dashboardView struct {
