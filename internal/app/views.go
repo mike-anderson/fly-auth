@@ -7,6 +7,7 @@ import (
 	"fly-auth/internal/apikey"
 	"fly-auth/internal/auth"
 	"fly-auth/internal/registry"
+	"fly-auth/internal/wakes"
 	"fly-auth/internal/web"
 )
 
@@ -47,6 +48,19 @@ type apiKeysView struct {
 	Sprite *registry.Sprite
 	Keys   []apikey.Key
 	NewKey string
+}
+
+type wakesView struct {
+	web.Page
+	Sprite *registry.Sprite
+	Wakes  []wakes.Wake
+	// APIURL is where the sprite itself books wakes.
+	APIURL string
+	// CanInstall is files access, which installing the skill needs because it
+	// writes to the sprite's disk.
+	CanInstall bool
+	// CanCommand is console access, which a command wake needs.
+	CanCommand bool
 }
 
 // consoleView drives the terminal page.
@@ -105,9 +119,12 @@ type deniedView struct {
 // flashCodes maps the only query-parameter codes a redirect may carry, so
 // nothing user-controlled is ever reflected.
 var flashCodes = map[string]web.Flash{
-	"saved":   {Kind: "success", Text: "Sprite saved."},
-	"deleted": {Kind: "success", Text: "Sprite deleted."},
-	"revoked": {Kind: "success", Text: "API key revoked."},
+	"saved":     {Kind: "success", Text: "Sprite saved."},
+	"deleted":   {Kind: "success", Text: "Sprite deleted."},
+	"revoked":   {Kind: "success", Text: "API key revoked."},
+	"booked":    {Kind: "success", Text: "Wake booked."},
+	"unbooked":  {Kind: "success", Text: "Wake deleted."},
+	"installed": {Kind: "success", Text: "Wakes skill installed on the sprite."},
 }
 
 // spriteFunc is one sprite-scoped page: how it is labelled, where it lives for a
@@ -142,6 +159,13 @@ var spriteFuncs = []spriteFunc{{
 	Label:  "API keys",
 	Icon:   "key",
 	Path:   func(sprite string) string { return "/keys/" + sprite },
+	Allow:  (*App).canAccessSprite,
+	Denial: "You do not have access to this sprite.",
+}, {
+	Key:    "wakes",
+	Label:  "Wakes",
+	Icon:   "clock",
+	Path:   func(sprite string) string { return "/wakes/" + sprite },
 	Allow:  (*App).canAccessSprite,
 	Denial: "You do not have access to this sprite.",
 }, {

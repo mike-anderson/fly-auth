@@ -42,7 +42,7 @@ func filesStore(t *testing.T) *registry.MemStore {
 // registers.
 func filesServer(t *testing.T, cfg *config.Config, client files.Client) http.Handler {
 	t.Helper()
-	return New(cfg, approveAll, filesStore(t), apikey.NewMemStore(), console.NewFakeClient(), client)
+	return New(cfg, approveAll, filesStore(t), apikey.NewMemStore(), console.NewFakeClient(), client, nil, nil)
 }
 
 // filesConfig names the sprite's org so a registered upstream resolves to the

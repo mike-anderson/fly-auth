@@ -188,7 +188,7 @@ func signInRoundTrip(t *testing.T, cfg *config.Config, store registry.Store, sta
 			Subject: "user-123", ExpiresAt: jwt.NewNumericDate(time.Now().Add(time.Hour)),
 		},
 	}
-	handler := New(cfg, claimsVerifier(claims), store, apikey.NewMemStore(), console.NewFakeClient(), files.NewFakeClient())
+	handler := New(cfg, claimsVerifier(claims), store, apikey.NewMemStore(), console.NewFakeClient(), files.NewFakeClient(), nil, nil)
 	server := httptest.NewTLSServer(handler)
 	defer server.Close()
 	client := gatewayClient(t, server)
@@ -352,7 +352,7 @@ func TestSessionOutlivesTheAccessTokenWithinSessionTTL(t *testing.T) {
 			ExpiresAt: jwt.NewNumericDate(time.Now().Add(time.Hour)), // a typical IdP access token
 		},
 	}
-	server := New(cfg, claimsVerifier(claims), registry.NewMemStore(), apikey.NewMemStore(), console.NewFakeClient(), files.NewFakeClient())
+	server := New(cfg, claimsVerifier(claims), registry.NewMemStore(), apikey.NewMemStore(), console.NewFakeClient(), files.NewFakeClient(), nil, nil)
 
 	req := httptest.NewRequest("POST", "https://sprites.example.com/auth/callback", strings.NewReader(`{"access_token":"t","return_to":"/"}`))
 	req.Header.Set("Origin", "https://sprites.example.com")

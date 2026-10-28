@@ -15,6 +15,7 @@ import (
 	"fly-auth/internal/console"
 	"fly-auth/internal/files"
 	"fly-auth/internal/registry"
+	"fly-auth/internal/wakes"
 )
 
 // approveAll accepts any access token and returns no claims, which leaves the
@@ -53,7 +54,7 @@ func baseConfig(t *testing.T) *config.Config {
 
 // newServer is the gateway as the tests use it: any token verifies.
 func newServer(cfg *config.Config, store registry.Store, keys apikey.Store) http.Handler {
-	return New(cfg, approveAll, store, keys, console.NewFakeClient(), files.NewFakeClient())
+	return New(cfg, approveAll, store, keys, console.NewFakeClient(), files.NewFakeClient(), wakes.NewMemStore(), nil)
 }
 
 func issueKey(t *testing.T, store apikey.Store, spriteName, email string) (string, string) {

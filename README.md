@@ -69,7 +69,7 @@ A key is scoped to one `(user, sprite)` pair and is never more powerful than the
 | Remove the user from the sprite's allowed emails | Within 30s (registry cache TTL), on every machine |
 | Delete the sprite | Immediately (cascades) |
 
-**Cache caveat.** Key lookups are cached in memory for 5 minutes to keep a database round-trip off the proxy hot path, and revoking evicts the entry only on the machine that served the revoke. The gateway runs a single machine today (`min_machines_running = 0`), so revocation is effectively immediate — but if it is ever scaled past one machine, a revoked key can keep working on the others for up to 5 minutes. Removing the user from `allowed_emails` is the fast, global kill switch, because that path re-reads the shared registry.
+**Cache caveat.** Key lookups are cached in memory for 5 minutes to keep a database round-trip off the proxy hot path, and revoking evicts the entry only on the machine that served the revoke. The gateway runs a single machine today (`min_machines_running = 1`, kept alive for the wakes scheduler), so revocation is effectively immediate — but if it is ever scaled past one machine, a revoked key can keep working on the others for up to 5 minutes. Removing the user from `allowed_emails` is the fast, global kill switch, because that path re-reads the shared registry.
 
 Keys authenticate sprite subdomains only. They do nothing on the dashboard, the account page, or `/api/auth/*`, and the header is stripped at the gateway so it never reaches a Sprite. An invalid key returns a JSON `401`, never an HTML login redirect.
 
@@ -102,6 +102,28 @@ Users with the **files** permission on a sprite can browse, upload, download, an
 The page renders the current directory listing server-side on first load, then drives itself from three same-origin JSON routes proxied through the gateway to the Sprites filesystem API (`docs/FILES_API.md`): `GET /files/<sprite>/list?path=` to browse, `GET /files/<sprite>/read?path=` for downloads (served as an attachment, never inline), and `PUT /files/<sprite>/write?path=` to upload — 64 MiB per file, parent directories created automatically. A per-row action menu adds `POST` routes for `mkdir`, `delete`, `rename`, `copy`, and `chmod`, each guarded by the CSRF header like every other mutating route.
 
 The listing stays live: the page opens a same-origin websocket to `GET /files/<sprite>/watch?path=` (cookie-authenticated, same shape as the console socket) that the gateway bridges to the Sprites filesystem watch API. Change events are treated only as "something under this directory changed" — the page debounces them into a plain refetch of the listing rather than trying to patch rows in place — and it reconnects with backoff while the tab is visible, showing a small live/connecting/offline/paused dot in the toolbar. The gateway ends an idle watch itself so a forgotten tab stops keeping the sprite awake; the page marks it "paused" rather than reconnecting, and resumes only on user intent — the status button, a listing refresh, or the tab becoming visible again.
+
+## Scheduled wakes
+
+A sprite pauses about 30 seconds after its last activity, and nothing inside it can wake it again. The gateway is always on (`min_machines_running = 1` in `fly.toml`), so it books **wakes** for it: a one-shot (`at`) or recurring (`cron`) action, which is either a `GET <upstream_url><path>`, sent with the Sprites token exactly as the proxy would, or a **command** run on the sprite. Any HTTP response counts as woken; a network error is retried with backoff for about 10 minutes, then recorded.
+
+A command wake (`"command"` instead of `"path"`) runs `$CONSOLE_SHELL -lc <command>` in a new TTY session through the Sprites exec API, the same one the console uses, with `GATEWAY_WAKE=<id>` in its environment. The gateway waits 30 seconds: an exit within that window is recorded as the exit code, and anything longer keeps running in its session, shown as running. Booking one needs **console** access, since it is a terminal by another name; the creator's console access is checked again at every fire, so revoking it stops their command wakes.
+
+The sprite books its own on its subdomain, under the reserved prefix `/.gateway/`, which is never proxied:
+
+```bash
+curl -H "X-API-Key: sk_..." -H 'Content-Type: application/json' \
+  -d '{"at": "2026-11-02T14:05:00Z", "path": "/resume", "label": "after usage reset"}' \
+  https://<sprite>.sprites.andersonapps.ca/.gateway/wakes        # 201, the wake
+curl -H "X-API-Key: sk_..." https://<sprite>.sprites.andersonapps.ca/.gateway/wakes   # {"wakes": [...]}
+curl -X DELETE -H "X-API-Key: sk_..." https://<sprite>.sprites.andersonapps.ca/.gateway/wakes/<id>   # 204
+```
+
+Callers are an API key or session of someone in the sprite's `allowed_emails`, or an admin; a key only ever reaches its own sprite. A session-cookie write must come from the sprite's own origin (`Sec-Fetch-Site`), and every create must be `application/json`, so a sibling sprite's page cannot book wakes with a visitor's cookie. Errors are JSON, never a login redirect. Rules: `at` within 30 days, a cron schedule (5 fields, UTC unless prefixed `CRON_TZ=<zone> `) no more often than every 5 minutes, `path` starting with a single `/` and naming no host, and at most 50 pending wakes per sprite.
+
+People manage the same wakes at `/wakes/<sprite>` (linked from the Sprites table). Users with files access also get **Install skill**, which writes `~/.agents/skills/gateway-wakes/` onto the sprite — the user skills folder Codex reads — holding a `SKILL.md` describing the API and `api-key.header` (mode 600), a fresh key for the installing user labelled `wakes skill`, used with `curl -H @api-key.header` so it never appears on a command line. Claude Code reads only `~/.claude/skills`, so the same `SKILL.md` is written to `~/.claude/skills/gateway-wakes/` as well, pointing at the one key. Reinstalling revokes the previous one; revoking it on the API keys page disables the skill.
+
+Wakes live in the `wakes` table (auto-created at boot, foreign-keyed to `apps` so deleting a sprite drops them). A fired one-shot stays listed with its result, `next_fire_at` null, for 7 days. The scheduler is a goroutine that keeps only the earliest `next_fire_at` in memory and compares it with the wall clock every 30 seconds; it queries Neon only at boot, after a write, and when a wake is due, so the database still scales to zero. A due wake is claimed with a compare-and-swap on `next_fire_at`, so a second machine can never fire it twice, and a wake missed while the gateway was down fires once at boot, without replaying every missed cron run. `WAKES_TEST_DATABASE_URL` runs the store's Postgres test against a scratch database.
 
 ## Resources
 
@@ -143,6 +165,7 @@ Wildcard certificates use the DNS-01 challenge; add the `_acme-challenge` CNAME 
 - `internal/auth` - signed proxy sessions and JWKS-backed JWT validation
 - `internal/config` - environment parsing, sprite-domain host matching, upstream constraints
 - `internal/console` - Sprites API client (sessions, exec websocket, kill) and the browser↔sprite bridge
+- `internal/wakes` - scheduled wakes: validation, Postgres store, scheduler, and the wake request
 - `internal/registry` - sprite registry: Postgres store, in-memory cache, name/upstream validation
 - `internal/web` - embedded templates and static assets, plus the renderer (layout, nav, flash, CSP)
 - `internal/web/css` - Tailwind source `input.css` and the pinned daisyUI plugin bundles; compiled to `internal/web/static/app.css`
@@ -322,6 +345,7 @@ The current Google provider uses Neon's shared development credentials, and tran
 - Never put access tokens in URLs.
 - Registry upstreams must be HTTPS `*.sprites.app` URLs; validation happens at registration.
 - Unregistered subdomains return `404`; sprites with an empty allowlist deny everyone.
+- Paths under `/.gateway/` on a sprite host are answered by the gateway and never proxied; a wake's `path` can only name the sprite's own registered upstream.
 - Never forward `X-API-Key` upstream; it is consumed at the gateway like `Authorization`.
 - Never log an API key secret; log the key id only.
 - API keys store a SHA-256 digest, never the secret, and are re-authorized against the sprite allowlist on every request.

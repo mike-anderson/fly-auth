@@ -22,6 +22,7 @@ import (
 	"fly-auth/internal/console"
 	"fly-auth/internal/files"
 	"fly-auth/internal/registry"
+	"fly-auth/internal/wakes"
 	"github.com/golang-jwt/jwt/v5"
 )
 
@@ -34,7 +35,7 @@ const (
 
 func main() {
 	cfg := previewConfig()
-	handler := autoSignIn(cfg, app.New(cfg, allowAnyToken, seedRegistry(), seedKeys(), console.NewFakeClient(), files.NewFakeClient()))
+	handler := autoSignIn(cfg, app.New(cfg, allowAnyToken, seedRegistry(), seedKeys(), console.NewFakeClient(), files.NewFakeClient(), seedWakes(), nil))
 	server := &http.Server{
 		Addr:              cfg.Addr(),
 		Handler:           handler,
@@ -123,6 +124,7 @@ func printRoutes(cfg *config.Config) {
 		{"/console/sandbox", "browser console"},
 		{"/files/sandbox", "file explorer"},
 		{"/keys/sandbox", "API keys for one sprite"},
+		{"/wakes/sandbox", "Scheduled wakes for one sprite"},
 		{"/account", "account settings"},
 		{"/auth/login", "real login page (not auto-signed-in)"},
 		{"/dashboard/sprites/does-not-exist/edit", "404 example"},
@@ -259,6 +261,31 @@ func seedKeys() *apikey.MemStore {
 		key.CreatedAt = time.Now().Add(-seed.age)
 		if err := store.Create(context.Background(), key); err != nil {
 			log.Fatalf("seed api key: %v", err)
+		}
+	}
+	return store
+}
+
+// seedWakes books one of each kind on sandbox, plus a fired one-shot whose
+// request failed, so every row state shows.
+func seedWakes() *wakes.MemStore {
+	store := wakes.NewMemStore()
+	now := time.Now()
+	soon := now.Add(3 * time.Hour)
+	for _, req := range []wakes.Request{
+		{At: &soon, Path: "/resume", Label: "after usage reset"},
+		{Cron: "CRON_TZ=America/Toronto 0 3 * * *", Command: "cd ~/supernote && ./transcribe.sh", Label: "nightly transcription"},
+		{At: &soon},
+	} {
+		w, err := wakes.New("sandbox", previewEmail, req, now)
+		if err != nil {
+			log.Fatalf("seed wake: %v", err)
+		}
+		_ = store.Create(context.Background(), w)
+		if req.Label == "" {
+			// The one-shot without a label stands in for one that already fired.
+			_, _ = store.Claim(context.Background(), w.ID, *w.NextFireAt, nil, now.Add(-time.Hour))
+			_ = store.Record(context.Background(), w.ID, nil, "dial tcp: i/o timeout")
 		}
 	}
 	return store

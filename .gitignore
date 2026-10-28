@@ -21,3 +21,4 @@ design/
 .claude/worktrees/
 /preview
 /proxy
+.DS_Store

@@ -204,5 +204,7 @@ func (a *App) handleSpriteDelete(w http.ResponseWriter, r *http.Request) {
 		a.writeHTMLError(w, r, http.StatusBadGateway, "Unable to delete sprite.")
 		return
 	}
+	// The sprite's wakes went with it, by cascade.
+	a.nudge()
 	http.Redirect(w, r, "/dashboard?ok=deleted", http.StatusSeeOther)
 }

@@ -1,0 +1,146 @@
+{{define "title"}}{{.Sprite.Name}} wakes{{end}}
+{{define "content"}}
+<div class="flex flex-col gap-2.5">
+  {{template "trail" .}}
+  <p class="max-w-165 mt-2 text-base leading-relaxed text-muted">At each booked time the gateway sends a
+    <code class="rounded-selector bg-code-bg px-2 py-0.5 font-mono text-xs">GET</code> to
+    <span class="font-bold">{{.Sprite.Name}}</span>, or runs a command on it, which wakes it. The sprite books its own with an API key at
+    <code class="rounded-selector bg-code-bg px-2 py-0.5 font-mono text-xs break-all">{{.APIURL}}</code>.</p>
+</div>
+<div id="wakes">
+{{if .Wakes}}
+<div class="table-card table-stack">
+  <table class="table table-zebra">
+    <thead><tr>
+      <th class="text-left">Label</th>
+      <th class="text-left">Schedule</th>
+      <th class="text-left">Next</th>
+      <th class="text-left">Last</th>
+      <th></th>
+    </tr></thead>
+    <tbody>
+    {{range $w := .Wakes}}
+    <tr>
+      <td class="font-bold" data-label="">{{if $w.Label}}{{$w.Label}}{{else}}<span class="font-normal text-faint">—</span>{{end}}</td>
+      <td class="text-muted" data-label="Schedule">
+        {{if $w.Cron}}<code class="font-mono text-xs">{{$w.Cron}}</code>{{else}}once{{end}}
+        {{if $w.Command}}<span class="ml-1.5 inline-block max-w-64 truncate align-bottom font-mono text-xs text-faint" title="{{$w.Command}}">$ {{$w.Command}}</span>
+        {{else}}<span class="ml-1.5 font-mono text-xs text-faint">{{$w.Path}}</span>{{end}}
+      </td>
+      <td class="text-muted" data-label="Next">{{if $w.NextFireAt}}<time x-data="localTime" x-text="label" datetime="{{$w.NextFireAt.UTC.Format "2006-01-02T15:04:05Z07:00"}}">{{$w.NextFireAt.UTC.Format "Jan 2 15:04 UTC"}}</time>{{else}}<span class="text-faint">done</span>{{end}}</td>
+      <td data-label="Last">
+        {{with $w.Outcome}}<span class="badge badge-soft {{if $w.Failed}}badge-error{{else}}badge-success{{end}}" title="{{$w.LastError}}">{{.}}</span>
+        {{else}}<span class="text-faint">—</span>{{end}}
+        {{if $w.LastFiredAt}}<time class="text-xs text-faint" x-data="localTime" x-text="label" datetime="{{$w.LastFiredAt.UTC.Format "2006-01-02T15:04:05Z07:00"}}">{{$w.LastFiredAt.UTC.Format "Jan 2 15:04 UTC"}}</time>{{end}}
+      </td>
+      <td class="text-right whitespace-nowrap" data-label="">
+        <form class="flex justify-end" method="post" action="/wakes/{{$.Sprite.Name}}/{{$w.ID}}/delete"
+              data-confirm="Delete this wake?">
+          <input type="hidden" name="csrf" value="{{$.CSRF}}">
+          <button class="btn btn-sm btn-outline btn-error max-md:w-full" type="submit">Delete</button>
+        </form>
+      </td>
+    </tr>
+    {{end}}
+    </tbody>
+  </table>
+</div>
+{{else}}
+<div class="card card-dash">
+  <div class="card-body items-center gap-3 text-center text-sm text-muted">
+    <span class="text-faint">{{template "icon-mascot"}}</span>No wakes booked for {{.Sprite.Name}}.
+  </div>
+</div>
+{{end}}
+</div>
+<div class="flex flex-wrap items-start gap-6">
+<div class="card card-border max-w-135 flex-1 basis-80 bg-base-100">
+  <form class="card-body" method="post" action="/wakes/{{.Sprite.Name}}" x-data="wakeForm">
+    <h2 class="card-title">Book a wake</h2>
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <fieldset class="fieldset">
+      <legend class="fieldset-legend">When</legend>
+      <select class="select w-full" name="kind" x-model="kind">
+        <option value="at" selected>Once, at a time</option>
+        <option value="cron">Recurring, on a cron schedule</option>
+      </select>
+    </fieldset>
+    <fieldset class="fieldset" x-show="isAt">
+      <legend class="fieldset-legend">At (your local time)</legend>
+      <input class="input w-full" type="datetime-local" x-model="local">
+      <input type="hidden" name="at" x-bind:value="atISO">
+      <span class="text-xs text-faint">Within the next 30 days.</span>
+    </fieldset>
+    <fieldset class="fieldset" x-show="isCron" x-cloak>
+      <legend class="fieldset-legend">Cron</legend>
+      <input class="input w-full font-mono" name="cron" placeholder="0 3 * * *">
+      <span class="text-xs text-faint">Minute hour day month weekday, in UTC; prefix <code>CRON_TZ=America/Toronto</code> for a zone. At most every 5 minutes.</span>
+    </fieldset>
+    {{if .CanCommand}}
+    <fieldset class="fieldset">
+      <legend class="fieldset-legend">Does</legend>
+      <select class="select w-full" name="action" x-model="action">
+        <option value="request" selected>Requests a path on the sprite</option>
+        <option value="command">Runs a command on the sprite</option>
+      </select>
+    </fieldset>
+    <fieldset class="fieldset" x-show="isCommand" x-cloak>
+      <legend class="fieldset-legend">Command</legend>
+      <input class="input w-full font-mono" name="command" maxlength="4096" placeholder="cd ~/app && ./resume.sh">
+      <span class="text-xs text-faint">Runs in a login shell. Its exit code is recorded if it finishes within 30 seconds; otherwise it keeps running.</span>
+    </fieldset>
+    {{end}}
+    <fieldset class="fieldset" x-show="isRequest">
+      <legend class="fieldset-legend">Path</legend>
+      <input class="input w-full font-mono" name="path" placeholder="/">
+    </fieldset>
+    <fieldset class="fieldset">
+      <legend class="fieldset-legend">Label</legend>
+      <input class="input w-full" name="label" maxlength="100" placeholder="helps you tell wakes apart">
+    </fieldset>
+    <button class="btn btn-primary btn-chunky self-start" type="submit">{{template "icon-sm" "clock"}}Book wake</button>
+  </form>
+</div>
+{{if .CanInstall}}
+<div class="card card-border max-w-135 flex-1 basis-80 bg-base-100">
+  <form class="card-body" method="post" action="/wakes/{{.Sprite.Name}}/install"
+        data-confirm="Install the wakes skill on {{.Sprite.Name}}? This writes a new API key for you onto the sprite and revokes the one from any earlier install.">
+    <h2 class="card-title">Let the sprite book its own</h2>
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <p class="text-sm text-muted">Writes an agent skill for Codex and Claude Code, and an API key, into
+      <code class="font-mono text-xs break-all">~/.agents/skills/gateway-wakes</code> on the sprite, with a copy of the skill in
+      <code class="font-mono text-xs break-all">~/.claude/skills</code>. The key acts as you, works for this sprite only, and is listed under API keys.</p>
+    <button class="btn btn-outline self-start" type="submit">Install skill</button>
+  </form>
+</div>
+{{end}}
+</div>
+{{end}}
+{{define "scripts"}}<script nonce="{{.Nonce}}">
+document.addEventListener("alpine:init", () => {
+  /** A <time datetime> shown in the browser's own time zone and locale (x-data="localTime"). */
+  Alpine.data("localTime", () => ({
+    get label() {
+      return new Date(this.$el.dateTime).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+    },
+  }));
+
+  /**
+   * Book-a-wake form (x-data="wakeForm"): shows the fields for the picked
+   * schedule and action, and sends the picked local time as RFC 3339 UTC.
+   */
+  Alpine.data("wakeForm", () => ({
+    kind: "at",
+    action: "request",
+    local: "",
+    get isAt() { return this.kind === "at"; },
+    get isCron() { return this.kind === "cron"; },
+    get isRequest() { return this.action === "request"; },
+    get isCommand() { return this.action === "command"; },
+    get atISO() {
+      const at = new Date(this.local);
+      return isNaN(at) ? "" : at.toISOString();
+    },
+  }));
+});
+</script>{{end}}
