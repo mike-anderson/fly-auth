@@ -23,10 +23,12 @@
         <td data-label="">
           <span class="flex items-center gap-3">
             <span class="tile tile-sm"><span class="glyph uppercase">{{if $sprite.Name}}{{slice $sprite.Name 0 1}}{{end}}</span></span>
-            <span class="status-arc" x-data="statusDot" data-sprite="{{$sprite.Name}}" data-status="{{$sprite.Status}}" data-active="{{with $sprite.Active}}{{.Format "2006-01-02T15:04:05Z07:00"}}{{end}}"
-                  x-show="status" x-bind:class="arcClass" x-bind:style="arcStyle" x-bind:title="tip" x-bind:aria-label="tip" role="img">
-              <span class="status status-success motion-safe:animate-ping" x-show="running"></span>
-              <span class="status" x-bind:class="dotClass"></span>
+            <span class="tooltip tooltip-right -m-2 inline-flex p-2" x-data="statusDot" data-sprite="{{$sprite.Name}}" data-status="{{$sprite.Status}}" data-active="{{with $sprite.Active}}{{.Format "2006-01-02T15:04:05Z07:00"}}{{end}}"
+                  x-show="status" x-bind:data-tip="tip">
+              <span class="status-arc" x-bind:class="arcClass" x-bind:style="arcStyle" x-bind:aria-label="tip" role="img">
+                <span class="status status-success motion-safe:animate-ping" x-show="pulsing"></span>
+                <span class="status" x-bind:class="dotClass"></span>
+              </span>
             </span>
             <a class="inline-flex items-center gap-1.5 text-base font-bold link link-primary link-hover" href="https://{{$sprite.Name}}.{{$.Domain}}">{{$sprite.Name}}<span class="text-muted">{{template "icon-xs" "external"}}</span></a>
           </span>
@@ -66,6 +68,9 @@
   const STATUS_POLL_MS = 15000;
   const ARC_TICK_MS = 5000;
   const ARC_SPAN_MS = 5 * 60 * 1000;
+  // The Sprites API reports a sprite cold within seconds of it running, while
+  // it still answers at once, so that stays green for this long.
+  const COLD_GRACE_MS = 30 * 1000;
   const DOT_CLASS = { running: "status-success", warm: "status-warning", cold: "status-cold" };
   const TIME_FORMAT = { dateStyle: "medium", timeStyle: "short" };
 
@@ -94,7 +99,8 @@
     /**
      * One sprite's status dot, from the latest poll or else the server's render.
      * Its arc is full when the sprite was active just now and drains over
-     * ARC_SPAN_MS; a running sprite pulses instead.
+     * ARC_SPAN_MS; a running sprite pulses instead, and one reported cold
+     * within COLD_GRACE_MS of being active shows green without the pulse.
      */
     Alpine.data("statusDot", () => ({
       // Declared so init's writes land here, not on the enclosing statusPoll.
@@ -106,18 +112,21 @@
       },
       get state() { return Alpine.store("statuses")[this.sprite] ?? this.rendered; },
       get status() { return this.state.status; },
-      get running() { return this.status === "running"; },
-      get dotClass() { return DOT_CLASS[this.status] || ""; },
+      get age() { return this.state.active ? Alpine.store("clock").now - Date.parse(this.state.active) : Infinity; },
+      get pulsing() { return this.status === "running"; },
+      get running() { return this.pulsing || (this.status === "cold" && this.age < COLD_GRACE_MS); },
+      get dotClass() { return DOT_CLASS[this.running ? "running" : this.status] || ""; },
       get arcClass() { return this.running ? "live" : ""; },
       get recency() {
         if (this.running || !this.state.active) return 0;
-        const age = Alpine.store("clock").now - Date.parse(this.state.active);
-        return Math.min(1, Math.max(0, 1 - age / ARC_SPAN_MS));
+        return Math.min(1, Math.max(0, 1 - this.age / ARC_SPAN_MS));
       },
       get arcStyle() { return { "--recency": this.recency }; },
       get tip() {
+        if (this.pulsing) return "Running";
+        if (this.running) return "Active just now";
         const label = this.status.charAt(0).toUpperCase() + this.status.slice(1);
-        if (this.running || !this.state.active) return label;
+        if (!this.state.active) return label;
         return `${label} · last active ${new Date(this.state.active).toLocaleString(undefined, TIME_FORMAT)}`;
       },
     }));

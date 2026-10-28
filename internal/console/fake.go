@@ -69,12 +69,18 @@ func (f *FakeClient) Dial(context.Context, string, DialOptions) (*Conn, error) {
 // over the preview's first minutes.
 var fakeWarmedAt = time.Now().Add(-30 * time.Second)
 
-// Statuses gives the preview's seeded sprites one of each status.
+// Statuses gives the preview's seeded sprites one of each status. Workbench
+// runs for 15s of every minute and is reported cold the rest, as the real API
+// does with a sprite between requests.
 func (f *FakeClient) Statuses(context.Context) (map[string]SpriteStatus, error) {
+	workbench := "cold"
+	if time.Since(fakeWarmedAt)%time.Minute < 15*time.Second {
+		workbench = "running"
+	}
 	return map[string]SpriteStatus{
 		"sandbox":         {Status: "running"},
 		"notebook-9jz2m":  {Status: "warm", LastWarmingAt: &fakeWarmedAt},
-		"workbench-2plq7": {Status: "cold"},
+		"workbench-2plq7": {Status: workbench},
 	}, nil
 }
 
