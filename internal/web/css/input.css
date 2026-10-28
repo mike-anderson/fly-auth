@@ -58,6 +58,10 @@
   --border-strong: oklch(86% 0.02 292);
   --muted: oklch(50% 0.02 292);
   --faint: oklch(70% 0.01 292);
+  /* On white the grey dot leads, so the arc stays lighter than it. */
+  --status-cold: color-mix(in oklab, var(--color-base-content) 42%, var(--color-base-100));
+  --status-arc: color-mix(in oklab, var(--color-base-content) 20%, var(--color-base-100));
+  --status-track: color-mix(in oklab, var(--color-base-content) 5%, var(--color-base-100));
   --code-bg: oklch(95% 0.008 292);
   --primary-hover: color-mix(in oklch, #7c3aed 82%, black);
   --primary-soft: color-mix(in oklch, #7c3aed 9%, white);
@@ -123,6 +127,9 @@
   --border-strong: oklch(40% 0.025 292);
   --muted: oklch(72% 0.012 292);
   --faint: oklch(54% 0.012 292);
+  --status-cold: color-mix(in oklab, var(--color-base-content) 30%, var(--color-base-100));
+  --status-arc: color-mix(in oklab, var(--color-base-content) 50%, transparent);
+  --status-track: color-mix(in oklab, var(--color-base-content) 9%, transparent);
   --code-bg: oklch(29% 0.02 292);
   --primary-hover: color-mix(in oklch, #7c3aed 58%, white);
   --primary-soft: color-mix(in oklch, #7c3aed 24%, oklch(22% 0.016 292));
@@ -295,6 +302,15 @@
   & > :nth-child(5n + 4) .tile { --hue: oklch(75% 0.16 80); }
   & > :nth-child(5n + 5) .tile { --hue: oklch(58% 0.19 250); }
 }
+
+/* A status dot inside a grey arc that drains as --recency falls from 1 to 0.
+   The arc is a full disc under the opaque dot, so no seam shows between them. */
+@utility status-arc {
+  @apply inline-grid size-3 shrink-0 place-items-center rounded-full *:[grid-area:1/1];
+  background: conic-gradient(var(--status-arc) calc(var(--recency, 0) * 1turn), var(--status-track) 0);
+  &.live { background: none; }
+}
+@utility status-cold { background-color: var(--status-cold); }
 
 @utility icon { @apply size-5 shrink-0; }
 @utility icon-sm { @apply size-4; }

@@ -3,6 +3,7 @@ package app
 import (
 	"net/http"
 	"strings"
+	"time"
 
 	"fly-auth/internal/apikey"
 	"fly-auth/internal/auth"
@@ -20,9 +21,15 @@ type spriteRow struct {
 	registry.Sprite
 	CanConsole bool
 	CanFiles   bool
-	// Status is cold, warm or running, or empty when the Sprites API did not
-	// answer.
-	Status string
+	spriteStatus
+}
+
+// spriteStatus is what a dashboard status dot shows. Status is cold, warm or
+// running, or empty when the Sprites API did not answer; Active is when the
+// sprite was last seen running, if the gateway knows.
+type spriteStatus struct {
+	Status string     `json:"status"`
+	Active *time.Time `json:"active,omitempty"`
 }
 
 type dashboardView struct {

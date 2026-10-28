@@ -48,8 +48,16 @@ type Client interface {
 	ListSessions(ctx context.Context, sprite string) ([]Session, error)
 	Dial(ctx context.Context, sprite string, opts DialOptions) (*Conn, error)
 	Kill(ctx context.Context, sprite, id string) error
-	// Statuses maps each sprite's API name to cold, warm or running.
-	Statuses(ctx context.Context) (map[string]string, error)
+	// Statuses maps each sprite's API name to its state.
+	Statuses(ctx context.Context) (map[string]SpriteStatus, error)
+}
+
+// SpriteStatus is one sprite's state as the Sprites API lists it. Status is
+// cold, warm or running; the API clears both times once a sprite goes cold.
+type SpriteStatus struct {
+	Status        string     `json:"status"`
+	LastRunningAt *time.Time `json:"last_running_at"`
+	LastWarmingAt *time.Time `json:"last_warming_at"`
 }
 
 // Frame is one WebSocket message: raw PTY bytes when Binary, otherwise a JSON

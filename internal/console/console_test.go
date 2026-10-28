@@ -61,7 +61,7 @@ func newFakeSprite(t *testing.T) *fakeSprite {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /v1/sprites", func(w http.ResponseWriter, r *http.Request) {
 		f.record(r)
-		_, _ = io.WriteString(w, `{"sprites":[{"name":"igor","status":"warm"},{"name":"kasm","status":"cold"}],"has_more":false}`)
+		_, _ = io.WriteString(w, `{"sprites":[{"name":"igor","status":"warm","last_running_at":"2026-10-28T15:39:00Z","last_warming_at":"2026-10-28T15:39:52Z"},{"name":"kasm","status":"cold","last_running_at":null}],"has_more":false}`)
 	})
 	mux.HandleFunc("GET /v1/sprites/{sprite}/exec", func(w http.ResponseWriter, r *http.Request) {
 		if !isUpgrade(r) {
@@ -388,8 +388,12 @@ func TestStatusesMapsNameToStatus(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Statuses() error = %v", err)
 	}
-	if statuses["igor"] != "warm" || statuses["kasm"] != "cold" || len(statuses) != 2 {
+	igor, kasm := statuses["igor"], statuses["kasm"]
+	if igor.Status != "warm" || kasm.Status != "cold" || len(statuses) != 2 {
 		t.Fatalf("statuses = %v", statuses)
+	}
+	if igor.LastWarmingAt == nil || !igor.LastWarmingAt.Equal(time.Date(2026, 10, 28, 15, 39, 52, 0, time.UTC)) || kasm.LastRunningAt != nil {
+		t.Fatalf("times = %+v / %+v", igor, kasm)
 	}
 	if f.lastRequest().Auth != "Bearer test-token" {
 		t.Fatal("list request was not authorized")

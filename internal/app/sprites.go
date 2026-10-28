@@ -7,10 +7,12 @@ import (
 	"net/http"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"fly-auth/internal/auth"
 	"fly-auth/internal/config"
+	"fly-auth/internal/console"
 	"fly-auth/internal/registry"
 	"fly-auth/internal/web"
 )
@@ -37,10 +39,10 @@ func (a *App) dashboard(r *http.Request, session *auth.Session, sprites []regist
 	rows := make([]spriteRow, 0, len(sprites))
 	for _, entry := range sprites {
 		rows = append(rows, spriteRow{
-			Sprite:     entry,
-			CanConsole: a.canConsole(&entry, session.Email),
-			CanFiles:   a.canFiles(&entry, session.Email),
-			Status:     statuses[entry.Name],
+			Sprite:       entry,
+			CanConsole:   a.canConsole(&entry, session.Email),
+			CanFiles:     a.canFiles(&entry, session.Email),
+			spriteStatus: statuses[entry.Name],
 		})
 	}
 	return &dashboardView{
@@ -68,8 +70,8 @@ func (a *App) handleStatuses(w http.ResponseWriter, r *http.Request) {
 
 // statuses maps each of sprites by name to its Sprites API status. It is best
 // effort: the dashboard renders without dots rather than wait on a slow API.
-func (a *App) statuses(ctx context.Context, sprites []registry.Sprite) map[string]string {
-	out := map[string]string{}
+func (a *App) statuses(ctx context.Context, sprites []registry.Sprite) map[string]spriteStatus {
+	out := map[string]spriteStatus{}
 	if a.console == nil {
 		return out
 	}
@@ -79,12 +81,46 @@ func (a *App) statuses(ctx context.Context, sprites []registry.Sprite) map[strin
 	if err != nil {
 		a.logger.Warn("sprite statuses failed", "err", err)
 	}
+	now := time.Now()
 	for _, entry := range sprites {
 		if status, ok := byAPIName[a.spriteName(&entry)]; ok {
-			out[entry.Name] = status
+			out[entry.Name] = spriteStatus{Status: status.Status, Active: a.activity.observe(entry.Name, status, now)}
 		}
 	}
 	return out
+}
+
+// activity remembers when each sprite was last active, because the Sprites
+// API clears its times once a sprite goes cold. It learns only while
+// dashboards load or poll, and a gateway restart forgets it.
+type activity struct {
+	mu   sync.Mutex
+	seen map[string]time.Time
+}
+
+// observe records what status says about when name was last active (now,
+// while running; when it paused, while warm) and returns the latest time
+// known, or nil.
+func (t *activity) observe(name string, status console.SpriteStatus, now time.Time) *time.Time {
+	var at *time.Time
+	switch {
+	case status.Status == "running":
+		at = &now
+	case status.LastWarmingAt != nil:
+		at = status.LastWarmingAt
+	default:
+		at = status.LastRunningAt
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if at != nil && at.After(t.seen[name]) {
+		t.seen[name] = *at
+	}
+	seen, ok := t.seen[name]
+	if !ok {
+		return nil
+	}
+	return &seen
 }
 
 func (a *App) handleAccount(w http.ResponseWriter, r *http.Request) {
