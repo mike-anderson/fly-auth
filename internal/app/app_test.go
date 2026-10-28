@@ -376,7 +376,7 @@ func TestCallbackEstablishesSessionAndBoundsRedirects(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			cfg := baseConfig(t)
-			server := New(cfg, claimsVerifier(admin), registry.NewMemStore(), apikey.NewMemStore(), console.NewFakeClient(), files.NewFakeClient())
+			server := New(cfg, claimsVerifier(admin), registry.NewMemStore(), apikey.NewMemStore(), console.NewFakeClient(), files.NewFakeClient(), nil, nil)
 			body := `{"access_token":"test-token","return_to":"` + tc.returnTo + `"}`
 			req := httptest.NewRequest("POST", "https://sprites.example.com/auth/callback", strings.NewReader(body))
 			req.Header.Set("Content-Type", "application/json")
@@ -426,7 +426,7 @@ func TestCallbackGatesWhoMaySignIn(t *testing.T) {
 			cfg := baseConfig(t)
 			store := registry.NewMemStore()
 			registerSprite(t, store, "igor", "https://igor-org.sprites.app", "friend@example.com")
-			server := New(cfg, claimsVerifier(tc.claims), store, apikey.NewMemStore(), console.NewFakeClient(), files.NewFakeClient())
+			server := New(cfg, claimsVerifier(tc.claims), store, apikey.NewMemStore(), console.NewFakeClient(), files.NewFakeClient(), nil, nil)
 
 			req := httptest.NewRequest("POST", "https://sprites.example.com/auth/callback", strings.NewReader(`{"access_token":"test-token"}`))
 			req.Header.Set("Origin", tc.origin)

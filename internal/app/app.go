@@ -21,6 +21,7 @@ import (
 	"fly-auth/internal/console"
 	"fly-auth/internal/files"
 	"fly-auth/internal/registry"
+	"fly-auth/internal/wakes"
 	"fly-auth/internal/web"
 )
 
@@ -31,8 +32,11 @@ type App struct {
 	keys     apikey.Store
 	console  console.Client
 	files    files.Client
-	views    *web.Views
-	logger   *slog.Logger
+	wakes    wakes.Store
+	// nudge tells the scheduler the wakes table changed.
+	nudge  func()
+	views  *web.Views
+	logger *slog.Logger
 	// protectedHeaders are stripped from every inbound request before it is
 	// proxied, so a client cannot present itself upstream as somebody else.
 	protectedHeaders []string
@@ -48,7 +52,10 @@ const headerCSRFToken = "X-CSRF-Token"
 // New returns the gateway handler. It splits on host once: the health check
 // answers everywhere, a sprite subdomain proxies, and the base host gets the
 // admin mux.
-func New(cfg *config.Config, verifier auth.Verifier, store registry.Store, keys apikey.Store, consoleClient console.Client, filesClient files.Client) http.Handler {
+func New(cfg *config.Config, verifier auth.Verifier, store registry.Store, keys apikey.Store, consoleClient console.Client, filesClient files.Client, wakeStore wakes.Store, nudge func()) http.Handler {
+	if nudge == nil {
+		nudge = func() {}
+	}
 	app := &App{
 		cfg:      cfg,
 		verifier: verifier,
@@ -56,6 +63,8 @@ func New(cfg *config.Config, verifier auth.Verifier, store registry.Store, keys 
 		keys:     keys,
 		console:  consoleClient,
 		files:    filesClient,
+		wakes:    wakeStore,
+		nudge:    nudge,
 		views:    views,
 		logger:   slog.Default(),
 		protectedHeaders: []string{
@@ -105,14 +114,30 @@ func New(cfg *config.Config, verifier auth.Verifier, store registry.Store, keys 
 	})
 	mux.HandleFunc("POST /files/{sprite}/chmod", app.handleFilesChmod)
 	mux.HandleFunc("GET /files/{sprite}/watch", app.handleFilesWatch)
+	mux.HandleFunc("GET /wakes/{sprite}", app.handleWakes)
+	mux.HandleFunc("POST /wakes/{sprite}", app.handleWakeCreate)
+	mux.HandleFunc("POST /wakes/{sprite}/{id}/delete", app.handleWakeDelete)
+	mux.HandleFunc("POST /wakes/{sprite}/install", app.handleWakesInstall)
 	mux.HandleFunc("GET /static/pages/{page}/{file}", app.handlePageModule)
 	mux.HandleFunc("GET /static/", app.handleStatic)
 	mux.HandleFunc("/", app.handleRoot)
+
+	// gateway serves the reserved /.gateway/ prefix of every sprite host,
+	// which is never proxied.
+	gateway := http.NewServeMux()
+	gateway.HandleFunc("GET /.gateway/wakes", app.apiWakesList)
+	gateway.HandleFunc("POST /.gateway/wakes", app.apiWakeCreate)
+	gateway.HandleFunc("DELETE /.gateway/wakes/{id}", app.apiWakeDelete)
+	gateway.HandleFunc("/", func(w http.ResponseWriter, _ *http.Request) {
+		writeError(w, http.StatusNotFound, "not_found", "no such gateway route")
+	})
 
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case r.URL.Path == cfg.HealthPath:
 			writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+		case !cfg.IsBaseHost(r.Host) && (r.URL.Path == "/.gateway" || strings.HasPrefix(r.URL.Path, "/.gateway/")):
+			gateway.ServeHTTP(w, r)
 		case !cfg.IsBaseHost(r.Host):
 			app.handleProxy(w, r)
 		default:
@@ -338,38 +363,9 @@ func (a *App) handleRoot(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *App) handleProxy(w http.ResponseWriter, r *http.Request) {
-	label, ok := config.SpriteLabelFromHost(a.cfg.SpriteDomain, r.Host)
-	if !ok || registry.IsReservedName(label) {
-		writeError(w, http.StatusNotFound, "route_not_found", "no sprite registered for this host")
+	session, appEntry, ok := a.spriteHostCaller(w, r, true)
+	if !ok {
 		return
-	}
-	appEntry, err := a.registry.Get(r.Context(), label)
-	if err != nil {
-		if !errors.Is(err, registry.ErrNotFound) {
-			a.logger.Error("registry lookup failed", "sprite", label, "err", err)
-			writeError(w, http.StatusBadGateway, "registry_error", "unable to resolve sprite")
-			return
-		}
-		writeError(w, http.StatusNotFound, "route_not_found", "no sprite registered for this host")
-		return
-	}
-
-	// A presented key is a deliberate authentication attempt by a machine
-	// client: it never falls through to the cookie path, and it fails with a
-	// JSON 401 rather than a redirect to an HTML login page.
-	var session *auth.Session
-	if presented := r.Header.Get(headerAPIKey); presented != "" {
-		session, err = a.authenticateAPIKey(r.Context(), presented, label)
-		if err != nil {
-			writeError(w, http.StatusUnauthorized, "invalid_api_key", "API key is invalid, expired, or not valid for this sprite")
-			return
-		}
-	} else {
-		session, err = a.requireSession(r)
-		if err != nil {
-			a.redirectToLogin(w, r)
-			return
-		}
 	}
 	// Runs for keys too, so a key is never more powerful than its owner and
 	// dropping an email from allowed_emails revokes their keys with it.
@@ -380,7 +376,7 @@ func (a *App) handleProxy(w http.ResponseWriter, r *http.Request) {
 
 	target, err := url.Parse(appEntry.UpstreamURL)
 	if err != nil {
-		a.logger.Error("invalid registered upstream", "sprite", label, "err", err)
+		a.logger.Error("invalid registered upstream", "sprite", appEntry.Name, "err", err)
 		writeError(w, http.StatusBadGateway, "bad_upstream", "registered upstream is invalid")
 		return
 	}
@@ -407,6 +403,51 @@ func (a *App) handleProxy(w http.ResponseWriter, r *http.Request) {
 		},
 	}
 	reverse.ServeHTTP(w, r)
+}
+
+// spriteHostCaller resolves a sprite subdomain request to its registered
+// sprite and its caller, by API key or session cookie. It does not check the
+// caller's access. Without a session it redirects to login when redirect is
+// set, and answers a JSON 401 otherwise.
+func (a *App) spriteHostCaller(w http.ResponseWriter, r *http.Request, redirect bool) (*auth.Session, *registry.Sprite, bool) {
+	label, ok := config.SpriteLabelFromHost(a.cfg.SpriteDomain, r.Host)
+	if !ok || registry.IsReservedName(label) {
+		writeError(w, http.StatusNotFound, "route_not_found", "no sprite registered for this host")
+		return nil, nil, false
+	}
+	appEntry, err := a.registry.Get(r.Context(), label)
+	if err != nil {
+		if !errors.Is(err, registry.ErrNotFound) {
+			a.logger.Error("registry lookup failed", "sprite", label, "err", err)
+			writeError(w, http.StatusBadGateway, "registry_error", "unable to resolve sprite")
+			return nil, nil, false
+		}
+		writeError(w, http.StatusNotFound, "route_not_found", "no sprite registered for this host")
+		return nil, nil, false
+	}
+
+	// A presented key is a deliberate authentication attempt by a machine
+	// client: it never falls through to the cookie path, and it fails with a
+	// JSON 401 rather than a redirect to an HTML login page.
+	var session *auth.Session
+	if presented := r.Header.Get(headerAPIKey); presented != "" {
+		session, err = a.authenticateAPIKey(r.Context(), presented, label)
+		if err != nil {
+			writeError(w, http.StatusUnauthorized, "invalid_api_key", "API key is invalid, expired, or not valid for this sprite")
+			return nil, nil, false
+		}
+	} else {
+		session, err = a.requireSession(r)
+		switch {
+		case err != nil && redirect:
+			a.redirectToLogin(w, r)
+			return nil, nil, false
+		case err != nil:
+			writeError(w, http.StatusUnauthorized, "unauthenticated", "an API key or a session is required")
+			return nil, nil, false
+		}
+	}
+	return session, appEntry, true
 }
 
 func (a *App) requireSession(r *http.Request) (*auth.Session, error) {

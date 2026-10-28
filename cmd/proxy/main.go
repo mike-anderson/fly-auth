@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log"
+	"log/slog"
 	"net/http"
 	"os"
 	"os/signal"
@@ -17,6 +18,7 @@ import (
 	"fly-auth/internal/console"
 	"fly-auth/internal/files"
 	"fly-auth/internal/registry"
+	"fly-auth/internal/wakes"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -49,13 +51,24 @@ func main() {
 		log.Fatalf("api key store error: %v", err)
 	}
 
+	wakeStore, err := wakes.NewPGStore(ctx, pool)
+	if err != nil {
+		log.Fatalf("wakes store error: %v", err)
+	}
+	sprites := registry.NewCachedStore(store, 30*time.Second)
+	scheduler := wakes.NewScheduler(wakeStore, wakes.HTTPFire(cfg.SpriteToken, sprites), wakes.RealClock, slog.Default())
+	runCtx, stopScheduler := context.WithCancel(ctx)
+	schedulerDone := make(chan struct{})
+	go func() { scheduler.Run(runCtx); close(schedulerDone) }()
+
 	handler := app.New(cfg, verifier,
-		registry.NewCachedStore(store, 30*time.Second),
+		sprites,
 		apikey.NewCachedStore(keyStore, 5*time.Minute),
 		// SpriteToken authenticates against the Sprites API as well as the
 		// upstreams, so the console needs no credential of its own.
 		console.NewHTTPClient(cfg.SpritesAPIURL, cfg.SpriteToken),
 		files.NewHTTPClient(cfg.SpritesAPIURL, cfg.SpriteToken),
+		wakeStore, scheduler.Nudge,
 	)
 	server := &http.Server{
 		Addr:              cfg.Addr(),
@@ -79,4 +92,6 @@ func main() {
 	if err := server.Shutdown(ctx); err != nil {
 		log.Fatalf("shutdown failed: %v", err)
 	}
+	stopScheduler()
+	<-schedulerDone
 }

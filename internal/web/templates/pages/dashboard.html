@@ -33,6 +33,7 @@
             {{if $sprite.CanConsole}}<a class="btn btn-sm btn-outline" href="/console/{{$sprite.Name}}">{{template "icon" "console"}}Console</a>{{end}}
             {{if $sprite.CanFiles}}<a class="btn btn-sm btn-outline" href="/files/{{$sprite.Name}}">{{template "icon" "files"}}Files</a>{{end}}
             <a class="btn btn-sm btn-outline" href="/keys/{{$sprite.Name}}">{{template "icon" "key"}}API keys</a>
+            <a class="btn btn-sm btn-outline" href="/wakes/{{$sprite.Name}}">{{template "icon" "clock"}}Wakes</a>
             {{if $.IsAdmin}}
             <form method="post" action="/dashboard/sprites/{{$sprite.Name}}/delete"
                   data-confirm="Delete sprite {{$sprite.Name}}? The sprite itself is not destroyed.">

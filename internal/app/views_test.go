@@ -25,6 +25,7 @@ var pageViews = map[string]func() web.View{
 	"sprite_form": func() web.View { return &spriteFormView{Sprite: &registry.Sprite{}} },
 	"account":     func() web.View { return &accountView{} },
 	"api_keys":    func() web.View { return &apiKeysView{Sprite: &registry.Sprite{}} },
+	"wakes":       func() web.View { return &wakesView{Sprite: &registry.Sprite{}} },
 	"console":     func() web.View { return &consoleView{Sprite: &registry.Sprite{}, SessionsJSON: "[]"} },
 	"files":       func() web.View { return &filesView{Sprite: &registry.Sprite{}, ListingJSON: "[]"} },
 	"editor":      func() web.View { return &fileEditorView{Sprite: &registry.Sprite{}} },
@@ -270,7 +271,7 @@ func TestSpriteTrailOffersEveryFunctionHeldOnAnySprite(t *testing.T) {
 
 	// Files is held on keeper, so it is listed even here, where it is locked.
 	// Edit sprite is admin-only and must not appear at all.
-	if got, want := labels(trail[1]), []string{"Console", "Files!", "API keys"}; !slices.Equal(got, want) {
+	if got, want := labels(trail[1]), []string{"Console", "Files!", "API keys", "Wakes"}; !slices.Equal(got, want) {
 		t.Fatalf("function options = %v, want %v", got, want)
 	}
 	if got, want := trail[1].Options[1].Href, "/files/igor"; got != want {
@@ -284,7 +285,7 @@ func TestSpriteTrailGivesAnAdminEverySpriteAndFunctionUnlocked(t *testing.T) {
 	if got, want := labels(trail[0]), []string{"igor", "keeper", "unseen"}; !slices.Equal(got, want) {
 		t.Fatalf("sprite options = %v, want %v", got, want)
 	}
-	if got, want := labels(trail[1]), []string{"Console", "Files", "API keys", "Edit sprite"}; !slices.Equal(got, want) {
+	if got, want := labels(trail[1]), []string{"Console", "Files", "API keys", "Wakes", "Edit sprite"}; !slices.Equal(got, want) {
 		t.Fatalf("function options = %v, want %v", got, want)
 	}
 }
@@ -297,9 +298,9 @@ func TestSpriteTrailDropsAMenuThatOnlyLeadsBackToItself(t *testing.T) {
 	if trail[0].Options != nil {
 		t.Fatalf("a lone sprite must render as plain text, got %v", labels(trail[0]))
 	}
-	// API keys comes with sprite access, so it is the only function held.
-	if trail[1].Options != nil {
-		t.Fatalf("a lone function must render as plain text, got %v", labels(trail[1]))
+	// API keys and Wakes come with sprite access, so they are all that is held.
+	if got, want := labels(trail[1]), []string{"API keys", "Wakes"}; !slices.Equal(got, want) {
+		t.Fatalf("function options = %v, want %v", got, want)
 	}
 }
 
