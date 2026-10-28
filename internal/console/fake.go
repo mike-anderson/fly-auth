@@ -65,9 +65,17 @@ func (f *FakeClient) Dial(context.Context, string, DialOptions) (*Conn, error) {
 	return nil, ErrPreview
 }
 
+// fakeWarmedAt is when the preview's warm sprite paused, so its arc drains
+// over the preview's first minutes.
+var fakeWarmedAt = time.Now().Add(-30 * time.Second)
+
 // Statuses gives the preview's seeded sprites one of each status.
-func (f *FakeClient) Statuses(context.Context) (map[string]string, error) {
-	return map[string]string{"sandbox": "running", "notebook-9jz2m": "warm", "workbench-2plq7": "cold"}, nil
+func (f *FakeClient) Statuses(context.Context) (map[string]SpriteStatus, error) {
+	return map[string]SpriteStatus{
+		"sandbox":         {Status: "running"},
+		"notebook-9jz2m":  {Status: "warm", LastWarmingAt: &fakeWarmedAt},
+		"workbench-2plq7": {Status: "cold"},
+	}, nil
 }
 
 func (f *FakeClient) Kill(_ context.Context, sprite, id string) error {

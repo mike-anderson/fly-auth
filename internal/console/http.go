@@ -82,7 +82,7 @@ func (c *HTTPClient) ListSessions(ctx context.Context, sprite string) ([]Session
 
 // Statuses lists the org's sprites without waking any. It reads only the
 // first page of 50; a sprite past it shows no status.
-func (c *HTTPClient) Statuses(ctx context.Context) (map[string]string, error) {
+func (c *HTTPClient) Statuses(ctx context.Context) (map[string]SpriteStatus, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.URL("/v1/sprites", nil).String(), nil)
 	if err != nil {
 		return nil, err
@@ -98,16 +98,16 @@ func (c *HTTPClient) Statuses(ctx context.Context) (map[string]string, error) {
 	}
 	var list struct {
 		Sprites []struct {
-			Name   string `json:"name"`
-			Status string `json:"status"`
+			Name string `json:"name"`
+			SpriteStatus
 		} `json:"sprites"`
 	}
 	if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&list); err != nil {
 		return nil, fmt.Errorf("list sprites: decode: %w", err)
 	}
-	out := make(map[string]string, len(list.Sprites))
+	out := make(map[string]SpriteStatus, len(list.Sprites))
 	for _, s := range list.Sprites {
-		out[s.Name] = s.Status
+		out[s.Name] = s.SpriteStatus
 	}
 	return out, nil
 }

@@ -44,8 +44,8 @@ func (f *fakeConsole) ListSessions(context.Context, string) ([]console.Session, 
 	return append([]console.Session(nil), f.sessions...), nil
 }
 
-func (f *fakeConsole) Statuses(context.Context) (map[string]string, error) {
-	return map[string]string{"igor": "running"}, nil
+func (f *fakeConsole) Statuses(context.Context) (map[string]console.SpriteStatus, error) {
+	return map[string]console.SpriteStatus{"igor": {Status: "running"}}, nil
 }
 
 func (f *fakeConsole) Dial(context.Context, string, console.DialOptions) (*console.Conn, error) {
@@ -121,7 +121,7 @@ func TestDashboardShowsSpriteStatus(t *testing.T) {
 	rec := httptest.NewRecorder()
 	server.ServeHTTP(rec, req)
 
-	if !strings.Contains(rec.Body.String(), `data-sprite="igor" data-status="running"`) {
+	if !strings.Contains(rec.Body.String(), `data-sprite="igor" data-status="running" data-active="20`) {
 		t.Fatalf("expected a running dot for igor: %s", rec.Body.String())
 	}
 
@@ -129,7 +129,7 @@ func TestDashboardShowsSpriteStatus(t *testing.T) {
 	req.AddCookie(sessionCookie(t, cfg, "friend@example.com"))
 	rec = httptest.NewRecorder()
 	server.ServeHTTP(rec, req)
-	if rec.Code != http.StatusOK || strings.TrimSpace(rec.Body.String()) != `{"igor":"running"}` {
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `{"igor":{"status":"running","active":"`) {
 		t.Fatalf("statuses = %d %s", rec.Code, rec.Body.String())
 	}
 }
@@ -534,5 +534,26 @@ func TestConsoleRoutesAreBaseHostOnly(t *testing.T) {
 	// a console.
 	if strings.Contains(rec.Body.String(), `id="terminal"`) {
 		t.Fatalf("a subdomain served the console page: %q", rec.Body.String())
+	}
+}
+
+// The Sprites API clears a sprite's times once it goes cold, so the gateway
+// keeps the last time it saw the sprite active.
+func TestActivityOutlivesAColdSprite(t *testing.T) {
+	tracker := &activity{seen: map[string]time.Time{}}
+	start := time.Date(2026, 10, 28, 15, 0, 0, 0, time.UTC)
+	paused := start.Add(40 * time.Second)
+
+	if got := tracker.observe("igor", console.SpriteStatus{Status: "cold"}, start); got != nil {
+		t.Fatalf("a never-seen cold sprite has no activity, got %v", got)
+	}
+	if got := tracker.observe("igor", console.SpriteStatus{Status: "running"}, start); !got.Equal(start) {
+		t.Fatalf("running = %v, want now", got)
+	}
+	if got := tracker.observe("igor", console.SpriteStatus{Status: "warm", LastWarmingAt: &paused}, start.Add(time.Minute)); !got.Equal(paused) {
+		t.Fatalf("warm = %v, want when it paused", got)
+	}
+	if got := tracker.observe("igor", console.SpriteStatus{Status: "cold"}, start.Add(2*time.Minute)); got == nil || !got.Equal(paused) {
+		t.Fatalf("cold = %v, want the remembered pause", got)
 	}
 }

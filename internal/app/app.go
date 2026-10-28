@@ -34,9 +34,11 @@ type App struct {
 	files    files.Client
 	wakes    wakes.Store
 	// nudge tells the scheduler the wakes table changed.
-	nudge  func()
-	views  *web.Views
-	logger *slog.Logger
+	nudge func()
+	// activity outlives the Sprites API's memory of when a sprite last ran.
+	activity *activity
+	views    *web.Views
+	logger   *slog.Logger
 	// protectedHeaders are stripped from every inbound request before it is
 	// proxied, so a client cannot present itself upstream as somebody else.
 	protectedHeaders []string
@@ -65,6 +67,7 @@ func New(cfg *config.Config, verifier auth.Verifier, store registry.Store, keys 
 		files:    filesClient,
 		wakes:    wakeStore,
 		nudge:    nudge,
+		activity: &activity{seen: map[string]time.Time{}},
 		views:    views,
 		logger:   slog.Default(),
 		protectedHeaders: []string{
