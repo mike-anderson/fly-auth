@@ -60,7 +60,7 @@
 {{end}}
 {{define "scripts"}}<script nonce="{{.Nonce}}">
   const STATUS_POLL_MS = 15000;
-  const DOT_CLASS = { running: "status-success", warm: "status-warning", cold: "status-error" };
+  const DOT_CLASS = { running: "status-success", warm: "status-warning", cold: "status-neutral" };
 
   document.addEventListener("alpine:init", () => {
     Alpine.store("statuses", {});
