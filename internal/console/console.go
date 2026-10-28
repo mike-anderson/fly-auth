@@ -48,6 +48,8 @@ type Client interface {
 	ListSessions(ctx context.Context, sprite string) ([]Session, error)
 	Dial(ctx context.Context, sprite string, opts DialOptions) (*Conn, error)
 	Kill(ctx context.Context, sprite, id string) error
+	// Statuses maps each sprite's API name to cold, warm or running.
+	Statuses(ctx context.Context) (map[string]string, error)
 }
 
 // Frame is one WebSocket message: raw PTY bytes when Binary, otherwise a JSON

@@ -1,17 +1,21 @@
 package app
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net/http"
 	"sort"
 	"strings"
+	"time"
 
 	"fly-auth/internal/auth"
 	"fly-auth/internal/config"
 	"fly-auth/internal/registry"
 	"fly-auth/internal/web"
 )
+
+const statusTimeout = 2 * time.Second
 
 func (a *App) handleDashboard(w http.ResponseWriter, r *http.Request) {
 	session, err := a.requireSession(r)
@@ -29,12 +33,14 @@ func (a *App) handleDashboard(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *App) dashboard(r *http.Request, session *auth.Session, sprites []registry.Sprite) *dashboardView {
+	statuses := a.statuses(r.Context(), sprites)
 	rows := make([]spriteRow, 0, len(sprites))
 	for _, entry := range sprites {
 		rows = append(rows, spriteRow{
 			Sprite:     entry,
 			CanConsole: a.canConsole(&entry, session.Email),
 			CanFiles:   a.canFiles(&entry, session.Email),
+			Status:     statuses[entry.Name],
 		})
 	}
 	return &dashboardView{
@@ -42,6 +48,43 @@ func (a *App) dashboard(r *http.Request, session *auth.Session, sprites []regist
 		Sprites: rows,
 		Domain:  a.cfg.SpriteDomain,
 	}
+}
+
+// handleStatuses feeds the dashboard's status dots between page loads.
+func (a *App) handleStatuses(w http.ResponseWriter, r *http.Request) {
+	session, err := a.requireSession(r)
+	if err != nil {
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "sign in required"})
+		return
+	}
+	sprites, err := a.permittedSprites(r, session.Email)
+	if err != nil {
+		a.logger.Error("registry list failed", "err", err)
+		writeJSON(w, http.StatusBadGateway, map[string]string{"error": "unable to load sprites"})
+		return
+	}
+	writeJSON(w, http.StatusOK, a.statuses(r.Context(), sprites))
+}
+
+// statuses maps each of sprites by name to its Sprites API status. It is best
+// effort: the dashboard renders without dots rather than wait on a slow API.
+func (a *App) statuses(ctx context.Context, sprites []registry.Sprite) map[string]string {
+	out := map[string]string{}
+	if a.console == nil {
+		return out
+	}
+	ctx, cancel := context.WithTimeout(ctx, statusTimeout)
+	defer cancel()
+	byAPIName, err := a.console.Statuses(ctx)
+	if err != nil {
+		a.logger.Warn("sprite statuses failed", "err", err)
+	}
+	for _, entry := range sprites {
+		if status, ok := byAPIName[a.spriteName(&entry)]; ok {
+			out[entry.Name] = status
+		}
+	}
+	return out
 }
 
 func (a *App) handleAccount(w http.ResponseWriter, r *http.Request) {
