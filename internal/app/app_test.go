@@ -438,3 +438,19 @@ func TestCallbackGatesWhoMaySignIn(t *testing.T) {
 		})
 	}
 }
+
+func TestMCPWithoutCredentialsNamesTheAPIKeyHeader(t *testing.T) {
+	store := registry.NewMemStore()
+	registerSprite(t, store, "igor", "https://igor-org.sprites.app", "allowed@example.com")
+	server := newServer(baseConfig(t), store, apikey.NewMemStore())
+
+	rec := httptest.NewRecorder()
+	server.ServeHTTP(rec, httptest.NewRequest("POST", "https://igor.sprites.example.com/mcp", nil))
+
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("expected 401, got %d", rec.Code)
+	}
+	if body := rec.Body.String(); !strings.Contains(body, headerAPIKey) || !strings.Contains(body, "https://sprites.example.com/keys/igor") {
+		t.Fatalf("401 does not explain the key header: %s", body)
+	}
+}
