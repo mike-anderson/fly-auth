@@ -19,19 +19,19 @@ import (
 	"fly-auth/internal/web"
 )
 
-// skillDir is where the installed wakes skill lives on a sprite, beside the
+// skillDir is where the installed gateway skill lives on a sprite, beside the
 // key it authenticates with: the user skills folder of the Agent Skills
 // standard, which Codex reads. Claude Code reads only claudeSkillDir, so the
 // SKILL.md is written there too and points back here for the key.
 const (
-	skillDir       = "/home/sprite/.agents/skills/gateway-wakes"
-	claudeSkillDir = "/home/sprite/.claude/skills/gateway-wakes"
+	skillDir       = "/home/sprite/.agents/skills/gateway"
+	claudeSkillDir = "/home/sprite/.claude/skills/gateway"
 )
 
 // skillKeyLabel marks the key an install mints, so reinstalling replaces it.
-const skillKeyLabel = "wakes skill"
+const skillKeyLabel = "gateway skill"
 
-//go:embed wakes_skill.md
+//go:embed gateway_skill.md
 var skillSource string
 
 var skillTemplate = template.Must(template.New("skill").Parse(skillSource))
@@ -183,7 +183,6 @@ func (a *App) renderWakes(w http.ResponseWriter, r *http.Request, session *auth.
 		Sprite:     entry,
 		Wakes:      list,
 		APIURL:     a.wakesAPIURL(entry.Name),
-		CanInstall: a.canFiles(entry, session.Email),
 		CanCommand: a.canConsole(entry, session.Email),
 	})
 }
@@ -229,10 +228,10 @@ func (a *App) handleWakeDelete(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, "/wakes/"+entry.Name+"?ok=unbooked", http.StatusSeeOther)
 }
 
-// handleWakesInstall writes the wakes skill and a fresh API key for the caller
+// handleSkillInstall writes the gateway skill and a fresh API key for the caller
 // into the sprite, then revokes the key any earlier install left. The key
 // travels only gateway → Sprites API → sprite disk; the browser never sees it.
-func (a *App) handleWakesInstall(w http.ResponseWriter, r *http.Request) {
+func (a *App) handleSkillInstall(w http.ResponseWriter, r *http.Request) {
 	session, entry, ok := a.spriteAccess(w, r, true, "files")
 	if !ok || !a.checkCSRF(w, r) {
 		return
@@ -243,15 +242,15 @@ func (a *App) handleWakesInstall(w http.ResponseWriter, r *http.Request) {
 		err = a.keys.Create(ctx, key)
 	}
 	if err != nil {
-		a.logger.Error("wakes skill key", "sprite", entry.Name, "err", err)
+		a.logger.Error("gateway skill key", "sprite", entry.Name, "err", err)
 		a.writeHTMLError(w, r, http.StatusBadGateway, "Unable to create the skill's API key.")
 		return
 	}
 	var skill bytes.Buffer
-	_ = skillTemplate.Execute(&skill, map[string]string{"Sprite": entry.Name, "URL": a.wakesAPIURL(entry.Name), "Dir": skillDir})
+	_ = skillTemplate.Execute(&skill, map[string]string{"Sprite": entry.Name, "URL": a.wakesAPIURL(entry.Name), "Keys": "https://" + entry.Name + "." + a.cfg.SpriteDomain + "/.gateway/keys", "Dir": skillDir})
 	header := "X-API-Key: " + plaintext + "\n"
 	if err := a.writeSkill(ctx, a.spriteName(entry), skill.Bytes(), header); err != nil {
-		a.logger.Error("wakes skill install", "sprite", entry.Name, "err", err)
+		a.logger.Error("gateway skill install", "sprite", entry.Name, "err", err)
 		_ = a.keys.Delete(ctx, key.ID)
 		a.writeHTMLError(w, r, http.StatusBadGateway, "Unable to write the skill to the sprite.")
 		return
@@ -263,8 +262,8 @@ func (a *App) handleWakesInstall(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	a.logger.Info("wakes skill installed", "sprite", entry.Name, "key_id", key.ID, "user", session.Email)
-	http.Redirect(w, r, "/wakes/"+entry.Name+"?ok=installed", http.StatusSeeOther)
+	a.logger.Info("gateway skill installed", "sprite", entry.Name, "key_id", key.ID, "user", session.Email)
+	http.Redirect(w, r, "/dashboard/sprites/"+entry.Name+"/edit?ok=installed", http.StatusSeeOther)
 }
 
 func (a *App) writeSkill(ctx context.Context, sprite string, skill []byte, header string) error {

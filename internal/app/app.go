@@ -121,7 +121,7 @@ func New(cfg *config.Config, verifier auth.Verifier, store registry.Store, keys 
 	mux.HandleFunc("GET /wakes/{sprite}", app.handleWakes)
 	mux.HandleFunc("POST /wakes/{sprite}", app.handleWakeCreate)
 	mux.HandleFunc("POST /wakes/{sprite}/{id}/delete", app.handleWakeDelete)
-	mux.HandleFunc("POST /wakes/{sprite}/install", app.handleWakesInstall)
+	mux.HandleFunc("POST /dashboard/sprites/{sprite}/skill", app.handleSkillInstall)
 	mux.HandleFunc("GET /static/pages/{page}/{file}", app.handlePageModule)
 	mux.HandleFunc("GET /static/", app.handleStatic)
 	mux.HandleFunc("/", app.handleRoot)

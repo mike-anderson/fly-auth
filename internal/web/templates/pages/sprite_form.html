@@ -90,6 +90,19 @@
 
   <button class="btn btn-primary btn-chunky self-start" type="submit">Save</button>
 </form>
+{{if .Editing}}
+<div class="card card-border max-w-180 bg-base-100">
+  <form class="card-body" method="post" action="/dashboard/sprites/{{.Sprite.Name}}/skill"
+        data-confirm="Install the gateway skill on {{.Sprite.Name}}? This writes a new API key for you onto the sprite and revokes the one from any earlier install.">
+    <h2 class="card-title">Gateway skill</h2>
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <p class="text-sm text-muted">Teaches the sprite's coding agents (Codex, Claude Code) the gateway's features: booking wakes, and minting keys from an app's own pages.
+      Writes the skill and an API key into <code class="font-mono text-xs break-all">~/.agents/skills/gateway</code>, with a copy of the skill in
+      <code class="font-mono text-xs break-all">~/.claude/skills</code>. The key acts as you, works for this sprite only, and is listed under API keys.</p>
+    <button class="btn btn-outline self-start" type="submit">Install skill</button>
+  </form>
+</div>
+{{end}}
 <datalist id="email-suggestions">{{range .Suggestions}}<option value="{{.}}"></option>{{end}}</datalist>
 {{end}}
 {{define "scripts"}}<script nonce="{{.Nonce}}">
