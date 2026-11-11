@@ -89,4 +89,19 @@ func TestGatewayKeyMint(t *testing.T) {
 			t.Errorf("%s = %d %q, want JSON %d", name, rec.Code, rec.Header().Get("Content-Type"), c.want)
 		}
 	}
+
+	// An empty body takes the defaults. owner-a holds the harness key and the
+	// one above, so eight more reach the cap and the next is refused.
+	emptyJSON := func(r *http.Request) {
+		cookie("owner-a@example.com", "same-origin")(r)
+		r.Header.Set("Content-Type", "application/json")
+	}
+	for i := range maxMintedKeys - 2 {
+		if rec := do("POST", hostA, "/.gateway/keys", "", emptyJSON); rec.Code != http.StatusCreated {
+			t.Fatalf("mint %d = %d %s", i, rec.Code, rec.Body)
+		}
+	}
+	if rec := do("POST", hostA, "/.gateway/keys", "", emptyJSON); rec.Code != http.StatusConflict {
+		t.Fatalf("mint past the cap = %d, want 409", rec.Code)
+	}
 }

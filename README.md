@@ -61,7 +61,7 @@ curl -H "X-API-Key: sk_<id>_<secret>" https://<sprite>.sprites.andersonapps.ca/
 
 Any signed-in user mints their own keys at `/keys/<sprite>`, for a sprite they already have access to, with an optional label, and an expiry (30/90/365 days, or never). The secret is shown exactly once at creation and is never recoverable — only its SHA-256 digest is stored, in the `api_keys` table (auto-created at boot, foreign-keyed to `apps` so deleting a sprite drops its keys).
 
-A page on the sprite itself, such as an installed PWA, can mint its own key with `POST /.gateway/keys` and a body of `{"label": "...", "expires_days": 365}` (1–3650, default 365). It answers `201 {"key", "id", "label", "expires_at"}`. It takes the session cookie only (a request with `X-API-Key` gets `403`), with the same origin, JSON and access checks as `/.gateway/wakes`, and the key it returns is listed and revocable at `/keys/<sprite>`.
+A page on the sprite itself, such as an installed PWA, can mint its own key with `POST /.gateway/keys` and a body of `{"label": "...", "expires_days": 365}` (1–3650, default 365). An empty body takes the defaults. It answers `201 {"key", "id", "label", "expires_at"}`, or `409` once the user holds 10 live keys for the sprite. It takes the session cookie only (a request with `X-API-Key` gets `403`), with the same origin, JSON and access checks as `/.gateway/wakes`, and the key it returns is listed and revocable at `/keys/<sprite>`.
 
 A key is scoped to one `(user, sprite)` pair and is never more powerful than the user who minted it: every request still re-checks that sprite's `allowed_emails`. There are three ways to kill one:
 

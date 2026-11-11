@@ -92,5 +92,6 @@ const res = await fetch("/.gateway/keys", {
 
 `{{.Keys}}` takes the session cookie only (a request carrying `X-API-Key` gets
 403), from the sprite's own origin, with a JSON body. `expires_days` is 1-3650,
-default 365. Errors are JSON 401/403/400, never a redirect. Keys are listed and
+default 365. A user holds at most 10 live keys per sprite (409 past that), so
+mint once and reuse the key; mint again only after a 401. Errors are JSON 401/403/400, never a redirect. Keys are listed and
 revoked on the gateway's API keys page for this sprite.

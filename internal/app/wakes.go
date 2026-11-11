@@ -36,9 +36,10 @@ var skillSource string
 
 var skillTemplate = template.Must(template.New("skill").Parse(skillSource))
 
-// wakesAPIURL is the sprite's own endpoint for booking wakes.
-func (a *App) wakesAPIURL(sprite string) string {
-	return "https://" + sprite + "." + a.cfg.SpriteDomain + "/.gateway/wakes"
+// gatewayURL is a route of the gateway's reserved /.gateway/ prefix on the
+// sprite's own host, such as "wakes".
+func (a *App) gatewayURL(sprite, route string) string {
+	return "https://" + sprite + "." + a.cfg.SpriteDomain + "/.gateway/" + route
 }
 
 // errCommandWake refuses a command wake to a caller without console access:
@@ -182,7 +183,7 @@ func (a *App) renderWakes(w http.ResponseWriter, r *http.Request, session *auth.
 		Page:       page,
 		Sprite:     entry,
 		Wakes:      list,
-		APIURL:     a.wakesAPIURL(entry.Name),
+		APIURL:     a.gatewayURL(entry.Name, "wakes"),
 		CanCommand: a.canConsole(entry, session.Email),
 	})
 }
@@ -247,7 +248,7 @@ func (a *App) handleSkillInstall(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var skill bytes.Buffer
-	_ = skillTemplate.Execute(&skill, map[string]string{"Sprite": entry.Name, "URL": a.wakesAPIURL(entry.Name), "Keys": "https://" + entry.Name + "." + a.cfg.SpriteDomain + "/.gateway/keys", "Dir": skillDir})
+	_ = skillTemplate.Execute(&skill, map[string]string{"Sprite": entry.Name, "URL": a.gatewayURL(entry.Name, "wakes"), "Keys": a.gatewayURL(entry.Name, "keys"), "Dir": skillDir})
 	header := "X-API-Key: " + plaintext + "\n"
 	if err := a.writeSkill(ctx, a.spriteName(entry), skill.Bytes(), header); err != nil {
 		a.logger.Error("gateway skill install", "sprite", entry.Name, "err", err)
