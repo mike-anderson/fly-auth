@@ -443,11 +443,14 @@ func (a *App) spriteHostCaller(w http.ResponseWriter, r *http.Request, redirect 
 	} else {
 		session, err = a.requireSession(r)
 		switch {
-		case err != nil && redirect:
+		// An MCP client can't follow a login redirect, so /mcp answers with a
+		// 401 that tells whoever set up the connector which header to send.
+		case err != nil && redirect && r.URL.Path != "/mcp":
 			a.redirectToLogin(w, r)
 			return nil, nil, false
 		case err != nil:
-			writeError(w, http.StatusUnauthorized, "unauthenticated", "an API key or a session is required")
+			writeError(w, http.StatusUnauthorized, "unauthenticated",
+				"send an "+headerAPIKey+" header; create a key at "+a.cfg.BaseURL.JoinPath("keys", label).String())
 			return nil, nil, false
 		}
 	}
