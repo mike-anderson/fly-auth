@@ -101,19 +101,6 @@
     <button class="btn btn-primary btn-chunky self-start" type="submit">{{template "icon-sm" "clock"}}Book wake</button>
   </form>
 </div>
-{{if .CanInstall}}
-<div class="card card-border max-w-135 flex-1 basis-80 bg-base-100">
-  <form class="card-body" method="post" action="/wakes/{{.Sprite.Name}}/install"
-        data-confirm="Install the wakes skill on {{.Sprite.Name}}? This writes a new API key for you onto the sprite and revokes the one from any earlier install.">
-    <h2 class="card-title">Let the sprite book its own</h2>
-    <input type="hidden" name="csrf" value="{{.CSRF}}">
-    <p class="text-sm text-muted">Writes an agent skill for Codex and Claude Code, and an API key, into
-      <code class="font-mono text-xs break-all">~/.agents/skills/gateway-wakes</code> on the sprite, with a copy of the skill in
-      <code class="font-mono text-xs break-all">~/.claude/skills</code>. The key acts as you, works for this sprite only, and is listed under API keys.</p>
-    <button class="btn btn-outline self-start" type="submit">Install skill</button>
-  </form>
-</div>
-{{end}}
 </div>
 {{end}}
 {{define "scripts"}}<script nonce="{{.Nonce}}">

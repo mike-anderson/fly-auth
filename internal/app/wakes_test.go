@@ -203,7 +203,7 @@ func TestWakesDashboardBookAndDelete(t *testing.T) {
 	}
 }
 
-func TestWakesInstallWritesSkillAndRotatesKey(t *testing.T) {
+func TestSkillInstallWritesSkillAndRotatesKey(t *testing.T) {
 	h, _ := newWakesHarness(t)
 	cfg := baseConfig(t)
 	cookie := sessionCookie(t, cfg, "allowed@example.com")
@@ -213,7 +213,7 @@ func TestWakesInstallWritesSkillAndRotatesKey(t *testing.T) {
 	}
 
 	for range 2 {
-		if rec := postForm(t, h.server, cfg, cookie, "/wakes/a/install", url.Values{}); rec.Code != http.StatusSeeOther {
+		if rec := postForm(t, h.server, cfg, cookie, "/dashboard/sprites/a/skill", url.Values{}); rec.Code != http.StatusSeeOther {
 			t.Fatalf("install = %d %s", rec.Code, rec.Body)
 		}
 	}
@@ -248,7 +248,7 @@ func TestWakesInstallWritesSkillAndRotatesKey(t *testing.T) {
 	}
 
 	// Installing needs files access, which owner-a lacks.
-	if rec := postForm(t, h.server, cfg, sessionCookie(t, cfg, "owner-a@example.com"), "/wakes/a/install", url.Values{}); rec.Code != http.StatusForbidden {
+	if rec := postForm(t, h.server, cfg, sessionCookie(t, cfg, "owner-a@example.com"), "/dashboard/sprites/a/skill", url.Values{}); rec.Code != http.StatusForbidden {
 		t.Fatalf("install without files access = %d, want 403", rec.Code)
 	}
 }

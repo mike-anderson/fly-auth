@@ -121,7 +121,7 @@ func New(cfg *config.Config, verifier auth.Verifier, store registry.Store, keys 
 	mux.HandleFunc("GET /wakes/{sprite}", app.handleWakes)
 	mux.HandleFunc("POST /wakes/{sprite}", app.handleWakeCreate)
 	mux.HandleFunc("POST /wakes/{sprite}/{id}/delete", app.handleWakeDelete)
-	mux.HandleFunc("POST /wakes/{sprite}/install", app.handleWakesInstall)
+	mux.HandleFunc("POST /dashboard/sprites/{sprite}/skill", app.handleSkillInstall)
 	mux.HandleFunc("GET /static/pages/{page}/{file}", app.handlePageModule)
 	mux.HandleFunc("GET /static/", app.handleStatic)
 	mux.HandleFunc("/", app.handleRoot)
@@ -132,6 +132,7 @@ func New(cfg *config.Config, verifier auth.Verifier, store registry.Store, keys 
 	gateway.HandleFunc("GET /.gateway/wakes", app.apiWakesList)
 	gateway.HandleFunc("POST /.gateway/wakes", app.apiWakeCreate)
 	gateway.HandleFunc("DELETE /.gateway/wakes/{id}", app.apiWakeDelete)
+	gateway.HandleFunc("POST /.gateway/keys", app.apiKeyMint)
 	gateway.HandleFunc("/", func(w http.ResponseWriter, _ *http.Request) {
 		writeError(w, http.StatusNotFound, "not_found", "no such gateway route")
 	})

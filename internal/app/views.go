@@ -66,9 +66,6 @@ type wakesView struct {
 	Wakes  []wakes.Wake
 	// APIURL is where the sprite itself books wakes.
 	APIURL string
-	// CanInstall is files access, which installing the skill needs because it
-	// writes to the sprite's disk.
-	CanInstall bool
 	// CanCommand is console access, which a command wake needs.
 	CanCommand bool
 }
@@ -134,7 +131,7 @@ var flashCodes = map[string]web.Flash{
 	"revoked":   {Kind: "success", Text: "API key revoked."},
 	"booked":    {Kind: "success", Text: "Wake booked."},
 	"unbooked":  {Kind: "success", Text: "Wake deleted."},
-	"installed": {Kind: "success", Text: "Wakes skill installed on the sprite."},
+	"installed": {Kind: "success", Text: "Gateway skill installed on the sprite."},
 }
 
 // spriteFunc is one sprite-scoped page: how it is labelled, where it lives for a

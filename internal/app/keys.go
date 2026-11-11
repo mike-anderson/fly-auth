@@ -1,8 +1,11 @@
 package app
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
+	"mime"
 	"net/http"
 	"strconv"
 	"strings"
@@ -101,6 +104,68 @@ func (a *App) handleAPIKeyCreate(w http.ResponseWriter, r *http.Request) {
 	a.logger.Info("api key created", "key_id", key.ID, "sprite", entry.Name, "user", session.Email)
 	// Not a redirect: this render is the only moment the secret exists.
 	a.renderAPIKeys(w, r, session, entry, plaintext, "")
+}
+
+// maxMintedKeys caps the live keys one user holds on one sprite, so a buggy
+// or hostile page script cannot mint without bound.
+const maxMintedKeys = 10
+
+// apiKeyMint lets a signed-in browser on a sprite's own origin, such as an
+// installed PWA, mint a key for that sprite. It takes the session cookie only,
+// so a key can never mint another key.
+func (a *App) apiKeyMint(w http.ResponseWriter, r *http.Request) {
+	if r.Header.Get(headerAPIKey) != "" {
+		writeError(w, http.StatusForbidden, "session_required", "keys are minted with a session, not an API key")
+		return
+	}
+	session, entry, ok := a.wakesCaller(w, r)
+	if !ok {
+		return
+	}
+	if mediaType, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type")); mediaType != "application/json" {
+		writeError(w, http.StatusUnsupportedMediaType, "invalid_content_type", "Content-Type must be application/json")
+		return
+	}
+	req := struct {
+		Label       string `json:"label"`
+		ExpiresDays int    `json:"expires_days"`
+	}{ExpiresDays: 365}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&req); (err != nil && !errors.Is(err, io.EOF)) || req.ExpiresDays < 1 || req.ExpiresDays > 3650 {
+		writeError(w, http.StatusBadRequest, "invalid_request", `body must be {"label": "...", "expires_days": 1-3650}`)
+		return
+	}
+	label := strings.TrimSpace(req.Label)
+	if len(label) > 100 {
+		label = label[:100]
+	}
+	expiresAt := time.Now().AddDate(0, 0, req.ExpiresDays)
+	held, err := a.keys.ListForUser(r.Context(), strings.ToLower(session.Email))
+	if err != nil {
+		a.logger.Error("api key mint list", "sprite", entry.Name, "err", err)
+		writeError(w, http.StatusBadGateway, "keys_error", "unable to create key")
+		return
+	}
+	live := 0
+	for _, k := range held {
+		if k.SpriteName == entry.Name && !k.Expired(time.Now()) {
+			live++
+		}
+	}
+	if live >= maxMintedKeys {
+		writeError(w, http.StatusConflict, "key_limit", fmt.Sprintf("you already hold %d keys for this sprite; revoke one at /keys/%s", maxMintedKeys, entry.Name))
+		return
+	}
+	key, plaintext, err := apikey.Generate(entry.Name, session.Email, session.UserID, session.UserName, label, &expiresAt)
+	if err == nil {
+		err = a.keys.Create(r.Context(), key)
+	}
+	if err != nil {
+		a.logger.Error("api key mint failed", "sprite", entry.Name, "err", err)
+		writeError(w, http.StatusBadGateway, "keys_error", "unable to create key")
+		return
+	}
+	a.logger.Info("api key created", "key_id", key.ID, "sprite", entry.Name, "user", session.Email)
+	writeJSON(w, http.StatusCreated, map[string]any{"key": plaintext, "id": key.ID, "label": key.Label, "expires_at": key.ExpiresAt})
 }
 
 func parseExpiry(value string) (*time.Time, error) {
