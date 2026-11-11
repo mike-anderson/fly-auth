@@ -132,6 +132,7 @@ func New(cfg *config.Config, verifier auth.Verifier, store registry.Store, keys 
 	gateway.HandleFunc("GET /.gateway/wakes", app.apiWakesList)
 	gateway.HandleFunc("POST /.gateway/wakes", app.apiWakeCreate)
 	gateway.HandleFunc("DELETE /.gateway/wakes/{id}", app.apiWakeDelete)
+	gateway.HandleFunc("POST /.gateway/keys", app.apiKeyMint)
 	gateway.HandleFunc("/", func(w http.ResponseWriter, _ *http.Request) {
 		writeError(w, http.StatusNotFound, "not_found", "no such gateway route")
 	})
