@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -164,7 +165,7 @@ func (s *Scheduler) deliver(ctx context.Context, w Wake) {
 	for {
 		status, err := s.fire(ctx, w)
 		if err == nil {
-			s.logger.Info("wake fired", "wake", w.ID, "sprite", w.Sprite, "status", status)
+			s.logger.Info("wake fired", "wake", w.ID, "sprite", w.Sprite, "status", statusText(status))
 			s.record(ctx, w.ID, status, "")
 			return
 		}
@@ -238,6 +239,15 @@ func HTTPFire(token string, registry registry.Store) FireFunc {
 		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 1<<16))
 		return &resp.StatusCode, nil
 	}
+}
+
+// statusText renders a fire's status for logging: the HTTP status or exit
+// code, or "running" for a command the gateway let go of before it exited.
+func statusText(status *int) string {
+	if status == nil {
+		return "running"
+	}
+	return strconv.Itoa(*status)
 }
 
 // commandWait is how long a command wake waits for its command to exit before
