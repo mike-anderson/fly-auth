@@ -1,33 +1,6 @@
 # fly-auth
 
-Go multi-sprite auth gateway for private Fly Sprites, deployed on Fly.io. It authenticates users with Neon Managed Better Auth (Google and GitHub OAuth, email+password with OTP verification, magic links, phone/SMS OTP, password reset) and routes `<sprite>.sprites.andersonapps.ca` to the matching private Sprite, with per-sprite access control managed from a built-in admin dashboard.
-
-## Architecture
-
-1. `*.sprites.andersonapps.ca` is a wildcard CNAME to the `andersonapps-fly-auth` Fly app (wildcard cert via DNS-01).
-2. The bare domain `sprites.andersonapps.ca` serves the admin dashboard and the auth flow (`/auth/*`, `/api/auth/*`).
-3. A request to `https://<name>.sprites.andersonapps.ca/...` is resolved through the sprite registry (Neon Postgres, cached in-memory) to the Sprite's private URL `https://<name>-<org-id>.sprites.app`.
-4. The browser logs in once on the base domain; the session cookie is scoped to `.sprites.andersonapps.ca` so it covers every sprite subdomain, and `return_to` preserves the original sprite host.
-5. The gateway verifies the Neon EdDSA JWT (signature, issuer, audience, expiry, subject, email), then issues a signed, HttpOnly proxy session cookie.
-6. Per-sprite access is enforced from the registry: each sprite has its own `allowed_emails` list. An unlisted user gets `403`; an unregistered subdomain gets `404`.
-7. Upstream requests strip browser cookies and spoofable identity headers, inject the Sprites org token (only to HTTPS `*.sprites.app` hosts), and pass trusted identity headers:
-   - `x-auth-user-email`
-   - `x-auth-user-id`
-   - `x-auth-user-name`
-
-## Sign-in methods
-
-The login page at `/auth/login` leads with the social providers and offers every method the managed Neon Auth deployment supports:
-
-- **Google OAuth** - Neon's shared development credentials (shows Neon branding on the consent screen).
-- **GitHub OAuth** - custom OAuth app credentials.
-- **Email + password** - open sign-up at the IdP, with **email verification required** (6-digit OTP emailed on sign-up; auto sign-in after verification) and **password reset** via emailed link (`/auth/login?token=...` renders the reset form).
-- **Magic link** - passwordless email sign-in link (sign-up allowed).
-- **Phone/SMS OTP** - "Use a phone code instead" on the sign-in tab texts a code (`phoneNumber.sendOtp` / `phoneNumber.verify`). Phone OTP only works for accounts that also have a verified email, because the gateway's JWT verifier requires an `email` claim.
-
-**Create account** collects name, email (required), phone (optional), password (optional). A phone number provided at sign-up is stored on the auth profile so phone OTP can sign the user in later. If the password is left blank, the account is created passwordlessly: the user receives a magic link, and email verification is confirmed on first password sign-in. Server-side gating is unchanged: the JWT must carry a verified email (`emailVerified`), and the user must be an admin (`ALLOWED_EMAILS`) or hold at least one sprite grant, or the gateway rejects with `403`. Open IdP sign-up does not weaken this.
-
-All methods funnel through `/auth/complete`, which exchanges the Neon session for a JWT and POSTs it to `/auth/callback`.
+Go multi-sprite auth gateway for private Fly Sprites, deployed on Fly.io. It authenticates users with Neon Managed Better Auth (Google and GitHub OAuth, email+password with OTP verification, magic links, phone/SMS OTP, password reset) With per-sprite access control managed from a built-in admin dashboard.
 
 ## Sprite registry and dashboard
 
@@ -56,7 +29,7 @@ Sprites themselves are created out-of-band with the `sprite` CLI (see the `priva
 Machine clients reach a sprite with a key instead of a browser session:
 
 ```bash
-curl -H "X-API-Key: sk_<id>_<secret>" https://<sprite>.sprites.andersonapps.ca/
+curl -H "X-API-Key: sk_<id>_<secret>" https://<auth_gateway>/
 ```
 
 Any signed-in user mints their own keys at `/keys/<sprite>`, for a sprite they already have access to, with an optional label, and an expiry (30/90/365 days, or never). The secret is shown exactly once at creation and is never recoverable — only its SHA-256 digest is stored, in the `api_keys` table (auto-created at boot, foreign-keyed to `apps` so deleting a sprite drops its keys).
@@ -116,9 +89,9 @@ The sprite books its own on its subdomain, under the reserved prefix `/.gateway/
 ```bash
 curl -H "X-API-Key: sk_..." -H 'Content-Type: application/json' \
   -d '{"at": "2026-11-02T14:05:00Z", "path": "/resume", "label": "after usage reset"}' \
-  https://<sprite>.sprites.andersonapps.ca/.gateway/wakes        # 201, the wake
-curl -H "X-API-Key: sk_..." https://<sprite>.sprites.andersonapps.ca/.gateway/wakes   # {"wakes": [...]}
-curl -X DELETE -H "X-API-Key: sk_..." https://<sprite>.sprites.andersonapps.ca/.gateway/wakes/<id>   # 204
+  https://<sprite>.<gateway>/.gateway/wakes        # 201, the wake
+curl -H "X-API-Key: sk_..." https://<sprite>.<gateway>/.gateway/wakes   # {"wakes": [...]}
+curl -X DELETE -H "X-API-Key: sk_..." https://<sprite>.<gateway>/.gateway/wakes/<id>   # 204
 ```
 
 Callers are an API key or session of someone in the sprite's `allowed_emails`, or an admin; a key only ever reaches its own sprite. A session-cookie write must come from the sprite's own origin (`Sec-Fetch-Site`), and every create must be `application/json`, so a sibling sprite's page cannot book wakes with a visitor's cookie. Errors are JSON, never a login redirect. Rules: `at` within 30 days, a cron schedule (5 fields, UTC unless prefixed `CRON_TZ=<zone> `) no more often than every 5 minutes, `path` starting with a single `/` and naming no host, and at most 50 pending wakes per sprite.
@@ -126,37 +99,6 @@ Callers are an API key or session of someone in the sprite's `allowed_emails`, o
 People manage the same wakes at `/wakes/<sprite>` (linked from the Sprites table). The sprite's edit page has **Install skill**, which writes a `gateway` skill covering wakes and `/.gateway/keys` into `~/.agents/skills/gateway/` on the sprite — the user skills folder Codex reads — holding a `SKILL.md` describing the API and `api-key.header` (mode 600), a fresh key for the installing user labelled `gateway skill`, used with `curl -H @api-key.header` so it never appears on a command line. Claude Code reads only `~/.claude/skills`, so the same `SKILL.md` is written to `~/.claude/skills/gateway/` as well, pointing at the one key. Reinstalling revokes the previous one; revoking it on the API keys page disables the skill.
 
 Wakes live in the `wakes` table (auto-created at boot, foreign-keyed to `apps` so deleting a sprite drops them). A fired one-shot stays listed with its result, `next_fire_at` null, for 7 days. The scheduler is a goroutine that keeps only the earliest `next_fire_at` in memory and compares it with the wall clock every 30 seconds; it queries Neon only at boot, after a write, and when a wake is due, so the database still scales to zero. A due wake is claimed with a compare-and-swap on `next_fire_at`, so a second machine can never fire it twice, and a wake missed while the gateway was down fires once at boot, without replaying every missed cron run. `WAKES_TEST_DATABASE_URL` runs the store's Postgres test against a scratch database.
-
-## Resources
-
-| Resource | Value |
-| --- | --- |
-| Fly app | `andersonapps-fly-auth` |
-| Gateway base | `https://sprites.andersonapps.ca` |
-| Sprite pattern | `https://<name>.sprites.andersonapps.ca` |
-| Sprites org | `mike-anderson-515` |
-| Neon project | `muddy-breeze-57038090` |
-| Neon branch | `main` / `br-summer-rice-ax1wrmol` |
-| Neon region | `aws-us-east-2` |
-| Admin user | `mike@andersonapps.ca` |
-
-The existing Sprite `igor` is unrelated and must remain untouched unless it is explicitly registered.
-
-The Fly app runs one shared-CPU Machine with `auto_stop_machines = "stop"`, automatic start enabled, and zero minimum running Machines.
-
-## DNS and certificates (one-time)
-
-```bash
-# DNS provider:
-#   *.sprites.andersonapps.ca            CNAME andersonapps-fly-auth.fly.dev
-#   sprites.andersonapps.ca              CNAME andersonapps-fly-auth.fly.dev (or A/AAAA)
-#   _acme-challenge.sprites.andersonapps.ca  CNAME <target from flyctl certs add>
-
-flyctl certs add 'sprites.andersonapps.ca' -a andersonapps-fly-auth
-flyctl certs add '*.sprites.andersonapps.ca' -a andersonapps-fly-auth
-```
-
-Wildcard certificates use the DNS-01 challenge; add the `_acme-challenge` CNAME shown by `flyctl certs add` / `flyctl certs show`.
 
 ## Repository layout
 
@@ -297,14 +239,14 @@ air builds into `tmp/`, which is gitignored.
 
 ## Required environment
 
-- `APP_BASE_URL` - e.g. `https://sprites.andersonapps.ca`
-- `SPRITE_DOMAIN` - bare base host, e.g. `sprites.andersonapps.ca`
+- `APP_BASE_URL`
+- `SPRITE_DOMAIN` - bare base host
 - `SPRITE_ORG_ID` - Sprites org id (the hash in `<name>-<org-id>.sprites.app`), used for upstream derivation
 - `DATABASE_URL` - pooled Neon Postgres connection string for the registry
 - `SESSION_SECRET`
 - `NEON_AUTH_BASE_URL`
 - `NEON_AUTH_JWKS_URL`
-- `ALLOWED_EMAILS` - admin allowlist; must be `mike@andersonapps.ca` for this deployment
+- `ALLOWED_EMAILS` - admin allowlist
 - `SPRITE_TOKEN` - Sprites org token for the `*.sprites.app` upstreams and the Sprites API, stored only as a Fly secret
 - `SPRITES_API_URL` - optional, default `https://api.sprites.dev`
 - `CONSOLE_IDLE_TIMEOUT` - optional, default `30m`; `CONSOLE_SHELL` - optional, default `bash`
